@@ -278,6 +278,12 @@ curl -s -o /dev/null -w '%{http_code}\n' -X POST $H/mcp \
 
 ## Step 7 — Migrations 0037–0039 (merge)
 
+> **2026-11-17:** the merge now applies **0037–0045**. The exact order, the
+> SSH-only backup and pre-flight, the healthcheck and the rollback are in
+> `production-readiness.md` → "State on 2026-11-17 and the 2.11.0 deploy
+> plan", which supersedes the 0037–0039 text below. The production database
+> TCP proxy is already gone (verified read-only 2026-11-17); never add one.
+
 **O-11a Give `mita-production` a healthcheck first.** Settings → Deploy →
 Healthcheck path `/health`, timeout 300 → apply/deploy. Without it, a failed
 boot migration leaves no serving deployment. Applying starts a new
@@ -367,7 +373,7 @@ DEMO_RECORDING_URL=<video URL> python scripts/mcp/build_plugin.py --release
 
 ## Step 13 — Submit
 
-**O-15b** Upload `dist/plugin/mita-finance-2.4.0.zip` (Plugins → Upload,
+**O-15b** Upload `dist/plugin/mita-finance-2.11.0.zip` (Plugins → Upload,
 choosing the verified developer identity); connect the MCP server (the portal
 reads OAuth/DCR from `mcp.json`), complete domain verification and the tool
 scan; enter the review credentials in **Review details**; if the portal asks

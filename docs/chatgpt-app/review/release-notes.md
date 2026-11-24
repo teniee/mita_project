@@ -2,13 +2,34 @@
 
 ## Submitted text (`plugin.template.json` → `publication.release_notes`)
 
-Plugin package **2.3.0**, the first public submission. OpenAI asks the notes
-to summarize the package version being submitted, so the package carries only
-this paragraph (2026-10-27); the history below is for the team.
+Plugin package **2.11.0** is the first public submission: no earlier version
+was ever submitted to OpenAI. 2.0.0–2.10.0 were internal and staging releases
+(history below). OpenAI asks the notes to "summarize the package version being
+submitted", so the package carries only this paragraph. Every claim in it is
+something production will serve. National household-spending references
+(Eurostat) were removed on 2026-11-17: their ingestion refuses production,
+so production would have none (release checklist G3-19).
 
-> 2.3.0 — First public release of MITA Finance in ChatGPT. Sign in to your MITA account, or create one, on MITA's own page. Record expenses in plain language — one at a time, several at once, or from a receipt photo that ChatGPT reads (MITA never receives the image) — and correct or delete them. Save your income, currency, household size and savings target; preview a monthly budget built by MITA's rules and save it only after you review it. See where you stand, how the month ends at your current pace and what you can safely spend each day: money set aside for savings and goals, and the month's bills not yet recorded as paid, are held out of that amount. Open your month as an interactive calendar in the chat — each date's plan and spending, bills due and money set aside — and save it as an image. Save recurring expenses and savings goals, compare months, and send feedback to the MITA team. Usage statistics stay off unless you tick the box on the sign-in page. No payment, transfer, trading or bank connection.
+> 2.11.0 — First public release of MITA Finance in ChatGPT. Sign in to your MITA account, or create one, on MITA's own page. Record expenses in plain language — one at a time, several at once, or from a receipt photo that ChatGPT reads (MITA never receives the image) — and correct or delete them. Tell MITA how you spend, by text or with ChatGPT's voice input: your own monthly amounts, which purchases happen on known days (groceries every Wednesday) and which are flexible (coffee whenever), and which suggested lines do not apply to you; once you say that is what you spend on, MITA budgets only the lines you confirmed and lists the rest as questions, and it uses the country you confirm, never your exact location. MITA plans planned purchases on their real dates and flexible spending as a monthly limit with its average left per day — never invented purchases — keeps the amounts you set exactly, and saves a monthly budget only after you review it. A saved bill or loan is paid only when you say which expense paid it: a purchase in the same category never counts as the payment. See where you stand and what you can safely spend each day: money set aside for savings and goals, and the month's bills not paid yet, are held out of that amount. Open your month as an interactive calendar in the chat — what you actually spent, bills due and planned purchases on their dates, and, apart from them on today and the days ahead, the average left per day in your flexible budgets (what they have left divided by the days left — an average, not a recommendation or a purchase; you can hide it) — with every cent shown on a phone, and save it as an image. Save recurring expenses and savings goals, compare months, and send feedback to the MITA team. Usage statistics stay off unless you tick the box on the sign-in page. No payment, transfer, trading or bank connection.
 
 ## History (internal)
+
+**2.11.0 — the daily average as its own layer; saved bills stay reminders**
+(staging since 2026-11-16; Gate 1 fixes 2026-11-17)
+
+* The calendar draws, apart from each date's amount, the average left per
+  day in flexible budgets: an arithmetic average, never a recommendation,
+  with a "Daily average" switch. Every cent is shown on phones.
+* A bill saved in ChatGPT is never recorded as spent by MITA's scheduled
+  processor. A monthly bill keeps the day asked for ("the 31st" is 30
+  November and 31 December). Migration 0045,
+  `docs/chatgpt-app/scheduled-obligations-safety.md`.
+
+**2.4.0–2.10.0 (staging only):** the user's own budget lines (2.4.0); bills on
+their due dates (2.5.0); the calendar redesign (2.6.0); the behavioral budget:
+linked payments, planned purchases on real dates, flexible envelopes (2.7.0);
+personalized onboarding and regional reference data (2.8.0, 2.9.0); a budget
+is not a schedule (2.10.0).
 
 **2.3.0 — bills come first, the final connect page** (not yet deployed)
 

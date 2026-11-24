@@ -1,5 +1,10 @@
 # Readiness (2026-10-11, v2 update 2026-10-18)
 
+> **Superseded on 2026-11-17 by `../release-2.11.0-checklist.md`** (the one
+> authoritative release list: every requirement with its ID, owner, status and
+> evidence). This page is kept for its history; where it disagrees, the
+> checklist wins.
+
 Status categories: **CODE READY** (implemented) · **CI VERIFIED** (GitHub CI)
 · **STAGING VERIFIED** (observed on the public staging endpoint) ·
 **CHATGPT VERIFIED** (observed in real ChatGPT) · **OWNER REQUIRED** ·

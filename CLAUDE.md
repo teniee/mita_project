@@ -1430,10 +1430,20 @@ Rules:
       electricity an internet bill, last month's late rent this month's (two
       independent reviews; `app/tests/test_paid_without_linking.py`,
       `test_budget_forecast_local_day.py`).
-    - A saved bill paid in the app without a link stays held. How the app may
-      recognise such a payment is an **open owner decision**
-      (`scheduled-obligations-safety.md`); the test pinning it changes only
-      with that decision.
+    - A saved bill paid in the app without a link stays held until the user
+      links it in ChatGPT: **owner decision 2026-11-21, option 1** for the
+      first ChatGPT-only release. Never infer a payment from category, amount
+      or date; never enable the legacy processor in production for it; an app
+      "Mark as Paid" comes after the launch. The remedy — `update_transaction`
+      with `obligation_ref` on the expense the app recorded — is verified by
+      `scripts/mcp/smoke_app_link_2110.py` (219/219 locally against the real
+      mobile routes, 218/218 on staging; `--app-in-process` runs the mobile
+      routes' own functions where no mobile API is deployed).
+  - **Never classify `origin` by hand.** No blind `UPDATE scheduled_expenses
+    SET origin = …`: before 0045 run the read-only
+    `scripts/mcp/scheduled_expenses_0045_dry_run.sql` (`-v per_row=0` on
+    production: totals only), after it `scheduled_expenses_0045_post_check.sql`
+    (equal digests). A row left `unknown` behaves exactly like `chatgpt`.
   - Regressions: `tests_mcp/test_scheduled_obligations_safety.py` (the real
     processor on the reference profile),
     `app/tests/test_budget_forecast_local_day.py`.
@@ -1664,7 +1674,7 @@ Rules:
   2.7.0, alembic 0042, `staging.md` → "MCP 2.7.0"; the earlier fictional
   review accounts were deleted the same day); since 2026-11-04 23:19 UTC
   `601a3d7` (deployment `618cd6d9`, MCP 2.8.0, alembic 0044, OECD excluded,
-  `mita_regional_ingest` NOLOGIN, `staging.md` → "MCP 2.8.0 — deployed"); since 2026-11-09 18:13 UTC `789bfb6` (deployment `20c1191f`, MCP 2.9.0, no migration, 7,047 observations, `staging.md` → "MCP 2.9.0 — deployed"); since 2026-11-12 18:28 UTC `8970756` (deployment `b1b09ac9`, MCP 2.10.0, no migration, deployed by the re-pin alone — no database access, so its 5 fictional check accounts await clean-up; `staging.md` → "MCP 2.10.0 — deployed"); since 2026-11-16 17:22 UTC `65adcd9` (deployment `da577082`, MCP 2.11.0, component v5, no migration, re-pin alone; 3 more fictional check accounts await clean-up; `staging.md` → "MCP 2.11.0 — deployed"); every staging secret and both database
+  `mita_regional_ingest` NOLOGIN, `staging.md` → "MCP 2.8.0 — deployed"); since 2026-11-09 18:13 UTC `789bfb6` (deployment `20c1191f`, MCP 2.9.0, no migration, 7,047 observations, `staging.md` → "MCP 2.9.0 — deployed"); since 2026-11-12 18:28 UTC `8970756` (deployment `b1b09ac9`, MCP 2.10.0, no migration, deployed by the re-pin alone — no database access, so its 5 fictional check accounts await clean-up; `staging.md` → "MCP 2.10.0 — deployed"); since 2026-11-16 17:22 UTC `65adcd9` (deployment `da577082`, MCP 2.11.0, component v5, no migration, re-pin alone); since 2026-11-24 17:57 UTC `edb306f` (deployment `4e22b865`, MCP 2.11.0 with Gate 1, alembic 0045 by the owner-authorised key `mita-staging-2110`, revoked: dry run 28 `chatgpt` / 2 `unknown`, no `UPDATE`; every check green but the "≈" pill clipped at 320 px; all fictional accounts deleted; `staging.md` → "MCP 2.11.0 Gate 2"). An SSH tunnel through the MCP container dies when that container is replaced (a deploy, a restart): reopen it after each; every staging secret and both database
   passwords were rotated on 2026-10-23 after Railway's 2026-10-21 security
   incident (`staging.md` → "Credential rotation"). It is connected as
   `mita_mcp`, so a missing grant shows up there before production; staging

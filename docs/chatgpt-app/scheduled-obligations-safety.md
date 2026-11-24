@@ -28,10 +28,11 @@ never paid by a scheduler").
 * Every reader took the day from that date, so the rent fell on the 30th of
   every month and December's 31st was lost.
 
-**G0-01: the mobile forecast counted a bill paid in the app twice.** Only
-partly closed: everyday spending on a bill's line is no longer held twice. A
-saved bill paid in the app without a link is still held, and that is the
-open owner decision below.
+**G0-01: the mobile forecast counted a bill paid in the app twice.** Closed by
+the owner's decision of 2026-11-21 (option 1, below): everyday spending on a
+bill's line is no longer held twice, and a saved bill paid in the app without
+a link stays held until the user links that expense in ChatGPT
+(`update_transaction`), which releases it on both surfaces (verified, below).
 * `GET /api/budget/forecast` holds unpaid bills out of the safe daily limit
   (R3). Since 2.7.0 a saved payment's line is released only by a linked
   payment, and the app cannot link.
@@ -124,9 +125,18 @@ unchanged) → re-upgrade (same classifications). **Production:** no ChatGPT
 service has ever run there, and 0038 creates the idempotency table empty in
 the same upgrade, so every production row becomes `unknown`. Production rows
 are never processed, which is no change: nothing processes them today. They
-also keep their due dates exactly. **Staging:** after 0045, run
-`UPDATE scheduled_expenses SET origin = 'chatgpt'`. Every staging row was
-written by the MCP service or its scripts.
+also keep their due dates exactly.
+
+**No classification by hand, anywhere** (owner rule 2026-11-21: never a blind
+`UPDATE scheduled_expenses SET origin = 'chatgpt'`). Before 0045, run the
+read-only dry run `scripts/mcp/scheduled_expenses_0045_dry_run.sql` (the
+migration's own join and a reason per row; `-v per_row=0` on production prints
+totals only). After it, `scheduled_expenses_0045_post_check.sql` must give the
+same digest. A row left `unknown` behaves exactly like a `chatgpt` row (only
+`app` differs), so no row needs an `UPDATE`. **Staging, 2026-11-24:** 28 rows
+`chatgpt` and 2 `unknown` (the seeded review account's, written by
+`seed_staging_db.py`), the same digest before and after, no `UPDATE`
+(`staging.md` → "MCP 2.11.0 Gate 2").
 
 ## Every reader and writer of `scheduled_expenses`
 
@@ -172,7 +182,7 @@ through the real routes (`app/tests/test_budget_forecast_local_day.py`).
 | Case | Held | Verdict |
 |---|---|---|
 | Rent 800 not paid / linked / part-linked 400 | 800 / 0 / 400 | correct |
-| Rent 800 paid in the app, **not linked** | 800 | **open owner decision** (G0-01): errs on holding |
+| Rent 800 paid in the app, **not linked** | 800 | owner decision 2026-11-21 (G0-01, option 1): held until the user links it in ChatGPT |
 | Utilities 150 of other money; internet 45 saved and unpaid; 150 of electricity paid (**review 2, N2**) | 45 | correct (was 0) |
 | Last month's rent paid late this month, linked to last month (**review 2, N3**) | 800 | correct (was 0) |
 | Transport 150; car loan 270 saved later; 150 of fuel (**review 1, P0**) | 270 | correct (was 120) |
@@ -301,7 +311,7 @@ design (disposable databases only).
 
 | # | Severity | Finding | Disposition |
 |---|---|---|---|
-| N1 | P1, errs on holding | A loan, subscription or insurance saved and paid in the app is held twice, permanently for a mobile-only user | **Open owner decision** (below). Since the uniform rule it also covers rent, mortgage and utilities. |
+| N1 | P1, errs on holding | A loan, subscription or insurance saved and paid in the app is held twice, permanently for a mobile-only user | **Owner decision 2026-11-21: option 1** (below). Since the uniform rule it also covers rent, mortgage and utilities. |
 | N2 | P1, unsafe | Rent / mortgage / utilities: any spending in the category released a saved bill there (electricity released internet: 0.00 held, 30.00 a day instead of 25.50) | **Fixed**: one rule on every line |
 | N3 | P1, unsafe | Same lines: a payment linked to last month released this month's bill | **Fixed** (same) |
 | N4 | P2 | The processor records an app bill; the user then also records it in ChatGPT, which links it to the next due date: two records for one payment | **Limit**, processor only (below) |
@@ -337,41 +347,58 @@ What the review verified:
 
 | Finding | Disposition |
 |---|---|
-| The owner decision below, now covering rent too | **Open owner decision** (unchanged) |
+| The owner decision below, now covering rent too | **Decided 2026-11-21: option 1** |
 | The document suggested cancelling the scheduled expense as a workaround: that ends the whole series | **Fixed**: removed, with a warning (option 1 below) |
 | A row whose re-read fails for another reason (e.g. a dropped connection) was skipped silently | **Fixed**: logged and counted as an error. It stays pending, and held. |
 | A `failed` row (an error on its due date) is pending nowhere: neither recorded nor held, and no next row is created (existed before) | **Limit**, processor only (below) |
 | A stated weekday contradicting a weekly first date is accepted silently (existed before) | **Limit** (below) |
 | N5's message could name the clamped date | Not changed (wording) |
 
-## Open owner decision: how may the app recognise a saved bill paid in it?
+## Owner decision (2026-11-21): option 1 — the app never infers a payment
 
-The mobile app cannot link an expense to a saved payment. So a bill
-scheduled in the app and paid in the app stays held on the app's forecast: a
-rent of 800 shows −17.24 a day instead of 10.34. That errs on showing less to
-spend, never more, and it repeats every month for a mobile-only user.
-ChatGPT is exact. Options:
+The mobile app cannot link an expense to a saved payment, so a bill scheduled
+and paid in the app stays held on the app's forecast: a rent of 800 shows
+−17.24 a day instead of 10.34. That errs on showing less to spend, never more.
+ChatGPT is exact. **For the first ChatGPT-only public release the owner chose
+option 1:**
 
-1. **Accept it for this release:** the app holds the paid bill until the
-   month ends. Do **not** tell users to cancel the scheduled expense after
-   paying. Cancelling ends the whole series, so every later month's bill
-   would stop being held, which is the unsafe direction (third review).
-2. **Recognise a payment by amount:** one expense of exactly the amount still
-   due, in the bill's category, within a few days of its due date. This is a
-   new inference rule and needs your approval. A same-amount purchase in
-   that window would be taken as the payment.
-3. **Run the processor in production** (a worker for `rq_scheduler`). It
-   records app bills on their dates, so users do not pay them by hand.
-4. **A "paid" action in the app** that creates the link. That needs app work
-   and is later.
+* MITA never infers that a saved bill was paid from its category, amount or
+  payment date (option 2 rejected).
+* The legacy scheduled-expense processor is not enabled in production to solve
+  this (option 3 rejected).
+* An explicit "Mark as Paid" action in the Flutter app is deferred until after
+  the ChatGPT plugin launch (option 4 later).
+* Never tell users to cancel the scheduled expense after paying: that ends the
+  whole series, so every later month would stop being held (third review).
+
+**The remedy is a link made in ChatGPT.** An expense already recorded in the
+app is linked to its saved payment with `update_transaction(ref,
+obligation_ref)`; nothing is recorded again. Verified with
+`scripts/mcp/smoke_app_link_2110.py` (the owner's Gate 2 requirement):
+
+* locally, against the real mobile HTTP routes (register, onboarding,
+  `POST /api/scheduled-expenses`, `POST /api/transactions`,
+  `GET /api/budget/forecast`) and the real MCP server connected as a
+  least-privilege role: **219/219**;
+* on staging (`edb306f`, 2026-11-24), the mobile routes' own functions in
+  process and the deployed MCP over HTTPS: **218/218**.
+
+A rent of 800 saved and paid in the app: both forecasts hold 800 before the
+link and 0.00 after it, with one expense in ChatGPT, the app and the database
+before and after. `list_transactions`, `get_recurring_expenses`,
+`get_budget_forecast`, `get_calendar_month` and `show_financial_calendar`
+agree. A retried link is `unchanged`; unlinking holds the bill again; another
+account can use neither reference. The same holds for a bill saved in ChatGPT
+and paid in the app.
 
 `app/tests/test_budget_forecast_local_day.py::test_a_saved_bill_paid_in_the_app_stays_held_pending_the_owner_decision`
-pins option 1 until you decide.
+pins option 1.
 
 ## Limits (known, not closed)
 
 * **A saved bill paid in the app without a link** stays held on the app's
-  forecast: the open owner decision above. This errs on holding.
+  forecast until the user links it in ChatGPT: the owner's decision above
+  (option 1). This errs on holding.
 * **The processor records at its run time** (06:00 UTC). For users west of
   UTC that is the previous local day, so a bill due on the 1st lands on the
   last day of the previous month. This existed before 0045 and matters only
@@ -383,8 +410,8 @@ pins option 1 until you decide.
 * **An app row the user ever pays through a link** is no longer recorded
   automatically, by design: the links decide.
 * **Rows saved in ChatGPT whose idempotency record is gone** are `unknown`,
-  not `chatgpt`. They are safe (never processed, old dates). Only the
-  release's staging step marks them.
+  not `chatgpt`. They are safe (never processed, old dates), behave exactly
+  like `chatgpt` rows, and nothing marks them by hand.
 * **Months laid out in ChatGPT, viewed in the app.** A bill's own line holds
   only linked payments, so a payment entered in the app stays held there
   until it is linked in ChatGPT. That errs on the cautious side.

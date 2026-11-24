@@ -452,9 +452,12 @@ async def get_budget_forecast(
     # payment's due dates this month and what the expenses linked to it paid,
     # and rent / utilities lines without a saved payment by category. Unpaid
     # bills are kept out of the safe daily limit. This app cannot link an
-    # expense to a saved payment, so here a bill also counts what is recorded
-    # on its line (paid_without_linking): a rent paid in the app is never
-    # spent and held again (PR #288 review G0-01).
+    # expense to a saved payment, and only a link pays one: spending recorded
+    # on a bill's line uses only the line's money that is not a bill
+    # (paid_without_linking), so it is never held twice and never releases a
+    # bill. A bill paid in the app stays held until the user links that
+    # expense in ChatGPT (owner decision 2026-11-21 on PR #288 review G0-01,
+    # option 1).
     keyed = month_is_keyed(p.category for p in plans)
     commitments = await db.run_sync(
         lambda sync_session: month_commitments(

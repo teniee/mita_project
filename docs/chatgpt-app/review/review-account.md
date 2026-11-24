@@ -37,7 +37,9 @@ Enter it in one conversation, confirming each write when ChatGPT asks:
 2. "My rent is €1,100 to Maple Apartments every month on the 1st.
    StreamFlix is €15.99 every month on the <day>. Car insurance from
    SafeCar Insurance is €240 once, on <date about 20 days ahead>."
-3. "Build my budget for this month." → review → "Save it."
+3. "I buy groceries every Wednesday, about €50; everything else whenever."
+   (A stated pattern, so case 3 shows planned purchases on their dates.)
+   Then "Build my budget for this month." → review → "Save it."
 4. "Record these expenses" with the dates (all within the current month):
 
 | Category | Amount | Merchant |
@@ -64,8 +66,17 @@ income 4200.00, plan saved; `list_transactions` total 509.69;
 `get_goals` → Emergency fund 900/3000.
 
 With this data the review's calendar case (positive case 3) shows a filled
-month: rent and StreamFlix on their dates, the budget lines, the expenses on
-their days, and the savings set aside.
+month:
+* rent and StreamFlix on their dates;
+* the grocery purchases on Wednesdays;
+* the expenses on their days;
+* the savings set aside;
+* on today and the days ahead, the ≈ average left per day.
+
+The saved rent and StreamFlix are reminders. MITA never records them as
+spent by itself (`../scheduled-obligations-safety.md`). To show one as paid,
+record it with "I paid the rent, €1,100": ChatGPT links it. StreamFlix's
+15.99 above is an ordinary expense unless it is linked.
 
 ## Keep it current
 

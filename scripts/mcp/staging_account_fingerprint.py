@@ -48,7 +48,15 @@ ACCOUNT_ROWS = {
     ),
     "transactions": "SELECT * FROM transactions WHERE user_id = :uid",
     "daily_plan": "SELECT * FROM daily_plan WHERE user_id = :uid",
-    "scheduled_expenses": "SELECT * FROM scheduled_expenses WHERE user_id = :uid",
+    # The columns that existed before 0045, named (as for 0043 below), so the
+    # two columns 0045 adds do not change the digest; they are reported
+    # separately (SCHEDULED_0045).
+    "scheduled_expenses": (
+        "SELECT id, user_id, category, amount, description, merchant,"
+        " scheduled_date, recurrence, status, reminder_sent_at, processed_at,"
+        " transaction_id, created_at, updated_at, deleted_at"
+        " FROM scheduled_expenses WHERE user_id = :uid"
+    ),
     "goals": "SELECT * FROM goals WHERE user_id = :uid",
     # The columns that existed before 0043, named, so adding columns in a
     # migration does not change the digest; the 0043 columns are reported
@@ -71,6 +79,12 @@ PROFILE_2_8 = (
     " regional_context_enabled, income_regularity, pay_frequency,"
     " jsonb_array_length(pay_days) AS pay_days, minimum_monthly_income IS NOT NULL"
     " AS minimum_set FROM mcp_user_profiles WHERE user_id = :uid"
+)
+# 2.11 (0045) columns of scheduled_expenses: counted per value (no personal
+# data: where a saved payment was made, and whether a monthly day is kept).
+SCHEDULED_0045 = (
+    "SELECT origin, day_of_month IS NOT NULL AS day_kept, count(*) AS rows"
+    " FROM scheduled_expenses WHERE user_id = :uid GROUP BY 1, 2 ORDER BY 1, 2"
 )
 
 
@@ -173,6 +187,22 @@ def fingerprint(conn, email: str) -> dict:
         ]
     else:
         out["mcp_user_profiles_0043"] = "columns absent"
+    scheduled_columns = {
+        name
+        for (name,) in conn.execute(
+            text(
+                "SELECT column_name FROM information_schema.columns "
+                "WHERE table_schema = 'public' AND table_name = 'scheduled_expenses'"
+            )
+        )
+    }
+    if {"origin", "day_of_month"} <= scheduled_columns:
+        out["scheduled_expenses_0045"] = [
+            dict(r._mapping)
+            for r in conn.execute(text(SCHEDULED_0045), {"uid": uid}).fetchall()
+        ]
+    else:
+        out["scheduled_expenses_0045"] = "columns absent"
     return out
 
 

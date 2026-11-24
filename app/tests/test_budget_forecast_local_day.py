@@ -135,7 +135,7 @@ def test_forecast_reads_the_user_s_month_and_holds_the_unpaid_rent(
 def test_a_saved_bill_paid_in_the_app_stays_held_pending_the_owner_decision(
     authed, db_session, user, monkeypatch
 ):
-    """Pinned OPEN OWNER DECISION (PR #288 review G0-01), not a goal.
+    """Pinned OWNER DECISION of 2026-11-21 (PR #288 review G0-01, option 1).
 
     The same November, the rent paid in the app on 1 November (800.00,
     recorded through the ledger). Only ChatGPT can link an expense to a
@@ -148,9 +148,11 @@ def test_a_saved_bill_paid_in_the_app_stays_held_pending_the_owner_decision(
     Crediting recorded spending to the bill (10.34 here) also released
     unpaid bills: fuel an unpaid car loan, electricity an unpaid internet
     bill. The two independent reviews of the Gate 1 commits reproduced
-    both. How the app may recognise a payment is the owner's decision
-    (docs/chatgpt-app/scheduled-obligations-safety.md, "Open owner
-    decision"). Change this test only with that decision."""
+    both. The owner chose option 1 for the first ChatGPT-only release: no
+    inference; the user links the expense in ChatGPT (update_transaction),
+    which releases the bill here too (scripts/mcp/smoke_app_link_2110.py;
+    docs/chatgpt-app/scheduled-obligations-safety.md, "Owner decision").
+    Change this test only with a new owner decision."""
     import app.api.budget.routes as routes
     from app.services.core.engine.expense_tracker import rebuild_month_plan
 

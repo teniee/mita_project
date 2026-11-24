@@ -62,9 +62,12 @@ behaviour-preserving extractions.
      `smoke_behavioral_270`, and the log scan.
    * Then the owner's real-ChatGPT acceptance (`acceptance-2.11.0-chatgpt.md`
      and the release script).
-   * On staging, after 0045: `UPDATE scheduled_expenses SET origin =
-     'chatgpt'`. Every staging row was written by the MCP service or its
-     scripts.
+   * No classification by hand (owner rule 2026-11-21): the read-only dry run
+     `scripts/mcp/scheduled_expenses_0045_dry_run.sql` before 0045 and
+     `scheduled_expenses_0045_post_check.sql` after it, equal digests.
+     **Done on staging 2026-11-24** (`edb306f`, deployment `4e22b865`, alembic
+     0045; 28 rows `chatgpt`, 2 `unknown`, no `UPDATE`; `staging.md` → "MCP
+     2.11.0 Gate 2"). Real-ChatGPT acceptance by the owner is still open.
 3. **O:** Rotate the production secrets (O-1…O-4).
    * `scripts/mcp/check_leaked_secrets.py` prints names only.
    * The `postgres` password changes only through Railway **Regenerate**.
@@ -98,7 +101,11 @@ behaviour-preserving extractions.
    * `scheduled_expenses` has no `origin` or `day_of_month` column;
    * no long-running transaction (`pg_stat_activity`);
    * the migrating role can `CREATE`;
-   * the count of pending `scheduled_expenses` (context for G0-01).
+   * the count of pending `scheduled_expenses` (context for G0-01), and the
+     0045 dry run with totals only: `psql … -v per_row=0 -f
+     scripts/mcp/scheduled_expenses_0045_dry_run.sql` (every production row
+     must predict `unknown`; keep its digest for the post-check after the
+     merge).
 7. **O decision:** The API's dependency advisories. They are not introduced
    by this PR. Either:
    * an upgrade change before the merge, starlette/FastAPI,

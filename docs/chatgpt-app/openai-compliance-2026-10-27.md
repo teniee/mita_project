@@ -1,5 +1,31 @@
 # OpenAI publication compliance — MITA in ChatGPT (2026-10-27)
 
+> **Re-checked 2026-11-17** against OpenAI's current pages (submission,
+> app-review, plugin-guidelines, submission-errors, build/plugins,
+> build/auth, chatgpt-ui, usage policies — read in full). The
+> submission-readiness matrix is now Gate 3 of `release-2.11.0-checklist.md`.
+>
+> What changed since this audit (G3-36):
+>
+> * **Screenshots:** no longer listed among submission errors; the validator
+>   checks them only if supplied (B15).
+> * **`_meta.ui.domain`:** shown only in an example in the pages read; MITA
+>   keeps setting a dedicated origin (F3).
+> * **Long description:** submission says ≤ 4,000 characters and
+>   submission-errors ≤ 1,024. The validator keeps 1,024 (B1).
+> * **Annotation justifications:** the final-submission list now requires one
+>   per value on every tool (C6; `review/annotation-justifications.md`).
+> * **New rules:**
+>   * tools stay independent, with no generic executor;
+>   * no instructing the model to invoke another plugin or connector (the
+>     setup skill's local-price look-up was removed for this);
+>   * act only within the user-authorized task.
+> * **Auth (E4, E7, E8):** RFC 9207 issuer identification and CIMD client
+>   registration remain optional.
+>
+> Version facts below (2.3.0, 24 tools, the v1 calendar URI) are history:
+> the package is 2.11.0, with 26 tools and `ui://mita/financial-calendar-v5.html`.
+
 Branch `feat/chatgpt-auth-ui` at `1ffa2b6` plus the uncommitted fixes listed
 in "Changes in this pass". Supersedes `openai-requirements.md` (2026-10-02)
 and the requirement notes in `production-readiness.md` /
