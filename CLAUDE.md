@@ -1447,6 +1447,15 @@ Rules:
   - Regressions: `tests_mcp/test_scheduled_obligations_safety.py` (the real
     processor on the reference profile),
     `app/tests/test_budget_forecast_local_day.py`.
+  - **Open release blocker MB-1** (found 2026-11-29, `docs/chatgpt-app/month-end-2.11.0.md`):
+    a ChatGPT bill saved after its day of the current month is held this
+    month (money rule above) but the calendar draws a bill only from the
+    date it was saved for (`queries/calendar.py`, `day >= payment.anchor`),
+    so the forecast holds bills the calendar does not show. Do not "fix" it
+    by moving test dates; the owner chooses the fix (option A: the calendar
+    draws them, money unchanged; option B: money changes app-wide). ME-2 (a
+    month's last day: 0.00 a day) and ME-3 (`get_recurring_expenses` "next
+    date" never advanced) are owner decisions too.
   - **A frozen "today" covers every route the test calls.** Three of those
     route tests froze 20 November for the forecast only; the app's create
     route checks "today or in the future" with the real clock, so their
@@ -1692,7 +1701,7 @@ Rules:
   2.7.0, alembic 0042, `staging.md` → "MCP 2.7.0"; the earlier fictional
   review accounts were deleted the same day); since 2026-11-04 23:19 UTC
   `601a3d7` (deployment `618cd6d9`, MCP 2.8.0, alembic 0044, OECD excluded,
-  `mita_regional_ingest` NOLOGIN, `staging.md` → "MCP 2.8.0 — deployed"); since 2026-11-09 18:13 UTC `789bfb6` (deployment `20c1191f`, MCP 2.9.0, no migration, 7,047 observations, `staging.md` → "MCP 2.9.0 — deployed"); since 2026-11-12 18:28 UTC `8970756` (deployment `b1b09ac9`, MCP 2.10.0, no migration, deployed by the re-pin alone — no database access, so its 5 fictional check accounts await clean-up; `staging.md` → "MCP 2.10.0 — deployed"); since 2026-11-16 17:22 UTC `65adcd9` (deployment `da577082`, MCP 2.11.0, component v5, no migration, re-pin alone); since 2026-11-24 17:57 UTC `edb306f` (deployment `4e22b865`, MCP 2.11.0 with Gate 1, alembic 0045 by the owner-authorised key `mita-staging-2110`, revoked: dry run 28 `chatgpt` / 2 `unknown`, no `UPDATE`; every check green but the "≈" pill clipped at 320 px; all fictional accounts deleted; `staging.md` → "MCP 2.11.0 Gate 2"). An SSH tunnel through the MCP container dies when that container is replaced (a deploy, a restart): reopen it after each; every staging secret and both database
+  `mita_regional_ingest` NOLOGIN, `staging.md` → "MCP 2.8.0 — deployed"); since 2026-11-09 18:13 UTC `789bfb6` (deployment `20c1191f`, MCP 2.9.0, no migration, 7,047 observations, `staging.md` → "MCP 2.9.0 — deployed"); since 2026-11-12 18:28 UTC `8970756` (deployment `b1b09ac9`, MCP 2.10.0, no migration, deployed by the re-pin alone — no database access, so its 5 fictional check accounts await clean-up; `staging.md` → "MCP 2.10.0 — deployed"); since 2026-11-16 17:22 UTC `65adcd9` (deployment `da577082`, MCP 2.11.0, component v5, no migration, re-pin alone); since 2026-11-24 17:57 UTC `edb306f` (deployment `4e22b865`, MCP 2.11.0 with Gate 1, alembic 0045 by the owner-authorised key `mita-staging-2110`, revoked: dry run 28 `chatgpt` / 2 `unknown`, no `UPDATE`; every check green but the "≈" pill clipped at 320 px; all fictional accounts deleted; `staging.md` → "MCP 2.11.0 Gate 2"); since 2026-11-29 17:58 UTC `7893eca` (deployment `7007919d`, the G2-D1 fix, re-pin only by the owner's authorisation of staging deployment and read-only verification: G2-D1 check 274/274, harness 77/77, `smoke_envelopes_2100` 50/50, logs clean; fictional check accounts left, two kept for the owner's acceptance of 1 December; `staging.md` → "MCP 2.11.0 G2-D1 re-pin"). An SSH tunnel through the MCP container dies when that container is replaced (a deploy, a restart): reopen it after each; every staging secret and both database
   passwords were rotated on 2026-10-23 after Railway's 2026-10-21 security
   incident (`staging.md` → "Credential rotation"). It is connected as
   `mita_mcp`, so a missing grant shows up there before production; staging

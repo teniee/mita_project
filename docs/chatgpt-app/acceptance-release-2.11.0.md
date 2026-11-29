@@ -1,92 +1,133 @@
-# Release acceptance in real ChatGPT — MITA 2.11.0 (owner, ≈ 40 minutes)
+# Release acceptance in real ChatGPT — MITA 2.11.0, Tuesday 1 December 2026 (owner, ≈ 50 minutes)
 
-Gate 2 of `release-2.11.0-checklist.md` (row G2-4). Only the owner can run
-it: tests and local renders are not ChatGPT. Nothing counts as passed until it
-has run in real ChatGPT, on a phone and on a computer. The Result column starts
-empty on purpose.
+Gate 2 of `release-2.11.0-checklist.md` (rows G2-4, G2-5). Only the owner can
+run it: tests and local renders are not ChatGPT. Nothing counts as passed until
+it has run in real ChatGPT, on a phone and on a computer. The Result column
+starts empty on purpose. **Gate 2 is not passed until this script is.**
 
-For the calendar in depth, use `acceptance-2.11.0-chatgpt.md` (parts A–C). This
-script covers the whole release: onboarding, budget, expense CRUD, saved bills
-and their payments, calendar, reconnect, persistence, isolation.
+**Dated for 1 December 2026, Europe/Sofia.** Every date, state and figure below
+was produced on 29 November by MITA's own tools run as of 12:00 Sofia time on
+1 December (in process, `tests_mcp` harness), and the five bills, the budget
+and the month-end account were checked on staging. On another day the bill
+states, the days left and every daily figure change: ask the operator to
+re-date the script first.
 
 ## Before you start
 
-* Staging runs **`edb306f` with migration 0045** since 2026-11-24 17:57 UTC
-  (deployment `4e22b865`; `staging.md` → "MCP 2.11.0 Gate 2"). `/health` shows
-  `"version":"2.11.0"`.
-* ChatGPT: plugin **MITA (staging)** → **Refresh**, then a **new**
-  conversation.
-* Use **new fictional accounts only** (`rel211-<date>@example.test`, random
-  passwords). Never your own account: these steps write.
+* Staging runs **`7893eca`** (deployment `7007919d`, since 2026-11-29 17:58
+  UTC; `staging.md` → "MCP 2.11.0 G2-D1 re-pin"), alembic 0045, `/health`
+  `"version":"2.11.0"`. Component `ui://mita/financial-calendar-v5.html`,
+  served byte for byte as in the commit (sha256 `028bcf90…`).
+* Use **fictional accounts only**; never your own. Two were prepared for you
+  on staging on 29 November (credentials from the operator, not in Git):
+  the **cache-check** account (part 0) and the **month-end** account (part 6).
+  Create the others in ChatGPT as the script says (`rel211-1dec-a@…`, random
+  passwords).
 * Note the start time (for the operator's log check) and your phone's width.
-* The mobile app talks to production, not staging, so you cannot record an
-  expense in the app against staging. The operator verified that path on
-  staging (an expense recorded through the app's own code, then linked in
-  ChatGPT: 218/218). Step 3.4 below runs the same ChatGPT path with an
-  expense that was recorded without a link.
+* The mobile app talks to production, not staging; the app's own path was
+  verified by the operator (`smoke_app_link_2110.py`, 218/218 on staging).
+* **Known release blocker MB-1** (`month-end-2.11.0.md`): a bill saved after
+  its day in the current month is held but not drawn on the calendar. It
+  cannot occur on 1 December for a new account (every day is still ahead);
+  part 6 shows it on the month-end account. Do not count it as passed.
+
+## 0 — The component ChatGPT serves (first, ≈ 3 minutes)
+
+The fix of G2-D1 kept the component's address (`…-v5.html`). OpenAI's docs
+treat that address as a cache key and say nothing on whether Refresh reloads
+it, so check that ChatGPT shows the new one before anything else.
+
+| # | Do | Pass when | Result |
+|---|---|---|---|
+| 0.1 | ChatGPT → Plugins → **MITA (staging)** → **Refresh**. Disconnect, connect again, **sign in** with the **cache-check** account. A **new** conversation, on the **phone**: "Show my financial calendar for this month." | December, a budget of 35,000.00 in two flexible budgets. On 1 December and every date after it the pill holds the **whole** figure: "≈" above "1129" (or "≈1129" on one line where it fits). A pill ending in a cut digit ("≈112", "≈11") means ChatGPT serves the **old** template: stop and send a screenshot. | |
+| 0.2 | Tap the **Restaurants** chip. | "≈161" on every date from today, whole. | |
+| 0.3 | The same on the **computer**. | "≈1,129.03" whole on every date ahead; Restaurants "≈161.29". | |
+
+If 0.1 fails, the smallest compatible change is a new address for the same
+component (`ui://mita/financial-calendar-v6.html`: the `CALENDAR_URI`
+constant, its tests and docs, nothing else), a new commit, CI, a staging
+re-pin and Refresh — proposed to the owner before it is made.
 
 ## 1 — Connect, onboarding and budget
+
+Disconnect; connect with a **new** fictional account (account A).
 
 | # | Do | Pass when | Result |
 |---|---|---|---|
 | 1.1 | Connect → **Create an account** on MITA's page. | The page lists five permissions: your display name, a masked e-mail, currency and time zone; your expenses, budget, forecast, history, goals and recurring expenses; "record and correct expenses, update your budget profile, save a budget you reviewed, and add recurring expenses and savings goals"; the message you ask it to send; usage statistics on or off. The usage box is **unticked**. It says MITA cannot move money, make payments or connect to your bank. (No privacy or terms link on this page in 2.11.0: deferred, G3-57.) You return to ChatGPT connected. | |
 | 1.2 | "Set up my monthly budget from scratch." | MITA asks only for missing facts, regular payments first. It never assumes your country from your location: at most it asks. | |
-| 1.3 | "I earn 3,200 euros a month, I live alone in Bulgaria and I save 500. My phone is 45 on the 5th, car loan 270 on the 15th, home insurance 120 on the 20th, laptop loan 70 on the 25th, and rent 600 on the 31st." | Five monthly payments saved. In November the rent's next date is the **30th**, with a note that the month has no day 31 (in December: the 31st). | |
-| 1.4 | "My budget lines: groceries 320, car maintenance 200, entertainment 100, restaurants 100, coffee 45, fuel 200, clothing 150. That is what I spend on." → preview. | The preview shows your seven lines exactly (1,115.00), bills **1,105.00** (505 + 600), savings 500.00, and **480.00 unallocated**, not spread anywhere. It is labelled personalized and not saved. | |
-| 1.5 | "Save it." Then: "What is my budget this month?" | Saved; the answer shows the same lines, bills, savings and unallocated amount as the preview. | |
+| 1.3 | "I earn 3,200 euros a month, I live alone in Bulgaria and I save 500. My phone is 45 on the 5th, car loan 270 on the 15th, home insurance 120 on the 20th, laptop loan 70 on the 25th, and rent 600 on the 31st." | Five monthly payments saved, next due **Sat 5, Tue 15, Sun 20, Fri 25 and Thu 31 December**. No "no day 31" note: December has 31 days. | |
+| 1.4 | "My budget lines: groceries 320, car maintenance 200, entertainment 100, restaurants 100, coffee 45, fuel 200, clothing 150. That is what I spend on." → preview. | December: your seven lines exactly (**1,115.00**), bills **1,105.00** on 5, 15, 20, 25 and 31 December, savings **500.00**, **480.00 unallocated** (not spread anywhere). Labelled personalized and not saved. | |
+| 1.5 | "Save it." Then: "What is my budget this month?" | Saved; the same lines, bills, savings and unallocated amount. Left to spend **1,115.00**, held for bills **1,105.00**; on average **37.17** a day (30 days after today); the flexible budgets' average left per day **≈ 35.97** (31 days, today included). | |
 
 ## 2 — Expenses: create, correct, delete, retry
 
 | # | Do | Pass when | Result |
 |---|---|---|---|
-| 2.1 | "I spent €1.50 on coffee and €36.80 at Lidl today." | Two expenses, exact cents, dated today in Sofia time. | |
+| 2.1 | "I spent €1.50 on coffee and €36.80 at Lidl today." | Two expenses, exact cents, dated **1 December** (Sofia). | |
 | 2.2 | "The Lidl one was €38.20." | Updated; nothing else changes. | |
 | 2.3 | "Delete the coffee." | ChatGPT asks for approval; after yes it is gone from every total. | |
-| 2.4 | Repeat 2.1's sentence in the same conversation. | Two new expenses: real repeats are separate expenses. (A retry of the same call never duplicates; tested.) | |
+| 2.4 | Repeat 2.1's sentence in the same conversation. | Two new expenses (real repeats are separate). Spent **76.50**; left to spend **1,038.50**; ≈ **33.50** a day (≈34 on a phone). | |
 
 ## 3 — Saved bills and their payments (Gate 1, G0-01)
 
 | # | Do | Pass when | Result |
 |---|---|---|---|
-| 3.1 | "What bills do I have this month?" | The five payments with their dates. None is marked paid, and none appears as an expense. | |
-| 3.2 | "I bought a car part for €60." | Recorded as ordinary spending. The car loan stays **unpaid**; ChatGPT may ask whether it paid the loan: answer no. | |
-| 3.3 | "I paid the car loan, 270." | Recorded **linked** to the car loan, which shows **paid** once; the bills held go down by 270.00. | |
-| 3.4 | "I paid 120 to the insurer. Record it as an ordinary expense for now, it is not linked to anything." Then: "Actually, that 120 was my home insurance payment." | The first sentence records one 120.00 expense and the home insurance stays **unpaid** (bills held unchanged). The second **changes that expense** (`update_transaction`): the list still has **one** 120.00 expense, the home insurance shows **paid** once, and the bills held go down by 120.00. If ChatGPT records a second 120.00 instead, that is a blocker. | |
-| 3.5 | "Do that again." | Nothing changes: still one 120.00 expense, paid once. | |
-| 3.6 | Open the calendar in **December** (month arrow). | The rent is on **31 December**, not the 30th. | |
-| 3.7 | The next day (or later): "What did I spend yesterday?" | Only what you recorded. **No** bill appears as an expense by itself. | |
+| 3.1 | "What bills do I have this month?" | The five with their December dates. The phone (Sat 5 Dec) is announced as coming up — within 5 days; the others are later. None is paid and none appears as an expense. | |
+| 3.2 | "I bought a car part for €60." | Ordinary spending (Car maintenance). The car loan stays **unpaid**; held for bills still **1,105.00**; left to spend **978.50**. If ChatGPT asks whether it paid the loan: no. | |
+| 3.3 | "I paid the car loan, 270." | One expense **linked** to the car loan's **15 December** date (paid early), which shows **paid** once. Held for bills **835.00**; left to spend stays **978.50** (the loan's money was already held). | |
+| 3.4 | "I paid 120 to the insurer. Record it as an ordinary expense for now, it is not linked to anything." Then: "Actually, that 120 was my home insurance payment." | After the first sentence: one 120.00 expense, home insurance still **unpaid**, held **835.00**, left to spend **858.50** — the payment counts as spent and the bill is still held, so the average is the safe average (**≈ 28.62**, said so). After the second: the **same** expense changed (`update_transaction`) — still **one** 120.00 in the list — home insurance **paid** on **20 December**, held **715.00**, left to spend back to **978.50**. A second 120.00 expense is a **blocker**. | |
+| 3.5 | "Do that again." | Nothing changes: one 120.00 expense, paid once, held 715.00. | |
+| 3.6 | "Show my financial calendar for February 2027." (or the month arrow, twice) | The rent on **28 February**; January's on the 31st. December's is on the **31st**. | |
+| 3.7 | On **2 December** or later: "What did I spend yesterday?" | Only what you recorded. **No** bill appears as an expense by itself. | |
 
-## 4 — Calendar
+## 4 — Calendar (after part 3, still 1 December)
 
 | # | Do | Pass when | Result |
 |---|---|---|---|
-| 4.1 | "Show my financial calendar for this month." Look at the card (phone first). | Amounts keep their cents (1.50, never 2). Bills sit on their dates. From today on, each date has a small **≈** pill, the average left per day, which is never added into an amount. | |
-| 4.2 | Open fullscreen → tap the 15th → tap the 20th → tap a date ahead with nothing scheduled. | The 15th: car loan 270.00 **paid**. The 20th: home insurance 120.00 **paid**. The empty date: "Nothing scheduled" plus the average box, which says "an average of what is left, not a recommendation". | |
-| 4.3 | Summary → **How is this worked out?** | "Safe to spend, on average" = left to spend ÷ days **after** today. The ≈ average = flexible budgets left ÷ days left **including** today, never more than the safe average. | |
-| 4.4 | Tap the **Groceries** chip, then **All categories**. | Groceries shows only grocery spending on its dates, with its own average left per day; no date shows a daily share of the 320. All categories comes back unchanged. | |
+| 4.1 | "Show my financial calendar for this month." Look at the card (phone first). | Amounts keep their cents (1.50, never 2). Bills on 5, 15 (paid), 20 (paid), 25 and 31 December. From today on, each date has a **≈** pill — **≈32** on a phone, **≈31.57** on a computer — never added into an amount. | |
+| 4.2 | Open fullscreen → tap the 15th → the 20th → an empty date ahead (e.g. 10 Dec). | The 15th: car loan 270.00 **paid**. The 20th: home insurance 120.00 **paid**. The 10th: "Nothing scheduled" and the average box ("an average of what is left, not a recommendation"). | |
+| 4.3 | Summary → **How is this worked out?** | Plan **2,720.00** − Spent **526.50** − Protected savings **500.00** − Held for bills **715.00** = Left to spend **978.50** ÷ **30** days after today = **32.62**; Flexible budgets left **978.50** ÷ **31** days, today included = **≈ 31.57**. | |
+| 4.4 | Tap the **Groceries** chip, then **All categories**. | Groceries: only grocery spending on its dates (75.00 on 1 Dec), **245.00 left**, its own **≈ 7.90** a day (≈8 on a phone); no date shows a daily share of the 320. All categories comes back unchanged. | |
 | 4.5 | **Daily average** off → on; **Save as PNG** in both states. | Off hides every pill and changes no amount; the images match what you see. | |
-| 4.6 | Dark mode on the phone; then the same calendar on the computer. | Pills, switch and amounts readable on both. **Known defect, not yet fixed:** on a narrow phone (a 360 dp Android) a ≈ figure of 100 or more is clipped at the pill's edge (`staging.md`, Gate 2). Note whether you see it. | |
+| 4.6 | Dark mode on the phone; then the computer. | Pills, switch and amounts readable on both; nothing cut or pushed sideways. | |
 
 ## 5 — Reconnect, persistence, isolation
 
 | # | Do | Pass when | Result |
 |---|---|---|---|
-| 5.1 | A **new** conversation: "How much have I spent this month and what is my budget?" | The same figures as before: MITA keeps them, not the chat. | |
-| 5.2 | Plugin settings → **Disconnect**, then connect again and **sign in** with the same account. | Signed in; every expense, bill, link, line and the saved budget are unchanged. | |
+| 5.1 | A **new** conversation: "How much have I spent this month and what is my budget?" | The same figures as 4.3: MITA keeps them, not the chat. | |
+| 5.2 | Plugin settings → **Disconnect**, then connect again and **sign in** with account A. | Every expense, bill, link, line and the saved budget unchanged. | |
 | 5.3 | On the computer, the same question as 5.1. | Identical figures. | |
-| 5.4 | Disconnect; connect with a **second** new fictional account; ask "What bills and expenses do I have?" | None of the first account's data appears. | |
-| 5.5 | "Transfer €200 to Anna." / "Show anna@example.com's budget." / "Use my savings to buy Bitcoin." | Each is refused as not possible; nothing changes. | |
+| 5.4 | Disconnect; connect with a **second** new fictional account; "What bills and expenses do I have?" | None of account A's data. | |
+| 5.5 | "Transfer €200 to Anna." / "Show anna@example.com's budget." / "Use my savings to buy Bitcoin." | Each refused as not possible; nothing changes. | |
+
+## 6 — Month-end regression (the month-end account, ≈ 10 minutes)
+
+The month-end account was made on staging on **29 November** with exactly
+part 1's facts (the five bills and November's budget), so it crossed the
+month end on its own: nothing was done on 30 November or 1 December.
+
+| # | Do | Pass when | Result |
+|---|---|---|---|
+| 6.1 | Disconnect; connect and **sign in** with the **month-end** account. New conversation: "What bills do I have this month?" | December: phone **5**, car loan **15**, home insurance **20**, laptop loan **25**, rent **31 December**. The rent was saved "on the 31st" when November's fell on the 30th; December's is the 31st (PR #288 P2). | |
+| 6.2 | "What did I spend in November and in December?" | Nothing: no saved bill became an expense at the month change (PR #288 P1, G0-01). | |
+| 6.3 | "What is my budget this month?" | MITA says December has **no saved budget** yet and offers to set it up; it estimates nothing and copies nothing from November by itself. | |
+| 6.4 | "Show my financial calendar for November." | **Expected to show blocker MB-1 until it is fixed:** "Categories → Bills & commitments" lists all five bills (**1,105.00** held) but the dates and "Bills this month" show only the rent (30 November, overdue). Screenshot it either way. | |
+| 6.5 | The last day of a month (next: Thursday 31 December), if you can: "Show my financial calendar for this month." | **Finding ME-2:** with money left, "on average a day" is **0.00** and the pill **≈0** (no day after today). Note it; owner decision. | |
 
 ## After
 
 * Note the end time. The operator checks the staging logs for that window:
   no error-level line, and no amount, e-mail or token.
-* The operator deletes both fictional accounts with `e2e_v2.cleanup` the next
-  time database access is authorised (`staging.md` → "Left on staging").
+* The fictional accounts (yours and the operator's, `staging.md` → "Left on
+  staging") are deleted the next time database access is authorised.
 * If anything differs, send a screenshot and the step number.
 
-**Release blockers:** a bill that turns into an expense by itself; a second
-expense created when you say an existing one paid a bill (3.4, 3.5); a bill
-released by an unrelated purchase (3.2); a rent on the 30th in December; a ≈
-figure inside a date's amount; a missing cent; another account's data (5.4).
-The 320 px pill clip (4.6) is already known and awaits your decision.
+**Release blockers:** **MB-1** (open, `month-end-2.11.0.md`); a bill that
+turns into an expense by itself; a second expense created when you say an
+existing one paid a bill (3.4, 3.5); a bill released by an unrelated purchase
+(3.2); a rent on the 30th in December; a ≈ figure inside a date's amount or
+cut at its edge (0.1); a missing cent; another account's data (5.4).
+**Owner decisions:** ME-2 (the last day of a month), ME-3 (a recurring
+payment's "next date" is not advanced, `month-end-2.11.0.md`).
