@@ -79,9 +79,12 @@ recorded.**
    * A monthly payment falls on `day_of_month` when kept, otherwise on its
      date's own day, as before, clamped to the month.
    * An **app** row is one occurrence and never counts before its own date.
-   * A **ChatGPT** or **unknown** row keeps the rule from before 0045 exactly.
-     It is the obligation itself: a bill saved after this month's date has
-     passed is still this month's.
+   * A **ChatGPT** or **unknown** row is the obligation itself, never
+     processed. Since 2026-11-29 (owner decision on MB-1,
+     `month-end-2.11.0.md`) it, too, never counts before its first date: a
+     bill saved after this month's day has passed is first due next month and
+     asks nothing of this one (before: "still this month's" — held, but not
+     on the calendar). Its next date is derived, never stored (ME-3).
 5. **The mobile forecast cannot link, so only a link pays a saved bill — on
    every line** (G0-01; `obligation_lines.paid_without_linking`, mobile route
    only). What is recorded on a bill's line beyond its linked payments is

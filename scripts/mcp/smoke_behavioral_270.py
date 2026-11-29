@@ -22,6 +22,11 @@ or a broken migration shows up here before a person sees it.
 * the calendar component (v5 since 2.11.0) is the one the tool points at and is served;
 * another account cannot use this account's payment reference.
 
+Run it on the 1st to the 9th of a month. A payment is held from its first
+due date (MB-1, 2026-11-29): saved after the 10th, the phone is first due
+next month and the reserve figures it checks (370.00) cannot hold — by
+design, not a defect.
+
 Prints PASS/FAIL names only (no tokens, codes, passwords). Refuses
 production hosts (scripts/_target_guard.py). With --database-url it deletes
 both accounts with `e2e_v2.cleanup`.

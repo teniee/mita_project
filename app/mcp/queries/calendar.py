@@ -438,6 +438,9 @@ class CalendarMonth:
         """The month's safe average a day (never below 0): the most the
         flexible budgets' guidance may say, for a month not ended."""
         if self.forecast is not None and self.position != "past":
+            if self.forecast.safe_daily_limit is None:
+                # the month's last day: what is left today bounds it (ME-2)
+                return max(ZERO, self.forecast.left_to_spend)
             return max(ZERO, self.forecast.safe_daily_limit)
         return None
 
@@ -492,7 +495,8 @@ def occurrences_in_month(
     """The dates a saved payment falls on in one month, from the rule the user
     stated (``monthly_obligations.due_dates_in_month``, the dates the plan
     holds its money on) — never before the date it was scheduled for
-    (``anchor``).
+    (``anchor``), the rule itself since MB-1 (the filter below only restates
+    it).
 
     Monthly: the anchor's day of the month, on the month's last day when the
     month is shorter. Weekly: every matching weekday. One-time: the anchor.
@@ -524,10 +528,11 @@ def occurrences_in_month(
 def counts_in_month(payment: SavedPayment, year: int, month: int) -> bool:
     """Whether a saved payment belongs to the month's commitments — the rule
     the reviewed budget uses for its obligations
-    (``budget_draft.obligations_for_month``): a repeating payment counts once
-    it is running (its next date before the end of the following month), a
-    one-time payment only in its own month. A monthly bill saved after this
-    month's date has passed (next date next month) is still this month's."""
+    (``budget_draft.obligations_for_month``): a payment counts in a month that
+    has one of its dates on or after its first date (MB-1, owner decision
+    2026-11-29: a bill saved after this month's date has passed is first due
+    next month and asks nothing of this one); a one-time payment only in its
+    own month — the same dates ``occurrences_in_month`` draws."""
     return (
         due_in_month(
             payment.amount,

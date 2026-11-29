@@ -210,7 +210,10 @@ documented formula and its own tests:
 ## 9. Known limits
 
 * Two divisors (§4): whether the safe average should count today is an
-  app-wide owner decision.
+  app-wide owner decision. On a month's last day no day is left after today:
+  the safe average is not applicable (null, never 0.00 — owner decision ME-2,
+  2026-11-29), the calendar shows what is left today, and the ≈ for today is
+  capped by that amount instead of 0.
 * A date's `over` still pools the date's rows (2.10.0 §7, unchanged).
 * The ≈ pill on a phone is whole units. Measured on 2026-11-29 in Chromium
   and WebKit: with the macOS system font, 3 and 4 digits are whole at every

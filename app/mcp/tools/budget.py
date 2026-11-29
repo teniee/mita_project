@@ -464,8 +464,28 @@ def preview_out(
             "free to spend."
         )
     warnings: List[str] = []
-    if not draft.obligations and draft.payments_state != "none":
+    if (
+        not draft.obligations
+        and not draft.starts_later
+        and draft.payments_state != "none"
+    ):
         warnings.append(NO_OBLIGATIONS_WARNING)
+    if draft.starts_later:
+        # MB-1: a payment counts from its first due date, so a bill saved
+        # after its day this month starts next month — said, never hidden.
+        assumptions.append(
+            f"Saved regular payments first due after {month_label} are not in it: "
+            + ", ".join(
+                f"{name} (first due {first.isoformat()})"
+                for name, first in draft.starts_later[:10]
+            )
+            + (
+                f" and {len(draft.starts_later) - 10} more"
+                if len(draft.starts_later) > 10
+                else ""
+            )
+            + "."
+        )
     if draft.existing_plan:
         warnings.append(
             f"A plan for {month_label} is already saved; saving this one replaces it"

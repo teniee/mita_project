@@ -125,7 +125,10 @@ async def onboard_sofia_commuter(mcp, seed):
         },
         meta=SOFIA_HINT,
     )
-    await recurring(m, token, "Rent", 600, "rent", 1)
+    # Saved on 1 November, on its day: a rent "on the 1st" saved on the 2nd
+    # would first be due in December (MB-1, test_first_occurrence.py).
+    first = m.at(at(1))
+    await recurring(first, first.token(user), "Rent", 600, "rent", 1)
     await recurring(m, token, "Phone", 15, "utilities", 20)
     await call(
         m,
@@ -341,7 +344,8 @@ async def test_without_the_answer_mita_lines_are_suggestions_not_choices(mcp, se
             "monthly_savings_target": 100,
         },
     )
-    await recurring(m, token, "Rent", 600, "rent", 1)
+    first = m.at(at(1))  # on its day (MB-1): November is its first month
+    await recurring(first, first.token(user), "Rent", 600, "rent", 1)
     before = await preview(m, token)
     assert before["personalization"]["level"] == "preliminary"
     assert before["personalization"]["everyday_spending"] == "unknown"

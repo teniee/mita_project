@@ -52,9 +52,14 @@ async def seed_ana(m, seed):
             },
         )
     )
+    # The rent was saved before October began, so October is its first month
+    # (first due 1 October). Saved on the 11th it would start on 1 November:
+    # a payment is never due before its first date (MB-1,
+    # test_first_occurrence.py).
+    early = m.at(datetime(2026, 9, 30, 9, 0, tzinfo=timezone.utc))
     structured(
-        await m.call(
-            token,
+        await early.call(
+            early.token(user),
             "add_recurring_expense",
             {
                 "name": "Rent",
@@ -408,7 +413,7 @@ async def test_obligations_above_income_are_refused(m, ana):
             "amount": 2000,
             "category": "mortgage",
             "recurrence": "monthly",
-            "day_of_month": 5,
+            "day_of_month": 15,  # first due 15 October: this month's
             "idempotency_key": new_key(),
         },
     )
@@ -470,14 +475,15 @@ async def test_how_obligations_are_counted(m, ana, seed):
     }
     assert counted == {
         ("Rent", "700.00", "monthly"),
-        ("Gym", "40.00", "weekly × 4 Mondays"),  # 5, 12, 19, 26 October
+        # saved on Sunday 11 October: first due Monday the 12th, so not the 5th
+        ("Gym", "30.00", "weekly × 3 Mondays"),
         ("SafeCar", "240.00", "one-time on 2026-10-20"),
     }
-    assert preview["fixed_obligations_total"] == "980.00"
+    assert preview["fixed_obligations_total"] == "970.00"
     dates = {o["name"]: o["due_dates"] for o in preview["fixed_obligations"]}
     assert dates == {
         "Rent": ["2026-10-01"],
-        "Gym": ["2026-10-05", "2026-10-12", "2026-10-19", "2026-10-26"],
+        "Gym": ["2026-10-12", "2026-10-19", "2026-10-26"],
         "SafeCar": ["2026-10-20"],
     }
 

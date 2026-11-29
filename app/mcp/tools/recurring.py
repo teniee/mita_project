@@ -209,6 +209,18 @@ def register(server: MCPServer, runtime: McpRuntime) -> None:
                     f"{due.day:%B} has no day {due.clamped_from}; the next due date "
                     f"is the last day of the month."
                 )
+            if (
+                recurrence == "monthly"
+                and first_date is None
+                and (due.day.year, due.day.month)
+                != (user_ctx.today.year, user_ctx.today.month)
+            ):
+                # MB-1: a payment is held from its first due date, never before.
+                notes.append(
+                    f"Its day this month has passed: MITA counts it from its first "
+                    f"due date, {due.day.isoformat()}, and holds nothing of it this "
+                    "month."
+                )
             return RecurringCreatedOut(
                 status=status,
                 name=label,

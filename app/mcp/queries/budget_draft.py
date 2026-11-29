@@ -244,6 +244,9 @@ class BudgetDraft:
     personalization: str = "preliminary"
     payments_state: str = "unknown"
     spending_state: str = "unknown"
+    # saved payments first due after this month (MB-1): (name, first date) —
+    # saved, so the user did answer, but nothing of this month's
+    starts_later: Tuple[Tuple[str, date], ...] = ()
 
     @property
     def user_lines(self) -> FrozenSet[str]:
@@ -302,15 +305,42 @@ def target_month(ctx: UserContext, month: Optional[str]) -> Tuple[int, int]:
     return year, number
 
 
+def payments_starting_after(
+    db: Session, ctx: UserContext, year: int, month: int
+) -> Tuple[Tuple[str, date], ...]:
+    """``(name, first due date)`` of the saved REGULAR payments (monthly or
+    weekly — what ``get_setup_status`` counts) first due after the month:
+    saved, so not "none saved", but nothing of this month's (MB-1)."""
+    last = date(year, month, calendar.monthrange(year, month)[1])
+    rows = db.execute(
+        select(
+            ScheduledExpense.merchant,
+            ScheduledExpense.category,
+            ScheduledExpense.scheduled_date,
+        )
+        .where(
+            ScheduledExpense.user_id == ctx.user_id,
+            ScheduledExpense.deleted_at.is_(None),
+            ScheduledExpense.status == "pending",
+            ScheduledExpense.recurrence.in_(("monthly", "weekly")),
+            ScheduledExpense.scheduled_date > last,
+        )
+        .order_by(ScheduledExpense.scheduled_date, ScheduledExpense.id)
+    ).all()
+    return tuple(
+        ((merchant or "").strip() or label(category), first)
+        for merchant, category, first in rows
+    )
+
+
 def obligations_for_month(
     db: Session, ctx: UserContext, year: int, month: int
 ) -> List[Obligation]:
     """The user's saved obligations that fall in this month.
 
-    Repeating ones count for the whole month when they are already running
-    (next due date before the end of the following month); a weekly one
-    counts once per matching weekday of the month. One-time ones count only
-    when dated inside the month.
+    Each counts from its first due date (``monthly_obligations``, MB-1): a
+    monthly one once, a weekly one once per matching weekday on or after its
+    first date; a one-time one only when dated inside the month.
     """
     rows = db.execute(
         select(
@@ -569,6 +599,7 @@ def build_draft(
     if savings >= income:
         savings = ZERO  # the same clamp the rollover path applies
     obligations = obligations_for_month(db, ctx, year, month)
+    starts_later = payments_starting_after(db, ctx, year, month)
     fixed: Dict[str, Decimal] = {}
     for item in obligations:
         fixed[item.line] = fixed.get(item.line, ZERO) + item.amount
@@ -732,7 +763,7 @@ def build_draft(
     )
     payments_state = (
         "answered"
-        if obligations
+        if obligations or starts_later
         else {
             setup_queries.ANSWER_NONE: "none",
             setup_queries.ANSWER_SKIPPED: "skipped",
@@ -780,6 +811,7 @@ def build_draft(
         ),
         payments_state=payments_state,
         spending_state=spending_state,
+        starts_later=starts_later,
     )
 
 

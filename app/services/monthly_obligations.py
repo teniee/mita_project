@@ -7,19 +7,29 @@ ledger rebuild that keeps a bill's money on its own line
 (``expense_tracker.rebuild_month_plan``) and the forecast's reserve for bills
 (``budget_forecast_engine``), in ChatGPT and in the mobile API alike:
 
-* a repeating payment counts for a month once it is running — its next date
-  is before the end of the following month: a monthly one once, on its day of
-  the month (the month's last day when the month is shorter), a weekly one
-  on every matching weekday of the month;
+* a payment starts on its first due date — the date it was scheduled for
+  (``scheduled_date``) — and is never due before it, whoever saved it
+  (owner decision 2026-11-29, MB-1: a bill first due in December never
+  consumes November's budget and is never "overdue" in November because its
+  day of the month has passed). From then on a monthly one is due once a
+  month, on its day of the month (the month's last day when the month is
+  shorter), a weekly one on every matching weekday;
 * a one-time payment counts only in its own month, on its date;
-* a payment scheduled in the mobile app (``origin = "app"``) never counts
-  before its own date: each such row is ONE occurrence — the legacy
-  scheduled-expense processor records it as an expense on that date and
-  schedules the next row — so the month before it, and the month whose
-  occurrence the processor already recorded, hold nothing for it. A payment
-  saved in ChatGPT (``"chatgpt"``) is the obligation itself, never processed,
-  and keeps the rule above; so does a row of unknown origin (``"unknown"``:
-  saved before 0045 and not proven to be ChatGPT's) — PR #288 review P1.
+* a payment scheduled in the mobile app (``origin = "app"``) is ONE
+  occurrence — the legacy scheduled-expense processor records it as an
+  expense on that date and schedules the next row — so the month whose
+  occurrence the processor already recorded holds nothing for it. A payment
+  saved in ChatGPT (``"chatgpt"``) is the obligation itself, never processed
+  and never moved: its ``scheduled_date`` stays its first date, and its next
+  date is derived (``next_due_on_or_after``, ME-3). A row of unknown origin
+  (``"unknown"``: saved before 0045 and not proven to be ChatGPT's) is read
+  the same way — PR #288 review P1.
+
+No writer accepts a first date in the past (ChatGPT refuses ``first_date``
+before today, the app ``scheduled_date`` before today), so a date before
+today is held only when the user scheduled it before it passed: an
+explicitly recorded obligation, still unpaid — never one inferred from a
+day of the month.
 
 ``due_dates_in_month`` is that rule; ``due_in_month`` is its amount, so the
 money a month holds for a payment and the dates it is laid out on can never
@@ -50,7 +60,7 @@ ONE_TIME = (None, "once")
 APP_ORIGIN = "app"  # the mobile app: one row per occurrence, processable
 CHATGPT_ORIGIN = "chatgpt"  # ChatGPT: the row is the obligation itself
 # No source recorded: rows saved before 0045 not proven to be ChatGPT's, and
-# any writer that does not say. Never processed; due dates as before 0045.
+# any writer that does not say. Never processed; due from its first date.
 UNKNOWN_ORIGIN = "unknown"
 ORIGINS = (APP_ORIGIN, CHATGPT_ORIGIN, UNKNOWN_ORIGIN)
 
@@ -82,9 +92,10 @@ def due_dates_in_month(
     because ``next_date`` is clamped to its month — "the 31st" saved in
     November is due on 30 November and on 31 December, never on the 30th of
     every month. Without it (rows saved before migration 0045) the date's own
-    day is used, as before: an original day is never guessed. ``origin``
-    "app" (a row made in the mobile app, one occurrence) drops every date
-    before ``next_date``."""
+    day is used, as before: an original day is never guessed. No date before
+    ``next_date`` — the payment's first date — is ever returned, for any
+    ``origin`` (MB-1; ``origin`` no longer changes the dates and is kept for
+    the callers)."""
     last = calendar.monthrange(year, month)[1]
     if recurrence in (MONTHLY, WEEKLY):
         if next_date >= _first_of_month_after_next(year, month):
@@ -96,13 +107,40 @@ def due_dates_in_month(
             first = date(year, month, 1)
             offset = (next_date.weekday() - first.weekday()) % 7
             dates = [first + timedelta(days=day) for day in range(offset, last, 7)]
-        if origin == APP_ORIGIN:
-            dates = [day for day in dates if day >= next_date]
-        return dates
+        # Never before the first date (MB-1): a payment first due on
+        # 5 December asks nothing of November.
+        return [day for day in dates if day >= next_date]
     if recurrence in ONE_TIME:
         if date(year, month, 1) <= next_date <= date(year, month, last):
             return [next_date]
     return []
+
+
+def next_due_on_or_after(
+    next_date: date,
+    recurrence: Optional[str],
+    today: date,
+    day_of_month: Optional[int] = None,
+    origin: Optional[str] = None,
+) -> date:
+    """The payment's next due date on or after ``today`` (ME-3): its first
+    date while that is still ahead, then each of its later dates in turn —
+    from its own rule and requested day (``due_dates_in_month``), so "the
+    31st" first due on 30 November is next due on 31 December and on
+    28 February. A one-time payment keeps its date. Nothing is stored: the
+    row keeps its first date and its day."""
+    if recurrence not in (MONTHLY, WEEKLY):
+        return next_date
+    start = max(today, next_date)
+    year, month = start.year, start.month
+    for _ in range(3):  # a monthly or weekly date falls within two months
+        for day in due_dates_in_month(
+            next_date, recurrence, year, month, day_of_month, origin
+        ):
+            if day >= start:
+                return day
+        year, month = (year + 1, 1) if month == 12 else (year, month + 1)
+    return start  # not reached for a monthly or weekly rule
 
 
 def due_in_month(

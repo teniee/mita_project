@@ -45,7 +45,6 @@ from tests_mcp.test_money_consistency import (
     key,
     look,
     money,
-    obligation_ref,
     pay,
     plan_rows,
     spend,
@@ -315,7 +314,11 @@ async def test_an_ended_month_is_read_as_stored_and_rebuilt_only_when_edited(
     a day, the saved rent running. Viewed on 19 October nothing is written;
     the unrecorded rent is held in "left when the month ended". Recording the
     September rent rebuilds September through the existing ledger path, and
-    the rent moves from held to spent (the left figure does not change)."""
+    the rent moves from held to spent (the left figure does not change). The
+    saved rent is first due 25 October, so September's rent is the plan's own
+    rent line, settled by category (R3) — not a date of the saved rent, which
+    has none in September (MB-1: an expense from before a payment's first
+    month is never linked to it)."""
     m = mcp.at(NOW)
     user = await seed.user(tz=TZ, currency="EUR", income="3000.00")
     for day in range(1, 31):
@@ -337,7 +340,12 @@ async def test_an_ended_month_is_read_as_stored_and_rebuilt_only_when_edited(
         viewed.summary["average_per_day"],
         viewed.summary["commitments_reserved"],
         viewed.forecast["safe_daily_limit"],
-    ) == ("300.00", None, "800.00", "0.00")
+    ) == (
+        "300.00",
+        None,
+        "800.00",
+        None,
+    )  # an ended month: no average (ME-2)
 
     structured(
         await m.call(
@@ -345,7 +353,7 @@ async def test_an_ended_month_is_read_as_stored_and_rebuilt_only_when_edited(
             "add_transaction",
             {
                 "amount": "800.00",
-                "obligation_ref": await obligation_ref(m, token, category="rent"),
+                "category": "rent",
                 "date": "2026-09-01",
                 "idempotency_key": key(),
             },

@@ -745,15 +745,16 @@ def test_the_exported_image_uses_the_master_logomark():
     assert widget == master and len(master) == 4
 
 
-def test_a_running_payment_is_a_commitment_even_when_its_next_date_is_next_month():
-    """Saved on 24 October as "kindergarten, monthly on the 5th": the next date
-    is 5 November, yet the reviewed October budget counted it
-    (budget_draft.obligations_for_month), so October shows its line as a
-    commitment — without a bill marker on a date that was never scheduled."""
+def test_a_payment_counts_from_its_first_date_never_the_month_before():
+    """Saved on 24 October as "kindergarten, monthly on the 5th": first due
+    5 November. A payment is never due before its first date (owner decision
+    2026-11-29, MB-1 — until then October counted it as a commitment while
+    drawing no bill on any date): October's childcare money is everyday money
+    and no bill is drawn; November counts it."""
     kindergarten = SavedPayment(
         "childcare", D("180.00"), "Kindergarten", date(2026, 11, 5), "monthly"
     )
-    assert counts_in_month(kindergarten, 2026, 10)
+    assert not counts_in_month(kindergarten, 2026, 10)
     assert counts_in_month(kindergarten, 2026, 11)
     assert not counts_in_month(kindergarten, 2026, 8)  # not yet running
     cal = build_calendar(
@@ -766,9 +767,9 @@ def test_a_running_payment_is_a_commitment_even_when_its_next_date_is_next_month
         plan_generated=True,
     )
     (line,) = cal.lines
-    assert line.group == "commitment"
+    assert line.group == "everyday"
     assert cal.bills == []
-    assert cal.days[4].status == "quiet"  # a bill paid, not everyday spending
+    assert cal.days[4].status == "within"  # everyday spending, within its plan
     one_time = SavedPayment("other", D("40.00"), None, date(2026, 11, 2), None)
     assert counts_in_month(one_time, 2026, 11)
     assert not counts_in_month(one_time, 2026, 10)

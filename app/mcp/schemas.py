@@ -338,9 +338,14 @@ class ForecastOut(_Out):
         description="Part of remaining_budget that the month's bills still need. Bills are the rent, mortgage and utilities lines and the categories of saved regular payments due this month; each needs its reviewed plan — or the saved payments due on it when more — minus what is recorded under that category, never below zero. Not spendable, so safe_daily_limit leaves it out. Other plan lines, including medical insurance, are everyday money: no expense is recorded under them, so MITA cannot see them paid.",
         pattern=MONEY_PATTERN,
     )
+    left_to_spend: Optional[Money] = Field(
+        default=None,
+        description="remaining_budget minus savings_set_aside minus commitments_reserved: what is left to spend this month; on the month's last day, what is left today.",
+        pattern=MONEY_PATTERN,
+    )
     safe_daily_limit: Optional[Money] = Field(
         default=None,
-        description="(remaining_budget minus savings_set_aside minus commitments_reserved) / days_remaining: how much can be spent per day after today while keeping the money set aside and the money the bills still need untouched. Negative when spending has already used more than the plan leaves for spending.",
+        description="Null when no day is left after today (the month's last day, or a month that has ended): no future-day average exists, and left_to_spend is what remains. Otherwise (remaining_budget minus savings_set_aside minus commitments_reserved) / days_remaining: how much can be spent per day after today while keeping the money set aside and the money the bills still need untouched. Negative when spending has already used more than the plan leaves for spending.",
         pattern=MONEY_PATTERN,
     )
     projected_month_end_spend: Optional[Money] = Field(
@@ -425,7 +430,11 @@ class ScheduledExpenseOut(_Out):
     amount: Money = money_field("Scheduled amount.")
     merchant: Optional[str]
     due_date: dt.date = Field(
-        description="Next date the user scheduled this expense for."
+        description=(
+            "Its next due date on or after today: the first date it was saved "
+            "for while that is still ahead, then each later date from its own "
+            "rule and requested day (a one-time expense: its date)."
+        )
     )
     recurrence: Optional[str] = Field(
         description="Repeat rule the user set, e.g. 'monthly'; null for one-time."
@@ -1768,8 +1777,9 @@ class CalendarSummaryOut(_Out):
         description=(
             "get_budget_forecast safe_daily_limit: left_to_spend divided by days_remaining — one "
             "AVERAGE for each remaining day, not a budget for any particular date (what is "
-            "scheduled on a date is in days[].planned_scheduled). Null for a past month or "
-            "without a plan."
+            "scheduled on a date is in days[].planned_scheduled). Null — not applicable, "
+            "never 0.00 — when no day is left after today (the month's last day: then "
+            "left_to_spend is what is left today), for a past month or without a plan."
         ),
         pattern=MONEY_PATTERN,
     )
@@ -1813,7 +1823,8 @@ class CalendarSummaryOut(_Out):
         description=(
             "The flexible budgets' average left per day: what they still hold "
             "divided by the days left, today included (the sum of each flexible "
-            "line's left_per_day), never more than average_per_day (never below 0): "
+            "line's left_per_day), never more than average_per_day (never below 0; on "
+            "the month's last day, never more than left_to_spend): "
             "when spending elsewhere, a bill not paid yet or money set aside leaves "
             "the month less than the envelopes show, it is the safe average. "
             + NO_MODEL
@@ -1833,7 +1844,8 @@ class CalendarSummaryOut(_Out):
     flexible_per_day_capped: Optional[bool] = Field(
         description=(
             "Whether flexible_per_day was limited to the safe average a day "
-            "(average_per_day, never below 0): true when the flexible budgets' own "
+            "(average_per_day, never below 0; on the month's last day, left_to_spend): "
+            "true when the flexible budgets' own "
             "left_per_day figures add up to more — bills not paid yet, money set aside "
             "or spending outside the flexible budgets use money the budgets still show "
             "— so flexible_per_day is the safe average; false when it is their sum. "

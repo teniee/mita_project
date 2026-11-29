@@ -379,8 +379,9 @@ async def test_a_row_of_unknown_origin_is_never_processed(
 ):
     """A row with no recorded source — saved before 0045 and not proven to be
     ChatGPT's (its idempotency record gone), or written by a writer that does
-    not say — is never turned into an expense or pushed, and its due dates
-    follow the rule from before 0045 (the month before its next date counts)."""
+    not say — is never turned into an expense or pushed, and, like every
+    payment since the owner's decision of 2026-11-29 (MB-1), it is due from
+    its first date only (the month before it holds nothing)."""
     user, token = await reference_profile(mcp, seed)
     await seed.scheduled(
         user,
@@ -399,9 +400,10 @@ async def test_a_row_of_unknown_origin_is_never_processed(
     assert [r[1] for r in await saved(connection, user) if r[0] == "Old row"] == [
         "pending"
     ]
-    # still a bill of November (3 November), as before 0045
+    # first due 3 December: never a bill of November (owner decision
+    # 2026-11-29, MB-1 — before it November held it on the 3rd: 538.00)
     seen = await see(mcp.at(noon(25)), token)
-    assert seen.summary["commitments_reserved"] == "538.00"  # 505 + 33
+    assert seen.summary["commitments_reserved"] == "505.00"
 
 
 async def test_a_weekly_app_row_fired_mid_month_never_returns_to_its_date(
@@ -570,28 +572,33 @@ def test_the_requested_day_through_every_month_length_and_leap_year():
     assert weekly == [date(2026, 11, d) for d in (4, 11, 18, 25)]
 
 
-def test_a_row_made_in_the_app_never_counts_before_its_own_date():
+def test_no_row_counts_before_its_own_date():
     """A row scheduled in the mobile app is ONE occurrence (the processor
     records it and schedules the next row), so it counts from its own date
-    on; a payment saved in ChatGPT is the obligation itself and still counts
-    in the month before its next date (2.5.0's rule: a bill saved after this
-    month's date passed is this month's too)."""
+    on. A payment saved in ChatGPT — and a row of unknown origin — is the
+    obligation itself, never processed; since the owner's decision of
+    2026-11-29 (MB-1) it too counts from its first date, never in the month
+    before it (2.5.0's rule had a bill saved after this month's date passed
+    count this month too)."""
     nov28 = date(2026, 11, 28)
     app = [
         due_dates_in_month(nov28, "monthly", 2026, m, None, APP_ORIGIN)
         for m in (10, 11, 12)
     ]
     assert app == [[], [date(2026, 11, 28)], [date(2026, 12, 28)]]
-    chatgpt = due_dates_in_month(nov28, "monthly", 2026, 10, None, CHATGPT_ORIGIN)
-    assert chatgpt == [date(2026, 10, 28)]
-    assert due_dates_in_month(nov28, "monthly", 2026, 10) == [date(2026, 10, 28)]
+    chatgpt = [
+        due_dates_in_month(nov28, "monthly", 2026, m, None, CHATGPT_ORIGIN)
+        for m in (10, 11, 12)
+    ]
+    assert chatgpt == app
+    assert due_dates_in_month(nov28, "monthly", 2026, 10) == []
     # weekly, scheduled for Wednesday 11 November: not the 4th, every later one
     nov11 = date(2026, 11, 11)
     assert due_dates_in_month(nov11, "weekly", 2026, 11, None, APP_ORIGIN) == [
         date(2026, 11, d) for d in (11, 18, 25)
     ]
     assert due_dates_in_month(nov11, "weekly", 2026, 11, None, CHATGPT_ORIGIN) == [
-        date(2026, 11, d) for d in (4, 11, 18, 25)
+        date(2026, 11, d) for d in (11, 18, 25)
     ]
     # the requested day still applies to an app row's later months
     assert due_dates_in_month(

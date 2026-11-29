@@ -1151,6 +1151,11 @@ h1,h2,h3,p,dl,dd,ul{margin:0}
   function guideCapped(month) {
     return month.summary.flexible_per_day_capped === true;
   }
+  // The month's last day (ME-2): no day after today, so the average a day is
+  // not applicable (null, never 0.00) and what is left today is shown instead.
+  function lastDay(month) {
+    return month.plan_status === "generated" && month.month_position === "current" && month.summary.average_per_day === null && month.summary.left_to_spend !== null;
+  }
 
   // Flexible budgets: monthly limits with no dates (spending_type "flexible").
   function flexibleLines(month) {
@@ -1418,6 +1423,14 @@ h1,h2,h3,p,dl,dd,ul{margin:0}
         el("span", { class: "hero-cap", text: caption }),
         // the average layer's figure, named apart from the safe average above
         flex !== null ? el("span", { class: "hero-cap", id: "flex-guidance", style: "display:block;margin-top:2px", text: "Flexible budgets (monthly limits, no dates): " + money(s.flexible_left, cur) + " left · ≈ " + money(flex, cur) + " a day on average" + (guideCapped(month) ? " (the safe average)" : "") + " — an average, not a recommendation or a daily limit" }) : null
+      ]);
+    }
+    if (lastDay(month)) {
+      var today = flexGuide(month);
+      return el("div", { class: "hero" }, [
+        el("span", { class: "hero-fig num", text: money(s.left_to_spend, cur) }),
+        el("span", { class: "hero-cap", id: "last-day", text: "left today · the month’s last day, so there is no average a day" }),
+        today !== null ? el("span", { class: "hero-cap", id: "flex-guidance", style: "display:block;margin-top:2px", text: "Flexible budgets (monthly limits, no dates): " + money(s.flexible_left, cur) + " left · ≈ " + money(today, cur) + " for today" + (guideCapped(month) ? " (what is left today)" : "") + " — an average, not a recommendation or a daily limit" }) : null
       ]);
     }
     if (month.plan_status === "generated") {
@@ -1711,10 +1724,10 @@ h1,h2,h3,p,dl,dd,ul{margin:0}
     var cur = month.currency;
     var planned = month.plan_status === "generated";
     var lead = el("div", { class: "lead" }, [
-      el("div", { class: "top" }, [el("p", { class: "eyebrow", text: planned && s.average_per_day !== null ? "Safe to spend, on average" : "This month" }), statusChip(month)]),
+      el("div", { class: "top" }, [el("p", { class: "eyebrow", text: planned && s.average_per_day !== null ? "Safe to spend, on average" : lastDay(month) ? "Left to spend today" : "This month" }), statusChip(month)]),
       heroBlock(month)
     ]);
-    if (planned && s.average_per_day !== null) {
+    if (planned && (s.average_per_day !== null || lastDay(month))) {
       var toggle = el("button", { class: "disc", type: "button", id: "calc-toggle", "aria-expanded": state.showCalc ? "true" : "false", "aria-controls": "calc", onclick: function () {
         state.showCalc = !state.showCalc;
         render();
@@ -1729,7 +1742,7 @@ h1,h2,h3,p,dl,dd,ul{margin:0}
           cents(s.commitments_reserved) > 0 ? calcRow("− Held for bills", money(s.commitments_reserved, cur)) : null,
           calcRow("= Left to spend", money(s.left_to_spend, cur), true),
           calcRow("÷ Days after today", String(s.days_remaining)),
-          calcRow("= On average a day", money(s.average_per_day, cur), true),
+          calcRow("= On average a day", s.average_per_day !== null ? money(s.average_per_day, cur) : "not applicable — no day after today", true),
           // The daily average (the calendar's average layer): the flexible
           // budgets alone — planned purchases are on their dates, bills held.
           flex !== null ? calcRow("Flexible budgets left", money(s.flexible_left, cur)) : null,
@@ -1737,7 +1750,7 @@ h1,h2,h3,p,dl,dd,ul{margin:0}
           flex !== null ? calcRow("= Average left per day", "≈ " + money(flex, cur), true) : null
         ]));
         if (flex !== null) {
-          lead.appendChild(el("p", { class: "note", id: "calc-guide", style: "margin-top:6px", text: "The average left per day is each flexible budget’s own left ÷ days left, added up" + (guideCapped(month) ? "; it is limited to the average a day (never below 0), because after bills and savings the month as a whole has less left than the budgets show." : ", and never more than the average a day.") + " It is arithmetic, not a recommendation: MITA does not weigh days by your habits, income or country, and it is never part of a date’s amount or of what is scheduled." }));
+          lead.appendChild(el("p", { class: "note", id: "calc-guide", style: "margin-top:6px", text: "The average left per day is each flexible budget’s own left ÷ days left, added up" + (guideCapped(month) ? (lastDay(month) ? "; it is limited to what is left today, because after bills and savings the month as a whole has less left than the budgets show." : "; it is limited to the average a day (never below 0), because after bills and savings the month as a whole has less left than the budgets show.") : (lastDay(month) ? ", and never more than what is left today." : ", and never more than the average a day.")) + " It is arithmetic, not a recommendation: MITA does not weigh days by your habits, income or country, and it is never part of a date’s amount or of what is scheduled." }));
         }
       }
     }
@@ -2540,6 +2553,7 @@ h1,h2,h3,p,dl,dd,ul{margin:0}
       tiles.push(["Left to spend", s.left_to_spend !== null ? money(s.left_to_spend, cur) : "—"]);
       tiles.push(["Protected savings", money(s.savings_set_aside, cur), "teal"]);
       if (s.average_per_day !== null) tiles.push(["Average a day", money(s.average_per_day, cur), "accent"]);
+      else if (lastDay(month)) tiles.push(["Average a day", "n/a — last day", "accent"]);
       // the average's divisor, named as such: the daily average counts today too
       tiles.push([month.month_position === "past" ? "Month" : month.month_position === "future" ? "Days in the month" : "Days after today", month.month_position === "past" ? "Ended" : String(s.days_remaining)]);
     } else {

@@ -52,9 +52,12 @@ async def seed_person(m, seed):
             },
         )
     )
+    # Saved before October began: October is the rent's first month (saved
+    # on the 11th, "the 1st" would first be due 1 November — MB-1).
+    early = m.at(datetime(2026, 9, 30, 9, 0, tzinfo=timezone.utc))
     structured(
-        await m.call(
-            token,
+        await early.call(
+            early.token(user),
             "add_recurring_expense",
             {
                 "name": "Rent",

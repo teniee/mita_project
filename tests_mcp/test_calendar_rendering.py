@@ -1236,3 +1236,126 @@ async def test_the_rendered_calendar_keeps_activity_and_guidance_apart(mcp, seed
         bridge2.call, "show_financial_calendar", {"year": 2026, "month": 11}
     )
     await asyncio.to_thread(_review_empty_month, harness, bridge2, result2)
+
+
+# --- ME-2: the last day of a month -------------------------------------------
+# Owner decision 2026-11-29: with no day after today the average a day cannot
+# be calculated. It is not applicable — never "€0.00 a day" as though nothing
+# were left — and what is left today is shown apart. Saved on 29 November
+# (seven flexible lines, 1,115.00; rent 600 due on the 30th; savings 500), seen
+# on the 30th: 1,115.00 left today, and the flexible budgets' ≈ for today is
+# 1,115.00 (never more than what is left today).
+
+
+def _review_last_day(harness, bridge, result: dict) -> None:
+    summary = result["_meta"]["mita/calendar"]["month"]["summary"]
+    assert summary["average_per_day"] is None and summary["days_remaining"] == 0
+    assert summary["left_to_spend"] == "1115.00"
+    assert summary["flexible_per_day"] == "1115.00"
+    widget = calendar_html()
+    with sync_playwright() as p:
+        chromium = p.chromium.launch()
+        webkit = p.webkit.launch()
+        try:
+            for engine, viewport, phone in (
+                (chromium, DESKTOP, False),
+                (webkit, NARROW, True),
+            ):
+                where = "phone" if phone else "desktop"
+                host = harness.HostPage(
+                    engine, bridge, widget, result, {}, viewport=viewport, mobile=phone
+                )
+                host.wait_for(".inline")
+                host.settle(400)
+                hero = text_of(host, ".hero")
+                assert "€1,115.00" in hero and "left today" in hero, (where, hero)
+                assert "no average a day" in hero and "€0.00" not in hero, hero
+                pill = "≈1115" if phone else "≈1,115.00"
+                assert [
+                    c["guide"] for c in host.frame.evaluate(MINI) if c["guide"]
+                ] == [pill], where
+                fit = host.frame.evaluate(harness.NARROW_FIT)
+                assert fit["overflow"] <= 0 and not fit["cut"], (where, fit)
+                host.frame.click("#open-full")
+                host.wait_for(".full")
+                host.settle(400)
+                host.frame.click("#calc-toggle")
+                host.settle(200)
+                rows = calc_rows(host)
+                assert rows["= Left to spend"] == "€1,115.00"
+                assert rows["÷ Days after today"] == "0"
+                assert (
+                    rows["= On average a day"] == "not applicable — no day after today"
+                )
+                assert rows["= Average left per day"] == "≈ €1,115.00"
+                assert guides(host) == {30: "1115.00"}
+                fit = host.frame.evaluate(harness.NARROW_FIT)
+                assert fit["overflow"] <= 0 and not fit["cut"], (where, fit)
+                if not phone:
+                    texts = [f["t"] for f in export(host)]
+                    assert "n/a — last day" in texts and "€1,115.00" in texts
+                    assert texts.count("≈ 1,115") == 1
+                no_console_error(host)
+                host.close()
+        finally:
+            chromium.close()
+            webkit.close()
+
+
+async def test_the_last_day_shows_what_is_left_today(mcp, seed):
+    harness = _harness()
+    loop = asyncio.get_running_loop()
+    m29 = mcp.at(noon(29))
+    user = await seed.user(income="0", onboarded=False, name=None, country="ZZ")
+    token = m29.token(user)
+    await call(
+        m29,
+        token,
+        "update_financial_profile",
+        {
+            "monthly_net_income": 3200,
+            "currency": "EUR",
+            "timezone": "Europe/Sofia",
+            "household_size": 1,
+            "monthly_savings_target": 500,
+            "setup_answers": [{"topic": "everyday_spending", "answer": "described"}],
+        },
+    )
+    await call(
+        m29,
+        token,
+        "add_recurring_expense",
+        {
+            "name": "Rent",
+            "amount": 600,
+            "category": "rent",
+            "recurrence": "monthly",
+            "day_of_month": 31,
+            "idempotency_key": key(),
+        },
+    )
+    lines = [
+        {"label": label, "amount": amount}
+        for label, amount in (
+            ("Groceries", 320),
+            ("Car maintenance", 200),
+            ("Entertainment", 100),
+            ("Restaurants", 100),
+            ("Coffee", 45),
+            ("Fuel", 200),
+            ("Clothing", 150),
+        )
+    ]
+    draft = await call(
+        m29,
+        token,
+        "preview_monthly_budget",
+        {"month": "2026-11", "budget_lines": lines},
+    )
+    await call(m29, token, "save_monthly_budget", {"draft_token": draft["draft_token"]})
+    m30 = mcp.at(noon(30))
+    bridge = InProcessBridge(loop, m30, m30.token(user))
+    result = await asyncio.to_thread(
+        bridge.call, "show_financial_calendar", {"year": 2026, "month": 11}
+    )
+    await asyncio.to_thread(_review_last_day, harness, bridge, result)

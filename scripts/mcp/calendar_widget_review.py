@@ -168,13 +168,14 @@ def seed(mcp: McpBridge, today: date) -> None:
             "monthly_savings_target": "400.00",
         },
     )
+    first_due: Dict[str, date] = {}
     for name, amount, category, day in (
         ("Apartment rent", "850.00", "rent", 1),
         ("Kindergarten", "180.00", "childcare", 5),
         ("Electricity and water", "95.00", "utilities", 18),
         ("Home internet", "30.00", "subscriptions", 27),
     ):
-        mcp.ok(
+        saved = mcp.ok(
             "add_recurring_expense",
             {
                 "name": name,
@@ -184,6 +185,11 @@ def seed(mcp: McpBridge, today: date) -> None:
                 "day_of_month": day,
                 "idempotency_key": _key(),
             },
+        )
+        # Saved today, a bill whose day has passed is first due next month
+        # (MB-1): this month's payment of it is ordinary spending.
+        first_due[name] = date.fromisoformat(
+            saved["structuredContent"]["next_due_date"]
         )
     nxt = (today.replace(day=1) + timedelta(days=32)).replace(day=1)
     for month in (today.strftime("%Y-%m"), nxt.strftime("%Y-%m")):
@@ -247,7 +253,11 @@ def seed(mcp: McpBridge, today: date) -> None:
             "category": category,
             "date": on(day),
             "merchant": merchant,
-            **({"obligation_ref": refs[merchant]} if merchant in refs else {}),
+            **(
+                {"obligation_ref": refs[merchant]}
+                if merchant in refs and on(day) >= first_due[merchant].isoformat()
+                else {}
+            ),
         }
         for day, amount, category, merchant in spending
         if day <= today.day

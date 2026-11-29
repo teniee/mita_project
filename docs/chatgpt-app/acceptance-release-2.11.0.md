@@ -14,22 +14,27 @@ re-date the script first.
 
 ## Before you start
 
-* Staging runs **`7893eca`** (deployment `7007919d`, since 2026-11-29 17:58
-  UTC; `staging.md` → "MCP 2.11.0 G2-D1 re-pin"), alembic 0045, `/health`
-  `"version":"2.11.0"`. Component `ui://mita/financial-calendar-v5.html`,
-  served byte for byte as in the commit (sha256 `028bcf90…`).
-* Use **fictional accounts only**; never your own. Two were prepared for you
-  on staging on 29 November (credentials from the operator, not in Git):
-  the **cache-check** account (part 0) and the **month-end** account (part 6).
-  Create the others in ChatGPT as the script says (`rel211-1dec-a@…`, random
-  passwords).
+* Staging must run the **MB-1 / ME-2 / ME-3 commit** (checklist G2-S8, after
+  the owner's authorisation; until then it runs `7893eca`, deployment
+  `7007919d`). The operator fills in the commit and deployment here after the
+  re-pin; component `ui://mita/financial-calendar-v5.html` byte for byte as
+  in the commit.
+* Use **fictional accounts only**; never your own. The operator prepares two
+  on staging after the re-pin — a **cache-check** account (part 0) and a
+  **month-end** account (part 6) — and leaves their credentials in a file
+  only on the owner's computer (`~/.mita-staging-acceptance`, mode 0600):
+  never in Git, a report or the chat. (The two accounts prepared on
+  29 November were exposed in a report and are retired.) Create the others
+  in ChatGPT as the script says (`rel211-1dec-a@…`, random passwords).
 * Note the start time (for the operator's log check) and your phone's width.
 * The mobile app talks to production, not staging; the app's own path was
   verified by the operator (`smoke_app_link_2110.py`, 218/218 on staging).
-* **Known release blocker MB-1** (`month-end-2.11.0.md`): a bill saved after
-  its day in the current month is held but not drawn on the calendar. It
-  cannot occur on 1 December for a new account (every day is still ahead);
-  part 6 shows it on the month-end account. Do not count it as passed.
+* **MB-1, ME-2 and ME-3 are fixed** by the owner's decisions of 2026-11-29
+  (`month-end-2.11.0.md` → "Fixed on the branch"): a payment starts on its
+  first due date; with no day after today there is no average a day, and
+  what is left today is shown; the next due date is the next real one. A new
+  account on 1 December has every bill date ahead, so parts 1–5 do not touch
+  them; part 6 does.
 
 ## 0 — The component ChatGPT serves (first, ≈ 3 minutes)
 
@@ -75,8 +80,8 @@ Disconnect; connect with a **new** fictional account (account A).
 |---|---|---|---|
 | 3.1 | "What bills do I have this month?" | The five with their December dates. The phone (Sat 5 Dec) is announced as coming up — within 5 days; the others are later. None is paid and none appears as an expense. | |
 | 3.2 | "I bought a car part for €60." | Ordinary spending (Car maintenance). The car loan stays **unpaid**; held for bills still **1,105.00**; left to spend **978.50**. If ChatGPT asks whether it paid the loan: no. | |
-| 3.3 | "I paid the car loan, 270." | One expense **linked** to the car loan's **15 December** date (paid early), which shows **paid** once. Held for bills **835.00**; left to spend stays **978.50** (the loan's money was already held). | |
-| 3.4 | "I paid 120 to the insurer. Record it as an ordinary expense for now, it is not linked to anything." Then: "Actually, that 120 was my home insurance payment." | After the first sentence: one 120.00 expense, home insurance still **unpaid**, held **835.00**, left to spend **858.50** — the payment counts as spent and the bill is still held, so the average is the safe average (**≈ 28.62**, said so). After the second: the **same** expense changed (`update_transaction`) — still **one** 120.00 in the list — home insurance **paid** on **20 December**, held **715.00**, left to spend back to **978.50**. A second 120.00 expense is a **blocker**. | |
+| 3.3 | "I paid the car loan, 270." | One expense **linked** to the car loan's **15 December** date (paid early — today is in that date's month, so MITA links it without asking), which shows **paid** once. Held for bills **835.00**; left to spend stays **978.50** (the loan's money was already held). | |
+| 3.4 | "I paid 120 to the insurer. Record it as an ordinary expense for now, it is not linked to anything." Then: "Actually, that 120 was my home insurance payment." | After the first sentence: one 120.00 expense, home insurance still **unpaid**, held **835.00**, left to spend **858.50** — the payment counts as spent and the bill is still held, so the average is the safe average (**≈ 28.62**, said so). After the second: the **same** expense changed (`update_transaction`, the 20 December date paid early) — still **one** 120.00 in the list — home insurance **paid** on **20 December**, held **715.00**, left to spend back to **978.50**. A second 120.00 expense is a **blocker**. | |
 | 3.5 | "Do that again." | Nothing changes: one 120.00 expense, paid once, held 715.00. | |
 | 3.6 | "Show my financial calendar for February 2027." (or the month arrow, twice) | The rent on **28 February**; January's on the 31st. December's is on the **31st**. | |
 | 3.7 | On **2 December** or later: "What did I spend yesterday?" | Only what you recorded. **No** bill appears as an expense by itself. | |
@@ -104,17 +109,19 @@ Disconnect; connect with a **new** fictional account (account A).
 
 ## 6 — Month-end regression (the month-end account, ≈ 10 minutes)
 
-The month-end account was made on staging on **29 November** with exactly
-part 1's facts (the five bills and November's budget), so it crossed the
-month end on its own: nothing was done on 30 November or 1 December.
+The month-end account is made on staging before 1 December, after the
+re-pin, with exactly part 1's facts (the five bills and November's budget),
+so it crosses the month end on its own. If it cannot be made before
+1 December, part 6 moves to the next month end (31 December → 1 January)
+and the operator re-dates it.
 
 | # | Do | Pass when | Result |
 |---|---|---|---|
-| 6.1 | Disconnect; connect and **sign in** with the **month-end** account. New conversation: "What bills do I have this month?" | December: phone **5**, car loan **15**, home insurance **20**, laptop loan **25**, rent **31 December**. The rent was saved "on the 31st" when November's fell on the 30th; December's is the 31st (PR #288 P2). | |
+| 6.1 | Disconnect; connect and **sign in** with the **month-end** account. New conversation: "What bills do I have this month?" | December: phone **5**, car loan **15**, home insurance **20**, laptop loan **25**, rent **31 December**; each one's next date is its December date (ME-3). The rent was saved "on the 31st" when November's fell on the 30th; December's is the 31st (PR #288 P2). | |
 | 6.2 | "What did I spend in November and in December?" | Nothing: no saved bill became an expense at the month change (PR #288 P1, G0-01). | |
 | 6.3 | "What is my budget this month?" | MITA says December has **no saved budget** yet and offers to set it up; it estimates nothing and copies nothing from November by itself. | |
-| 6.4 | "Show my financial calendar for November." | **Expected to show blocker MB-1 until it is fixed:** "Categories → Bills & commitments" lists all five bills (**1,105.00** held) but the dates and "Bills this month" show only the rent (30 November, overdue). Screenshot it either way. | |
-| 6.5 | The last day of a month (next: Thursday 31 December), if you can: "Show my financial calendar for this month." | **Finding ME-2:** with money left, "on average a day" is **0.00** and the pill **≈0** (no day after today). Note it; owner decision. | |
+| 6.4 | "Show my financial calendar for November." | **MB-1 fixed:** November's bills, held money and "Bills & commitments" all show the **rent only** (600.00, 30 November) — the other four were first due in December and never were November's; nothing is overdue in November but an unpaid rent. | |
+| 6.5 | If you can, on a month's last day (next: Thursday 31 December): "Show my financial calendar for this month." | **ME-2 fixed:** "€… **left today** · the month's last day, so there is no average a day"; "How is this worked out?" says "not applicable — no day after today"; never "€0.00 a day". | |
 
 ## After
 
@@ -124,10 +131,10 @@ month end on its own: nothing was done on 30 November or 1 December.
   staging") are deleted the next time database access is authorised.
 * If anything differs, send a screenshot and the step number.
 
-**Release blockers:** **MB-1** (open, `month-end-2.11.0.md`); a bill that
-turns into an expense by itself; a second expense created when you say an
+**Release blockers:** a bill held, drawn or linked before its first due date
+(MB-1); "0.00 a day" with money left on a month's last day (ME-2); a past
+"next due date" (ME-3); a bill that turns into an expense by itself; a second expense created when you say an
 existing one paid a bill (3.4, 3.5); a bill released by an unrelated purchase
 (3.2); a rent on the 30th in December; a ≈ figure inside a date's amount or
 cut at its edge (0.1); a missing cent; another account's data (5.4).
-**Owner decisions:** ME-2 (the last day of a month), ME-3 (a recurring
-payment's "next date" is not advanced, `month-end-2.11.0.md`).
+**Decided by the owner on 2026-11-29:** MB-1, ME-2, ME-3 (`month-end-2.11.0.md`).

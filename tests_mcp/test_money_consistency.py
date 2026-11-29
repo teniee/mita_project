@@ -282,10 +282,11 @@ async def look(
         - D(forecast["savings_set_aside"])
         - D(forecast["commitments_reserved"])
     )
-    assert D(summary["left_to_spend"]) == left
+    assert D(summary["left_to_spend"]) == left == D(forecast["left_to_spend"])
     if cal["month_position"] == "past":
         assert summary["average_per_day"] is None
-        assert forecast["safe_daily_limit"] == "0.00"
+        # no day after today: not applicable, never 0.00 (ME-2, 2026-11-29)
+        assert forecast["safe_daily_limit"] is None
     else:
         assert summary["average_per_day"] == forecast["safe_daily_limit"]
     # The groups add up to the plan, and so do the dates.
@@ -328,7 +329,13 @@ async def look(
     assert format(mobile.savings_set_aside, ".2f") == forecast["savings_set_aside"]
     reserved = forecast["commitments_reserved"]
     assert format(mobile.commitments_reserved, ".2f") == reserved
-    assert format(mobile.safe_daily_limit, ".2f") == forecast["safe_daily_limit"]
+    # None (not applicable) when no day is left after today, on both (ME-2)
+    assert (
+        None
+        if mobile.safe_daily_limit is None
+        else format(mobile.safe_daily_limit, ".2f")
+    ) == forecast["safe_daily_limit"]
+    assert format(mobile.left_to_spend, ".2f") == forecast["left_to_spend"]
     assert mobile.days_remaining == forecast["days_remaining"]
     if cal["month_position"] == "current":
         # The app's day figure (live_status) and ChatGPT's "today" both leave
@@ -542,13 +549,14 @@ async def test_two_bills_in_one_category(mcp, seed, connection):
     ]
 
 
-async def test_a_payment_saved_after_its_due_day_counts_from_now_on(
+async def test_a_payment_saved_after_its_due_day_starts_next_month(
     mcp, seed, connection
 ):
-    """Childcare (180, day 5) saved on 19 October: its next due date is 5
-    November, so October shows no childcare bill, yet the line counts as a
-    commitment in October (the reviewed budget's rule: a repeating payment due
-    before the end of next month is running)."""
+    """Childcare (180, day 5) saved on 19 October: first due 5 November. A
+    payment is never due before its first date (owner decision 2026-11-29,
+    MB-1; until then October held it as a commitment while drawing no bill),
+    so October neither shows nor holds a childcare bill — its childcare money
+    is everyday money — and November shows it on the 5th."""
     m = mcp.at(NOW)
     user = await base_month(seed, extra={5: {"childcare": "180.00"}})
     token = m.token(user)
@@ -569,7 +577,7 @@ async def test_a_payment_saved_after_its_due_day_counts_from_now_on(
     assert saved["next_due_date"] == "2026-11-05"
     await pay_bills_on_time(m, token)
     october = await look(m, token, connection, user)
-    assert october.line("childcare")["group"] == "commitment"
+    assert october.line("childcare")["group"] == "everyday"
     assert [b["category"] for b in october.cal["bills"]] == []
     november = structured(
         await m.call(token, "get_calendar_month", {"year": 2026, "month": 11})
@@ -987,6 +995,10 @@ async def test_f8_review_month(mcp, seed, connection):
             },
         )
     )
+    # The bills were saved before October began, so October is their first
+    # month; saved on the 24th, the first three would first be due in
+    # November (MB-1, test_first_occurrence.py).
+    early = m.at(datetime(2026, 9, 30, 12, 0, tzinfo=timezone.utc))
     for name, amount, category, day in (
         ("Apartment rent", "850.00", "rent", 1),
         ("Kindergarten", "180.00", "childcare", 5),
@@ -994,8 +1006,8 @@ async def test_f8_review_month(mcp, seed, connection):
         ("Home internet", "30.00", "subscriptions", 27),
     ):
         structured(
-            await m.call(
-                token,
+            await early.call(
+                early.token(user),
                 "add_recurring_expense",
                 {
                     "name": name,

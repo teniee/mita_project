@@ -102,13 +102,17 @@ is never a second bill) or the saved payments due on it this month when more
 recorded on it, never below 0; `left_to_spend` = remaining − set aside −
 commitments_reserved; `average_per_day` = `get_budget_forecast.safe_daily_limit`
 = left_to_spend ÷ days left (an average for each remaining day — not a budget
-for any date; negative when the bills due exceed what the plan leaves);
+for any date; negative when the bills due exceed what the plan leaves; null —
+not applicable, never 0.00 — when no day is left after today, the month's
+last day, when left_to_spend is what is left today: ME-2, 2026-11-29);
 `days_remaining`; `planned_after_today` (the plan on the dates ahead);
 `bills_due_after_today`.
 
 **Saved bills** fall on dates by the rule the user stated: monthly on the
 anchor's day (the month's last day when shorter), weekly on the weekday, one-time
-on its date — never before the date it was first scheduled for. `in_plan` says
+on its date — never before the date it was first scheduled for, the rule
+every figure uses since MB-1 (2026-11-29: the budget no longer holds a bill
+in the month before its first date). `in_plan` says
 whether the month's plan holds money on that bill's line. A bill's amount is
 never added to any total on top of the plan (no double counting): since
 2026-11-02 (MCP 2.5.0, `bill-due-dates.md`) the plan itself holds each bill in

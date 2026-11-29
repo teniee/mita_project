@@ -45,6 +45,7 @@ import secrets
 import sys
 import uuid
 from calendar import monthrange
+from datetime import date
 from decimal import ROUND_HALF_UP, Decimal
 from pathlib import Path
 from typing import Optional
@@ -154,6 +155,7 @@ async def run(base: str, database_url: Optional[str]) -> None:
                     ],
                 },
             )
+            first_due = {}
             for name, amount, category, day in (
                 ("Car loan", 270, "transportation", 15),
                 ("Laptop loan", 70, "other", 25),
@@ -170,9 +172,21 @@ async def run(base: str, database_url: Optional[str]) -> None:
                     },
                 )
                 check(f"{name} saved", saved["status"] == "created")
+                first_due[name] = (date.fromisoformat(saved["next_due_date"]), amount)
             status = await s.call("get_setup_status")
             year, mon = map(int, status["current_month"].split("-"))
             days_in_month = monthrange(year, mon)[1]
+            # A loan whose day has passed is first due next month and asks
+            # nothing of this one (MB-1): 380.00 when both are this month's.
+            bills_now = sum(
+                (
+                    D(amount)
+                    for first, amount in first_due.values()
+                    if (first.year, first.month) == (year, mon)
+                ),
+                ZERO,
+            )
+            unallocated = f"{D('1985.00') - D('765.00') - bills_now - D('500.00'):.2f}"
 
             # --- 1. nothing said about when: monthly limits, on no date -----
             draft = await s.call(
@@ -191,8 +205,8 @@ async def run(base: str, database_url: Optional[str]) -> None:
                 str({k: (v["amount"], v["spending_type"]) for k, v in own.items()}),
             )
             check(
-                "380.00 stays unallocated; savings 500.00",
-                draft["unallocated"] == "380.00"
+                f"{unallocated} stays unallocated; savings 500.00",
+                draft["unallocated"] == unallocated
                 and draft["savings_allocation"] == "500.00",
                 f"{draft['unallocated']} {draft['savings_allocation']}",
             )
@@ -234,10 +248,15 @@ async def run(base: str, database_url: Optional[str]) -> None:
                 for d in cal["days"]
                 if D(d["planned_scheduled"]) > 0
             }
+            # only the loans this month holds (from their first dates, MB-1)
+            loans_now = {
+                f"{first.day:02d}": D(amount)
+                for first, amount in first_due.values()
+                if (first.year, first.month) == (year, mon)
+            }
             check(
-                "only the two loans are scheduled: 270.00 on the 15th, 70.00 on the 25th",
-                {iso[-2:]: amount for iso, amount in scheduled.items()}
-                == {"15": D("270.00"), "25": D("70.00")},
+                f"only the loans of this month are scheduled: {sorted(loans_now)}",
+                {iso[-2:]: amount for iso, amount in scheduled.items()} == loans_now,
                 str(scheduled),
             )
             ahead = [d for d in cal["days"] if d["day_kind"] == "future"]
@@ -266,8 +285,13 @@ async def run(base: str, database_url: Optional[str]) -> None:
             )
             flexible = [c for c in lines.values() if c["spending_type"] == "flexible"]
             own_sum = sum((D(c["left_per_day"]) for c in flexible), ZERO)
-            # never more than the safe average a day (0 on a month's last day)
-            cap = max(ZERO, D(summary["average_per_day"]))
+            # never more than the safe average a day; on a month's last day
+            # (no average a day: null, ME-2) never more than what is left today
+            average = summary["average_per_day"]
+            cap = max(
+                ZERO,
+                D(average) if average is not None else D(summary["left_to_spend"]),
+            )
             check(
                 "the daily average is the budgets' left_per_day added up, under the safe average",
                 D(summary["flexible_per_day"]) == min(own_sum, cap)
@@ -275,8 +299,8 @@ async def run(base: str, database_url: Optional[str]) -> None:
                 f"{summary['flexible_per_day']} {own_sum} {cap}",
             )
             check(
-                "the plan leaves 380.00 with no line",
-                D("1985.00") - D(summary["total_planned"]) == D("380.00")
+                f"the plan leaves {unallocated} with no line",
+                D("1985.00") - D(summary["total_planned"]) == D(unallocated)
                 and summary["savings_set_aside"] == "500.00",
                 summary["total_planned"],
             )
@@ -341,8 +365,8 @@ async def run(base: str, database_url: Optional[str]) -> None:
                 },
             )
             check(
-                "still 380.00 unallocated with the pattern",
-                draft["unallocated"] == "380.00",
+                f"still {unallocated} unallocated with the pattern",
+                draft["unallocated"] == unallocated,
                 draft["unallocated"],
             )
             await s.call("save_monthly_budget", {"draft_token": draft["draft_token"]})

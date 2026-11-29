@@ -104,7 +104,12 @@ async def test_rent_on_the_first_is_scheduled_for_the_next_first(m, sofia, conne
         "currency": "EUR",
         "recurrence": "monthly",
         "next_due_date": "2026-11-01",
-        "notes": [],
+        # saved on 11 October: held from its first due date, never October
+        # (MB-1, 2026-11-29), and the answer says so
+        "notes": [
+            "Its day this month has passed: MITA counts it from its first due "
+            "date, 2026-11-01, and holds nothing of it this month."
+        ],
     }
     (row,) = await scheduled_rows(connection, sofia)
     assert dict(row) == {

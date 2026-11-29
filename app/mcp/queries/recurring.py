@@ -19,7 +19,7 @@ from app.db.models import ScheduledExpense, Transaction
 from app.mcp.queries.obligations import payments_by_due
 from app.mcp.queries.periods import UserContext, utc_window
 from app.services.core.engine.expense_tracker import local_day_of
-from app.services.monthly_obligations import due_dates_in_month
+from app.services.monthly_obligations import due_dates_in_month, next_due_on_or_after
 
 MARKED_LOOKBACK_DAYS = 180
 UPCOMING_ONE_TIME_DAYS = 60
@@ -86,7 +86,15 @@ def recurring_expenses(db: Session, ctx: UserContext) -> RecurringView:
             category=row.category,
             amount=amount,
             merchant=(row.merchant or "").strip() or None,
-            next_date=row.scheduled_date,
+            # The next real date on or after today (ME-3): the stored first
+            # date only while it is still ahead; the row is never rewritten.
+            next_date=next_due_on_or_after(
+                row.scheduled_date,
+                row.recurrence,
+                ctx.today,
+                row.day_of_month,
+                row.origin,
+            ),
             recurrence=row.recurrence,
             obligation_id=row.id,
             due_this_month=tuple(

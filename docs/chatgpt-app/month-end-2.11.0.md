@@ -98,3 +98,119 @@ its first date passes; a model answering "when is my rent due?" from that
 field would be wrong. Pre-existing. Smallest option: serialize the next
 occurrence on or after today from the bill's own rule (presentation only),
 or describe the field as the first date.
+
+## Fixed on the branch — owner decisions of 2026-11-29
+
+Option A was rejected (it would show past payments as overdue without
+evidence the user owes them). The owner's rule, implemented:
+
+* **MB-1 — an obligation starts with its first due date.** One change in the
+  shared rule (`monthly_obligations.due_dates_in_month`): no date before a
+  payment's first date (`scheduled_date`) is ever due, whoever saved it — the
+  app's rows already worked so. A bill first due in December asks nothing of
+  November and is never overdue there.
+* **ME-2 — no average a day without a day ahead.** The shared forecast's
+  `safe_daily_limit` is `None` (not applicable), never 0.00, when no day is
+  left after today (a month's last day, a month that has ended); the new
+  `left_to_spend` (remaining − savings − bills held, the same numerator) is
+  what is left — today, on the last day. The calendar's ≈ for today is then
+  limited by what is left today, not by 0.
+* **ME-3 — the next due date is derived.** `get_recurring_expenses.due_date`
+  is the payment's next real date on or after today, from its own rule and
+  requested day (`monthly_obligations.next_due_on_or_after`); the stored row
+  keeps its first date and its day.
+
+No writer accepts a past first date (ChatGPT refuses `first_date` before
+today, the app `scheduled_date` before today), so an outstanding past
+obligation exists only when the user scheduled it before its date passed:
+it keeps that date and is shown unpaid on it. A newly saved payment starts
+at its next date. Recording a debt for a date already past would be a new
+feature (not in scope).
+
+### Before and after (MITA's tools in process, `tests_mcp/test_first_occurrence.py`)
+
+| Case | Before | After |
+|---|---|---|
+| The five bills saved 29 Nov — November budget preview | bills 1,105.00 on 5/15/20/25/30 Nov; plan 2,720.00; unallocated 480.00 | bills **600.00** (rent, 30 Nov); plan **2,215.00**; unallocated **985.00** |
+| — forecast `commitments_reserved` / left to spend | 1,105.00 / 1,115.00 | **600.00** / 1,115.00 |
+| — `get_recurring_expenses.due_this_month` (four bills) | 5/15/20/25 Nov, outstanding | **none** |
+| — calendar bills / "Bills & commitments" lines | rent / five lines | rent / **rent** |
+| — December | five bills, 1,105.00, 5/15/20/25/31 Dec | unchanged |
+| "I paid the car loan, 270" on 29 Nov, or "…on the 15th" (dated 15 Nov), no due date | paid 15 **Nov** | **refused, ChatGPT asks**: "Car loan is first due on 2026-12-15 in MITA, after this expense … if this expense paid the 2026-12-15 payment early, send obligation_due_date 2026-12-15; if it paid an earlier one, record it without obligation_ref" — never linked by itself from before the first date's month (it may have paid a November loan MITA never held); within 1–14 December it is plainly the 15 December payment made early and links by itself |
+| The same with `obligation_due_date` 2026-11-15 | accepted | refused: "2026-11-15 is before the first due date of Car loan (2026-12-15)" |
+| Early payment, explicit: 100 on 29 Nov with `obligation_due_date` 2026-12-15, then 170 on 2 Dec (no date needed in the first date's month) | — | one date, 15 Dec: paid 270.00, outstanding 0.00 |
+| Weekly bill first due Wed 18 Nov, payment dated Wed 11 Nov (a week or more before) | paid 11 Nov | refused, asked (not the 18th's); within the week before the 18th it links by itself |
+| Weekly "every Wednesday", saved Thu 12 Nov | 4, 11, 18, 25 Nov | **18, 25** Nov |
+| Saved on or before its day (10 Nov for the 12th; 15 Nov for the 15th) | that date this month | unchanged |
+| Legacy (category) plan, car loan first due 15 Dec | November held 270.00 of transport | **0.00** — everyday money (a rent, mortgage or utilities PLAN line in a legacy month is still held by its category — R3's rule for those lines, unchanged: that is the plan line the user stated, not the saved payment) |
+| A plan laid out under the old rule (bill lines on 5/15/20/25 Nov) | held 1,105.00 | held **600.00**; stored plan unchanged (2,720.00); the four lines hold nothing (the rule for a bill no longer due), so 1,620.00 is left; saving the month again lays it out: 2,215.00 |
+| 28/29/30/31-day months ("the 31st" first due 30 Nov; "the 29th" first due 28 Feb 2027) | — | 30 Nov, 31 Dec, 28 Feb 2027, 30 Apr, 29 Feb 2028; Jan 2027 none, 28 Feb, 29 Mar |
+| ME-3: rent ("the 31st", first 30 Nov) read 1 Dec / 1 Feb; phone (first 5 Dec) read 6 Dec | 30 Nov / 30 Nov; 5 Dec | **31 Dec / 28 Feb 2027; 5 Jan 2027**; stored first date 30 Nov, day 31, unchanged |
+| ME-2: 30 Nov — forecast `safe_daily_limit` / calendar `average_per_day` | 0.00 / 0.00 | **null / null**; `left_to_spend` 1,115.00 |
+| — the ≈ for today | 0.00 (capped at 0) | **1,115.00** (what the flexible budgets hold, never more than what is left today) |
+| — the calendar card | "€0.00 a day on average · 0 days after today" | "**€1,115.00 left today** · the month's last day, so there is no average a day"; "How is this worked out?" shows "not applicable — no day after today"; the image "n/a — last day" |
+| — a month that has ended (shared engine) | `safe_daily_limit` 0.00 | null |
+
+### Impact audit (every reader and writer of the rule)
+
+| Surface | Reads | Effect |
+|---|---|---|
+| ChatGPT budget preview / save (`budget_draft`) | `due_dates_in_month` | a bill counts from its first date; a month saved later holds only its own bills |
+| Shared forecast reserve (`obligation_lines.month_commitments`, ChatGPT and `GET /api/budget/forecast`) | `dated_obligations` | the same dates; nothing held before a first date |
+| Month rollover (`monthly_plan_service`, the app's months) | `dated_obligations` | a new month lays out a bill from its first date |
+| Calendar (`queries/calendar.py`) | `counts_in_month`, `occurrences_in_month` | unchanged drawing; commitments now match it |
+| `get_recurring_expenses` | `due_dates_in_month`, `next_due_on_or_after` | `due_this_month` from the first date; `due_date` derived (ME-3) |
+| Payment linking (`writes/obligation_payments`) | `due_dates_in_month` | a date before the first date is refused; an expense dated before the first date links by itself only within that date's month (weekly: the week before), otherwise ChatGPT asks; the rest of the default is unchanged |
+| Writers (`add_recurring_expense`, `POST /api/scheduled-expenses`, the legacy processor) | — | unchanged: none accepts a past first date |
+
+* **Shared money engine:** the dates only; no formula, allocation method or
+  stored row changes. ME-2 changes `safe_daily_limit` only where no day is
+  left (None instead of 0.00) and adds `left_to_spend`.
+* **Existing mobile users** (production runs `main`; none of this is
+  deployed): at the merge their scheduled expenses become `unknown` (0045);
+  with this fix such a row is held from its own date, as the app's rows
+  are — before it, the PR held a monthly row in the month before its date.
+  `GET /api/budget/forecast` returns `safe_daily_limit: null` (was 0.0) on a
+  month's last day and for past months, and a new `left_to_spend`; the
+  Flutter app does not call it (no reference in `mobile_app/lib`). The
+  scheduled-expense impact (`POST /api/scheduled-expenses`) divides by at
+  least one day and is unchanged.
+* **Saved plans:** never rewritten. A plan laid out under the old rule keeps
+  its lines; a bill line for a date the bill no longer has holds nothing and
+  its money is free (the existing rule for a cancelled bill) until the user
+  saves the month again. Such plans exist only on staging (no production
+  MCP).
+* **ChatGPT:** what the user is told when saving ("next due 5 December") is
+  now what every figure uses.
+* **Existing links on staging:** an expense linked before the fix to a date
+  before its bill's first date pays no active date; relinking it
+  (`update_transaction`) moves it to the first date. Production has no
+  links (the table is new in this PR).
+
+### Independent review (2026-11-29) and what changed after it
+
+A separate reviewer checked the change read-only (every reader and writer,
+13,736 brute-force cases of `next_due_on_or_after` against
+`due_dates_in_month`: no mismatch; no other path counts before a first date).
+It found one **blocker**, fixed: linking by default sent an expense dated
+before a payment's first date to that first date (e.g. a November car-loan
+payment recorded on 29 November marked 15 December paid, releasing an unpaid
+December bill). Now an expense from before the first date's month (a weekly
+payment: a week or more before it) is refused with a question; one within
+that month is plainly the first date paid early and links as before (the
+existing early-payment tests are unchanged).
+Also acted on: the staging scripts (`e2e_v2.py` saves its rent on today's
+day; `smoke_envelopes_2100.py` derives the loans of the month from their
+first dates and the last-day cap from `left_to_spend`;
+`calendar_widget_review.py` links a payment only from its bill's first date;
+`smoke_behavioral_270.py` documents its 1st–9th window); the preview names
+only regular payments starting later (as `get_setup_status` counts them),
+at most ten; last-day wording in the tool text, the component's note and
+three schema descriptions; `add_recurring_expense` says when a bill saved
+after its day starts. Left as documented limits: a legacy month's rent /
+mortgage / utilities plan line (R3, above); a plan saved before the fix
+keeps its stale bill lines in "Bills & commitments" (staging only); an
+expense linked before the fix to a date before its bill's first date pays
+no active date until relinked (staging only); `get_recurring_expenses`
+gives the next date even when it is already paid early (`due_this_month`
+says paid); a negative `left_to_spend` shows as "−€… left today".

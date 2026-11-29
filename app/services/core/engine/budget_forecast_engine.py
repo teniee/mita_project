@@ -168,8 +168,10 @@ class ForecastResult:
     # what the set-aside lines still hold: per line max(0, planned - deposited)
     savings_set_aside: Decimal
     current_daily_pace: Decimal  # total_spent / days_elapsed
-    # (remaining_budget - savings_set_aside - commitments_reserved) / days_remaining
-    safe_daily_limit: Decimal
+    # (remaining_budget - savings_set_aside - commitments_reserved) / days_remaining;
+    # None when no day is left after today (a month's last day, or a past
+    # month): a future-day average cannot be calculated (ME-2), never 0.00
+    safe_daily_limit: Optional[Decimal]
     projected_month_end_spend: Decimal  # total_spent + pace * days_remaining
     projected_month_end_balance: Decimal  # total_planned - projected_spend
     status: str  # "on_track" | "warning" | "danger" | "no_data"
@@ -178,6 +180,9 @@ class ForecastResult:
     goals: List[GoalForecast]
     # what the month's bills still need: per bill max(0, expected - recorded)
     commitments_reserved: Decimal = _ZERO
+    # remaining_budget - savings_set_aside - commitments_reserved: what is left
+    # to spend — on a month's last day, what is left today (ME-2)
+    left_to_spend: Decimal = _ZERO
 
     def to_dict(self) -> Dict:
         return {
@@ -192,7 +197,12 @@ class ForecastResult:
             "savings_set_aside": float(self.savings_set_aside),
             "commitments_reserved": float(self.commitments_reserved),
             "current_daily_pace": float(self.current_daily_pace),
-            "safe_daily_limit": float(self.safe_daily_limit),
+            "safe_daily_limit": (
+                float(self.safe_daily_limit)
+                if self.safe_daily_limit is not None
+                else None
+            ),
+            "left_to_spend": float(self.left_to_spend),
             "projected_month_end_spend": float(self.projected_month_end_spend),
             "projected_month_end_balance": float(self.projected_month_end_balance),
             "status": self.status,
@@ -596,13 +606,11 @@ def compute_forecast(
 
     # Safe limit: how much can be spent per remaining day and still end the
     # month at 0 without touching the money the plan sets aside.
+    left_to_spend = remaining_budget - savings_set_aside - commitments_reserved
+    # No day after today (the last day, a past month): not applicable, never
+    # 0.00 — what is left today is left_to_spend (owner decision ME-2).
     safe_daily_limit = (
-        _q(
-            (remaining_budget - savings_set_aside - commitments_reserved)
-            / days_remaining_d
-        )
-        if days_remaining > 0
-        else _ZERO
+        _q(left_to_spend / days_remaining_d) if days_remaining > 0 else None
     )
 
     # Projection: if no pace yet, projected spend = total already spent
@@ -631,12 +639,12 @@ def compute_forecast(
     status = _determine_status(projected_month_end_balance, total_planned, days_elapsed)
 
     logger.info(
-        "forecast: %d-%02d status=%s pace=%.2f safe_limit=%.2f balance=%.2f at_risk=%d",
+        "forecast: %d-%02d status=%s pace=%.2f safe_limit=%s balance=%.2f at_risk=%d",
         year,
         month,
         status,
         float(current_daily_pace),
-        float(safe_daily_limit),
+        f"{safe_daily_limit:.2f}" if safe_daily_limit is not None else "n/a",
         float(projected_month_end_balance),
         len(categories_at_risk),
     )
@@ -653,6 +661,7 @@ def compute_forecast(
         savings_set_aside=savings_set_aside,
         current_daily_pace=current_daily_pace,
         safe_daily_limit=safe_daily_limit,
+        left_to_spend=left_to_spend,
         projected_month_end_spend=projected_month_end_spend,
         projected_month_end_balance=projected_month_end_balance,
         status=status,

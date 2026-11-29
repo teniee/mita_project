@@ -364,7 +364,10 @@ async def get_budget_forecast(
 
     Returns:
     - current_daily_pace: avg spend per day since month start
-    - safe_daily_limit: max spend per remaining day to finish at zero
+    - safe_daily_limit: max spend per remaining day to finish at zero; null
+      when no day is left after today (a month's last day, an ended month)
+    - left_to_spend: what is left after savings and bills held (today, on
+      the month's last day)
     - projected_month_end_balance: positive = surplus, negative = overshoot
     - status: "on_track" | "warning" | "danger" | "no_data"
     - categories_at_risk: categories burning > 120% of planned daily rate

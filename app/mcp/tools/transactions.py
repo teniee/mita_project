@@ -84,7 +84,10 @@ OBLIGATION_HELP = (
 DUE_DATE_HELP = (
     "With obligation_ref: the due date (YYYY-MM-DD) this expense paid, when the "
     "user says. Omitted: the earliest due date of the expense's month not yet "
-    "paid, else the next month's (paid early)."
+    "paid, else the next month's (paid early). An expense dated before the "
+    "payment's first due date is linked by itself only within that date's month "
+    "(a weekly payment: the week before it); earlier, ask the user and send the "
+    "date."
 )
 
 ObligationRef = Annotated[

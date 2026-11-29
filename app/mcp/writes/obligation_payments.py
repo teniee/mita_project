@@ -87,6 +87,16 @@ def due_dates_near(obligation: ScheduledExpense, day: date) -> List[date]:
     return found
 
 
+def paying_first_early(obligation: ScheduledExpense, day: date, first: date) -> bool:
+    """An expense dated before a payment's first due date pays that date by
+    itself only when it is plainly an early payment of it: in the first
+    date's month (a weekly payment: within the week before it). Earlier, it
+    may have paid an earlier payment MITA never held (MB-1)."""
+    if obligation.recurrence == "weekly":
+        return (first - day).days < 7
+    return (day.year, day.month) == (first.year, first.month)
+
+
 def is_due_date(obligation: ScheduledExpense, due: date) -> bool:
     return due in due_dates_in_month(
         obligation.scheduled_date,
@@ -130,7 +140,14 @@ class Allocator:
         explicit: Optional[date],
     ) -> date:
         name = name_of(obligation)
+        first = obligation.scheduled_date  # its first due date (MB-1)
         if explicit is not None:
+            if explicit < first:
+                raise ValidationError(
+                    f"{explicit.isoformat()} is before the first due date of {name} "
+                    f"({first.isoformat()}): MITA holds nothing of {name} before "
+                    "it, so no expense can pay such a date."
+                )
             if not is_due_date(obligation, explicit):
                 nearby = ", ".join(
                     d.isoformat() for d in due_dates_near(obligation, day)
@@ -144,6 +161,20 @@ class Allocator:
                     )
                 )
             due = explicit
+        elif day < first and not paying_first_early(obligation, day, first):
+            # An expense dated before the payment's first due date, and not
+            # plainly an early payment of it, is never linked by itself
+            # (independent review of MB-1): it may have paid an earlier
+            # payment MITA never held — linking it to the first date would
+            # mark that date paid while it is not.
+            raise ValidationError(
+                f"{name} is first due on {first.isoformat()} in MITA, after this "
+                f"expense ({day.isoformat()}), and MITA holds nothing of {name} "
+                "before that date. Ask the user: if this expense paid the "
+                f"{first.isoformat()} payment early, send obligation_due_date "
+                f"{first.isoformat()}; if it paid an earlier one, record it without "
+                "obligation_ref."
+            )
         else:
             candidates = due_dates_near(obligation, day)
             for candidate in candidates:

@@ -335,7 +335,8 @@ def forecast_out(
         savings_set_aside=money(result.savings_set_aside),
         commitments_reserved=money(result.commitments_reserved),
         current_daily_pace=money(result.current_daily_pace),
-        safe_daily_limit=money(result.safe_daily_limit),
+        safe_daily_limit=optional_money(result.safe_daily_limit),
+        left_to_spend=money(result.left_to_spend),
         projected_month_end_spend=money(result.projected_month_end_spend),
         projected_month_end_balance=money(result.projected_month_end_balance),
         categories_at_risk=[
@@ -547,7 +548,7 @@ def calendar_summary_out(cal: CalendarMonth) -> CalendarSummaryOut:
         ),
         left_to_spend=optional_money(left),
         average_per_day=(
-            money(forecast.safe_daily_limit)
+            optional_money(forecast.safe_daily_limit)
             if forecast is not None and month_open
             else None
         ),

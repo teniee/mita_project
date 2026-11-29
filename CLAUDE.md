@@ -1447,15 +1447,38 @@ Rules:
   - Regressions: `tests_mcp/test_scheduled_obligations_safety.py` (the real
     processor on the reference profile),
     `app/tests/test_budget_forecast_local_day.py`.
-  - **Open release blocker MB-1** (found 2026-11-29, `docs/chatgpt-app/month-end-2.11.0.md`):
-    a ChatGPT bill saved after its day of the current month is held this
-    month (money rule above) but the calendar draws a bill only from the
-    date it was saved for (`queries/calendar.py`, `day >= payment.anchor`),
-    so the forecast holds bills the calendar does not show. Do not "fix" it
-    by moving test dates; the owner chooses the fix (option A: the calendar
-    draws them, money unchanged; option B: money changes app-wide). ME-2 (a
-    month's last day: 0.00 a day) and ME-3 (`get_recurring_expenses` "next
-    date" never advanced) are owner decisions too.
+  - **A payment starts on its first due date** (owner decisions of
+    2026-11-29 on MB-1, ME-2, ME-3; `docs/chatgpt-app/month-end-2.11.0.md`).
+    `monthly_obligations.due_dates_in_month` never returns a date before a
+    payment's first date (`scheduled_date`), whoever saved it: a bill first
+    due in December asks nothing of November and is never overdue there
+    (before: ChatGPT and unknown rows counted "in the month before" — held,
+    but not on the calendar). Option A (drawing such dates as overdue) was
+    rejected. Every surface reads this one rule — preview, forecast (ChatGPT
+    and mobile), rollover, calendar, `get_recurring_expenses`, linking — so
+    they agree. A test that needs a bill in its month saves it before its
+    day (e.g. `m.at(<earlier day>)` with that clock's token), never by moving
+    the rule. Saved plans are never rewritten: a bill line laid out for a
+    date the bill no longer has holds nothing (the cancelled-bill rule)
+    until the month is saved again. The preview names saved payments first
+    due after the month (`payments_starting_after`) and does not warn "none
+    saved" for them; `add_recurring_expense` says when a bill saved after its
+    day starts. **Linking:** an expense dated before a payment's first date
+    is linked by itself only within that date's month (a weekly payment: the
+    week before it — `paying_first_early`); earlier, `Allocator.due_date`
+    refuses and ChatGPT asks (it may have paid an earlier payment MITA never
+    held — the independent review's blocker); an explicit first date is a
+    genuine early payment.
+  - **No average a day without a day ahead (ME-2).** With no day left after
+    today (a month's last day, an ended month) the shared forecast's
+    `safe_daily_limit` and the calendar's `average_per_day` are None — never
+    0.00 — and `left_to_spend` (remaining − savings − bills held) is what is
+    left, today on the last day; the calendar shows "€… left today" and
+    "not applicable — no day after today"; its ≈ for today is capped by what
+    is left today, not by 0.
+  - **The next due date is derived (ME-3).** `get_recurring_expenses.due_date`
+    = `monthly_obligations.next_due_on_or_after` (the next real date from the
+    rule and the requested day); the stored first date is never rewritten.
   - **A frozen "today" covers every route the test calls.** Three of those
     route tests froze 20 November for the forecast only; the app's create
     route checks "today or in the future" with the real clock, so their

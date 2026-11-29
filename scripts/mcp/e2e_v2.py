@@ -255,6 +255,12 @@ async def run(base: str, database_url: Optional[str]) -> None:
                 "asks about regular payments before a first budget",
                 profile["suggested_next_step"] == "ask_about_obligations",
             )
+            # Due on today's day of the month, so its first due date is today
+            # and this month's budget holds it (a payment is never due
+            # before its first date — MB-1, 2026-11-29).
+            local_today = date.fromisoformat(
+                (await s.call("get_calendar_month"))["today"]
+            )
             rent = await s.call(
                 "add_recurring_expense",
                 {
@@ -262,7 +268,7 @@ async def run(base: str, database_url: Optional[str]) -> None:
                     "amount": 700,
                     "category": "rent",
                     "recurrence": "monthly",
-                    "day_of_month": 1,
+                    "day_of_month": local_today.day,
                     "idempotency_key": uuid.uuid4().hex,
                 },
             )

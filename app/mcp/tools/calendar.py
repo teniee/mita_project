@@ -190,6 +190,12 @@ def _shown_text(ctx: UserContext, cal, line) -> str:
             f"left {money(left)}" + (f" ({' and '.join(held)})" if held else "") + "."
         )
         remaining = sum(1 for d in cal.days if d.kind == "future")
+        if cal.position == "current" and not remaining:
+            parts.append(
+                f"Today is the last day of the month: "
+                f"{money(cal.forecast.left_to_spend)} left today; with no day "
+                "after today there is no average a day."
+            )
         if cal.position != "past" and remaining:
             parts.append(
                 f"On average {money(cal.forecast.safe_daily_limit)} a day for the "
@@ -208,8 +214,15 @@ def _shown_text(ctx: UserContext, cal, line) -> str:
             )
         per_day = cal.flexible_per_day if cal.position != "past" else None
         if per_day is not None:
+            last_day = cal.position == "current" and not any(
+                d.kind == "future" for d in cal.days
+            )
             capped = (
-                " (limited to the safe average a day)"
+                (
+                    " (limited to what is left today)"
+                    if last_day
+                    else " (limited to the safe average a day)"
+                )
                 if cal.flexible_per_day_capped
                 else ""
             )

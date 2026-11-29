@@ -162,13 +162,16 @@ def test_f_no_days_left_means_no_division():
     rows = _month("1925.00", spent="1900.00", set_aside={SAVINGS: ("400.00", "0")})
     last_day = _forecast(rows, day=31)
     assert last_day.days_remaining == 0
-    assert last_day.safe_daily_limit == Decimal("0")
+    # No day after today: no average a day (not applicable, never 0.00 —
+    # owner decision ME-2, 2026-11-29); what is left today is apart.
+    assert last_day.safe_daily_limit is None
+    assert last_day.left_to_spend == Decimal("25.00")  # 425 left - 400 savings
     assert last_day.projected_month_end_balance == Decimal("425.00")
     assert last_day.status == "on_track"
     finished = compute_forecast(
         daily_plans=rows, goals=[], year=2026, month=10, today=date(2026, 11, 5)
     )
-    assert (finished.days_remaining, finished.safe_daily_limit) == (0, Decimal("0"))
+    assert (finished.days_remaining, finished.safe_daily_limit) == (0, None)
 
 
 @pytest.mark.parametrize(
