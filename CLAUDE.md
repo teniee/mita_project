@@ -1447,6 +1447,12 @@ Rules:
   - Regressions: `tests_mcp/test_scheduled_obligations_safety.py` (the real
     processor on the reference profile),
     `app/tests/test_budget_forecast_local_day.py`.
+  - **A frozen "today" covers every route the test calls.** Three of those
+    route tests froze 20 November for the forecast only; the app's create
+    route checks "today or in the future" with the real clock, so their
+    payment for 25 November was refused once that date passed (Backend CI,
+    2026-11-29). `_at_nov_20` now freezes both. A dated test never relies on
+    the real date being earlier than its dates.
 - **The average left per day is a layer, never an event — and never a
   recommendation** (owner briefs 2026-11-13 and 2026-11-16, after the owner's
   acceptance of 2.10.0 failed: right figures, an almost empty calendar, and

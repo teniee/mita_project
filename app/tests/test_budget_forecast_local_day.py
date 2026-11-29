@@ -201,14 +201,25 @@ NOV_20 = datetime(2026, 11, 20, 10, 0, tzinfo=timezone.utc)  # 12:00, 20 Nov, So
 
 
 def _at_nov_20(monkeypatch):
+    """Today is 20 November for the forecast AND for the app's create route,
+    whose "today or in the future" check read the real clock: a payment
+    scheduled for 25 November was refused once that date had passed (CI,
+    2026-11-29). The scenario is unchanged."""
     import app.api.budget.routes as routes
+    import app.api.scheduled_expenses.routes as scheduled_routes
 
     class Frozen(datetime):
         @classmethod
         def now(cls, tz=None):
             return NOV_20 if tz else NOV_20.replace(tzinfo=None)
 
+    class FrozenDate(date):
+        @classmethod
+        def today(cls):
+            return NOV_20.date()
+
     monkeypatch.setattr(routes, "datetime", Frozen)
+    monkeypatch.setattr(scheduled_routes, "date", FrozenDate)
 
 
 def _spent(db_session, user, category: str, amount: str, day: int) -> None:
