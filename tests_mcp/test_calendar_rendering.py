@@ -881,6 +881,318 @@ def _review_empty_month(harness, bridge, result: dict) -> None:
             chromium.close()
 
 
+# --- G2-D1: a large average left per day on a narrow phone ------------------
+# Staging, 2026-11-24: on a 320 px phone the "≈" pill cut a 3-digit average
+# at its edge ("≈120"). Measured on 2026-11-29 before the fix: 3 digits were
+# cut at 320 px, 4 digits on every phone width up to 430 px and in a fullscreen
+# 560–900 px wide ("≈1,418.94") — "≈1419" cut to "≈141" reads as another
+# figure. fitText now puts the figure under its "≈" in the same pill, smaller
+# if need be, never under 8 px; activity and the average stay apart.
+#
+# The review's coffee month (coffee 1.50 every day, stated; 1.50 recorded on
+# the 3rd and the 4th, 40.00 at a restaurant on the 10th; the car loan 270 on
+# the 15th and the laptop loan 70 on the 25th, unpaid) with larger flexible
+# budgets. By hand, the days left with today:
+#   3 digits, seen on the 12th (19 days) — Groceries 2,000 / 19 = 105.26, Car
+#   maintenance 200 / 19 = 10.53, Entertainment 100 / 19 = 5.26, Restaurants
+#   (400 − 40) / 19 = 18.95; together 140.00. Safe average: (3,585 planned −
+#   43 spent − 500 savings − 340 held for the loans) / 18 days = 150.11.
+#   4 digits, seen on the 28th (3 days: the end of a month is where a daily
+#   average grows) — Groceries 3,300 / 3 = 1,100.00, Car maintenance 200.00,
+#   Entertainment 100.00, Restaurants (1,400 − 40) / 3 = 453.33; together
+#   1,853.33. Safe average: (6,485 − 43 − 500 − 340) / 2 = 2,801.00.
+# Neither is capped: the safe average is more.
+LARGE = {
+    3: {
+        "today": 12,
+        "income": 6000,
+        "budgets": (2000, 200, 100, 400),
+        "every": "140.00",
+        "every_whole": "140",
+        "safe": "150.11",
+        "groceries": "105.26",
+        "groceries_whole": "105",
+    },
+    4: {
+        "today": 28,
+        "income": 7000,
+        "budgets": (3300, 600, 300, 1400),
+        "every": "1853.33",
+        "every_whole": "1853",
+        "safe": "2801.00",
+        "groceries": "1100.00",
+        "groceries_whole": "1100",
+    },
+}
+# (engine, viewport width, theme): every phone width the harness checks, both
+# engines, dark on the narrowest; two fullscreen widths whose cells were too
+# narrow for "≈1,418.94".
+LARGE_VIEWS = [
+    (engine, width, theme)
+    for engine in ("webkit", "chromium")
+    for width, theme in (
+        (320, "light"),
+        (320, "dark"),
+        (360, "light"),
+        (390, "light"),
+        (430, "light"),
+        (560, "light"),
+        (900, "light"),
+    )
+]
+GUIDE_COLOURS = {  # --guide-ink, --guide-bg
+    "light": ("rgb(61, 68, 176)", "rgb(238, 240, 255)"),
+    "dark": ("rgb(197, 200, 255)", "rgb(43, 46, 85)"),
+}
+# Every "≈" pill, measured inside its date: not cut sideways, inside the
+# date's box (overflow is hidden at its padding edge), under the date's
+# amount and never over it, in its own colours, never under 8 px.
+PILL_BOXES = """() => [...document.querySelectorAll('.grid .cell[data-date], .mini .mcell')]
+  .filter(c => c.querySelector('.guide')).map(c => {
+  const g = c.querySelector('.guide'), a = c.querySelector('.amt, .ma');
+  const cr = c.getBoundingClientRect(), gr = g.getBoundingClientRect();
+  const cs = getComputedStyle(c), gs = getComputedStyle(g);
+  const ar = a && a.textContent.trim() ? a.getBoundingClientRect() : null;
+  return {text: g.textContent.trim(), cut: g.scrollWidth > g.clientWidth + 1,
+    inside: gr.left >= cr.left + parseFloat(cs.borderLeftWidth) - 0.5
+      && gr.right <= cr.right - parseFloat(cs.borderRightWidth) + 0.5
+      && gr.bottom <= cr.bottom - parseFloat(cs.borderBottomWidth) + 0.5,
+    under: ar ? ar.bottom <= gr.top + 0.5 : true,
+    size: parseFloat(gs.fontSize), ink: gs.color, bg: gs.backgroundColor,
+    amountInk: ar ? getComputedStyle(a).color : null};
+})"""
+# What tells the four apart in the grid: what was spent (a begun date), what
+# is scheduled (a date ahead, dashed), a bill's mark, the average's pill.
+KINDS = """([spent, ahead]) => {
+  const cell = d => document.querySelector('.grid .cell[data-date="2026-11-' + d + '"]');
+  const ink = (d, s) => getComputedStyle(cell(d).querySelector(s)).color;
+  return {spent: ink(spent, '.amt'), scheduled: ink(ahead, '.amt'), average: ink(ahead, '.guide'),
+          aheadBorder: getComputedStyle(cell(ahead)).borderTopStyle,
+          bills: [cell('15'), cell('25')].map(c => !!c.querySelector('.marks .bill'))};
+}"""
+
+
+def _large_lines(budgets) -> List[dict]:
+    groceries, car, fun, restaurants = budgets
+    return [
+        {"label": "Groceries", "amount": groceries},
+        {"label": "Car maintenance", "amount": car},
+        {"label": "Entertainment", "amount": fun},
+        {"label": "Restaurants", "amount": restaurants},
+        {"label": "Coffee", "amount": 45},
+    ]
+
+
+def _large_activity(today: int) -> Dict[int, str]:
+    """``{date: its exact amount}``: what was recorded on each date begun (0
+    where the planned coffee was not), what is scheduled on each date ahead."""
+    activity = {day: "0" for day in range(1, today + 1)}
+    activity.update({3: "1.50", 4: "1.50", 10: "40.00"})
+    for day in range(today + 1, 31):
+        activity[day] = {15: "271.50", 25: "71.50"}.get(day, "1.50")
+    return activity
+
+
+def _pills_apart(host, theme: str, where: str) -> int:
+    """Every pill on screen: whole, inside its date, under its amount, in the
+    average's own colours. Returns how many there are."""
+    ink, bg = GUIDE_COLOURS[theme]
+    pills = host.frame.evaluate(PILL_BOXES)
+    for pill in pills:
+        assert not pill["cut"] and pill["inside"] and pill["under"], (where, pill)
+        assert pill["size"] >= 8, (where, pill)
+        assert pill["ink"] == ink and pill["bg"] == bg, (where, pill)
+        assert pill["amountInk"] != ink, (where, pill)
+    assert host.frame.evaluate(MERGED) == 0, where
+    return len(pills)
+
+
+def _fits(harness, host, where: str) -> None:
+    """Nothing pushes the page sideways and no figure, tile or button is cut."""
+    fit = host.frame.evaluate(harness.NARROW_FIT)
+    assert fit["overflow"] <= 0 and not fit["cut"], (where, fit)
+
+
+def _large_image(host, case: dict) -> None:
+    """The exported image: the average in its own pill on today and every date
+    ahead (whole units from 1,000, as every figure there), never added to a
+    date's amount."""
+    fills = export(host)
+    texts = [f["t"] for f in fills]
+    value = D(case["every"])
+    figure = (
+        f"{int(value.quantize(D('1'), ROUND_HALF_UP)):,}"
+        if value >= 1000
+        else case["every"]
+    )
+    guide_fills = [f for f in fills if f["t"] == "≈ " + figure]
+    assert len(guide_fills) == 31 - case["today"], texts
+    assert {f["ink"].lower() for f in guide_fills} == {GUIDE_INK}
+    ahead = [f for f in fills if f["t"] == "1.50" and f["ink"].lower() == SCHEDULED_INK]
+    assert len(ahead) == 30 - case["today"] - (case["today"] < 15) - (
+        case["today"] < 25
+    )
+    for amount in ("1.50", "71.50", "271.50"):
+        merged = D(amount) + value
+        assert not any(
+            f"{merged:,.2f}" in t or f"{merged:.2f}" in t for t in texts
+        ), merged
+
+
+def _review_large_average(harness, bridge, result: dict, digits: int) -> None:
+    case = LARGE[digits]
+    today, days = case["today"], 31 - case["today"]
+    month = result["_meta"]["mita/calendar"]["month"]
+    summary = month["summary"]
+    assert summary["flexible_per_day"] == case["every"]
+    assert summary["flexible_per_day_rounded"] == case["every_whole"]
+    assert summary["average_per_day"] == case["safe"]
+    assert summary["flexible_per_day_capped"] is False
+    per_line = {c["category"]: c for c in month["categories"]}
+    assert per_line[GROCERIES]["left_per_day"] == case["groceries"]
+    assert per_line[GROCERIES]["left_per_day_rounded"] == case["groceries_whole"]
+    every, groceries = D(case["every"]), D(case["groceries"])
+    activity = _large_activity(today)
+    ahead = f"{today + 1:02d}"  # a date ahead: the coffee scheduled, the average
+    widget = calendar_html()
+    with sync_playwright() as p:
+        engines = {"chromium": p.chromium.launch(), "webkit": p.webkit.launch()}
+        try:
+            for name, width, theme in LARGE_VIEWS:
+                where = f"{digits} digits, {name}, {width} px, {theme}"
+                phone = width < 560
+                host = harness.HostPage(
+                    engines[name],
+                    bridge,
+                    widget,
+                    result,
+                    {},
+                    viewport={"width": width, "height": 740 if phone else 900},
+                    theme=theme,
+                    mobile=phone,
+                )
+                host.wait_for(".inline")
+                host.settle(400)
+                # the inline card: the iframe sits in the chat column (16 px
+                # gutters), so whole units below 560 px of its own width
+                inline_whole = min(width, 780) - 32 < 560
+                mini = host.frame.evaluate(MINI)
+                assert [c["value"] for c in mini] == [None] * (today - 1) + [
+                    case["every"]
+                ] * days
+                figure = case["every_whole"] if inline_whole else f"{every:,.2f}"
+                assert {c["guide"] for c in mini[today - 1 :]} == {"≈" + figure}, where
+                # every cent of an amount under 100, the coffee never "2"
+                assert mini[2]["amount"] == mini[today]["amount"] == "1.50", where
+                _fits(harness, host, where + ", inline")
+                assert _pills_apart(host, theme, where + ", inline") == days
+                if width == 320:
+                    keep(host, f"phone-320-average-{digits}-digits-inline-{theme}")
+                    accessible(host, where + ", inline")
+                if (name, width, theme) == ("webkit", 320, "light"):
+                    _large_image(host, case)
+
+                host.frame.click("#open-full")
+                host.wait_for(".full")
+                host.settle(500)
+                found = cells(host)
+                figure = case["every_whole"] if phone else f"{every:,.2f}"
+                assert guides(host) == from_day(today, case["every"]), where
+                assert {found[d]["guideText"] for d in range(today, 31)} == {
+                    "≈" + figure
+                }, where
+                # the exact figure in words, on every date it marks
+                words = ALL_LABEL.format(v=f"{every:,.2f}")
+                assert all(words in found[d]["label"] for d in range(today, 31))
+                # the activity, exact, as before
+                assert shown(host) == activity, where
+                for day, exact in activity.items():
+                    text = found[day]["text"]
+                    if phone:
+                        assert amount_at(text, exact), (where, day, text)
+                    else:  # two decimals; 100 or more may be whole to fit
+                        assert text == f"{D(exact):,.2f}" or (
+                            D(exact) >= 100 and amount_at(text, exact)
+                        ), (where, day, text)
+                _fits(harness, host, where + ", fullscreen")
+                assert _pills_apart(host, theme, where + ", fullscreen") == days
+                kinds = host.frame.evaluate(KINDS, ["10", ahead])
+                assert len({kinds["spent"], kinds["scheduled"], kinds["average"]}) == 3
+                assert kinds["aheadBorder"] == "dashed", (where, kinds)
+                assert kinds["bills"] == [True, True], (where, kinds)
+                if width == 320:
+                    keep(host, f"phone-320-average-{digits}-digits-{theme}", full=True)
+                if width in (320, 900):
+                    accessible(host, where + ", fullscreen")
+
+                # a flexible budget's own average, under its filter
+                set_filter(host, "Groceries")
+                assert guides(host) == from_day(today, case["groceries"]), where
+                found = cells(host)
+                figure = case["groceries_whole"] if phone else f"{groceries:,.2f}"
+                assert found[today + 1]["guideText"] == "≈" + figure, where
+                _fits(harness, host, where + ", Groceries")
+                assert _pills_apart(host, theme, where + ", Groceries") == days
+                set_filter(host, None)
+
+                # the switch: off is the activity alone, unchanged
+                switch_guide(host, False)
+                assert guides(host) == {} and shown(host) == activity, where
+                _fits(harness, host, where + ", average off")
+                switch_guide(host, True)
+                assert guides(host) == from_day(today, case["every"]), where
+                if (name, width, theme) == ("chromium", 900, "light"):
+                    _large_image(host, case)
+                no_console_error(host)
+                host.close()
+        finally:
+            for engine in engines.values():
+                engine.close()
+
+
+async def test_a_large_average_left_per_day_is_never_cut_off(mcp, seed):
+    """G2-D1: a 3- and a 4-digit average left per day, at every phone width
+    the harness checks and two fullscreen widths, in Chromium and WebKit,
+    light and dark: whole in its pill, apart from the date's amount, and the
+    activity unchanged; the exported image too."""
+    harness = _harness()
+    loop = asyncio.get_running_loop()
+    for digits in (3, 4):
+        case = LARGE[digits]
+        _user, token, _draft = await november(
+            mcp,
+            seed,
+            patterns=[COFFEE_DAILY],
+            lines=_large_lines(case["budgets"]),
+            income=case["income"],
+        )
+        seen = mcp.at(noon(case["today"]))
+        for amount, line, day, merchant in (
+            ("1.50", "Coffee", 3, None),
+            ("1.50", "Coffee", 4, None),
+            ("40.00", "Restaurants", 10, "Bistro"),
+        ):
+            arguments = {
+                "amount": amount,
+                "budget_line": line,
+                "date": f"2026-11-{day:02d}",
+                "idempotency_key": key(),
+            }
+            if merchant:
+                arguments["merchant"] = merchant
+            await call(seen, token, "add_transaction", arguments)
+        bridge = InProcessBridge(loop, seen, token)
+        result = await asyncio.to_thread(
+            bridge.call, "show_financial_calendar", {"year": 2026, "month": 11}
+        )
+        await asyncio.to_thread(_review_large_average, harness, bridge, result, digits)
+        assert set(bridge.calls) <= {
+            "show_financial_calendar",
+            "get_calendar_month",
+            "list_transactions",
+        }
+
+
 async def test_the_rendered_calendar_keeps_activity_and_guidance_apart(mcp, seed):
     harness = _harness()
     loop = asyncio.get_running_loop()

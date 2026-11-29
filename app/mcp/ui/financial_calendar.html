@@ -23,6 +23,8 @@
   * every cent of an amount is shown: a phone drops ".00" and sets cents a
     little smaller; only an amount of 100 or more that still cannot fit loses
     its cents, said under the grid (a 1.50 coffee was once drawn as "2");
+    the "≈" pill is never cut either: where it does not fit, its figure goes
+    under the "≈", smaller if need be ("≈1419" was cut to "≈141");
   * loads nothing and connects nowhere (empty CSP allowlist); data arrives in
     tool results the host delivers, more is asked for only through the host
     (tools/call to MITA's read tools);
@@ -150,6 +152,8 @@ h1,h2,h3,p,dl,dd,ul{margin:0}
 .mini.tight .mcell .ma{font-size:11px;letter-spacing:-.02em}
 .grid.tight .cell .amt{font-size:11px;letter-spacing:-.02em}
 .mini.tight .guide,.grid.tight .guide{font-size:10px;padding:0 3px;letter-spacing:-.02em}
+/* a daily average still too wide for its date (3 digits at 320 px, 4 on any phone): the figure under its ≈, in the same pill; fitText may shrink it (never under 8 px) */
+.mini.gstack .guide,.grid.gstack .guide{flex-direction:column;align-items:flex-start;padding:1px 2px;line-height:1.15;font-size:var(--guide-size,10px)}
 /* a second step before any cents are dropped (a 286 px chat column) */
 .mini.tighter .mcell .ma,.grid.tighter .cell .amt{font-size:10px;letter-spacing:-.03em}
 .tighter .v .c{font-size:.75em}
@@ -1324,6 +1328,7 @@ h1,h2,h3,p,dl,dd,ul{margin:0}
       var grid = grids[i];
       if (!clipped(grid, ".fit, .guide")) continue;
       grid.classList.add("tight");
+      fitGuides(grid);
       if (!clipped(grid, ".fit")) continue;
       grid.classList.add("tighter");
       if (!clipped(grid, ".fit")) continue;
@@ -1349,6 +1354,24 @@ h1,h2,h3,p,dl,dd,ul{margin:0}
     for (var r = 0; r < rows.length; r++) {
       if (rows[r].scrollWidth > rows[r].clientWidth + 1 || clipped(rows[r], ".btn")) rows[r].classList.add("stack");
     }
+  }
+  // The daily average is never cut off either: "≈1419" cut to "≈141" reads
+  // as another figure. A pill that still does not fit its date gets its
+  // figure under the "≈", in the same pill; if the figure alone is still too
+  // wide, the pills get smaller, never under 8 px. A grid's pills are one
+  // figure, so they change as one.
+  function fitGuides(grid) {
+    if (!clipped(grid, ".guide")) return;
+    grid.classList.add("gstack");
+    var pills = grid.querySelectorAll(".guide"), scale = 1;
+    for (var j = 0; j < pills.length; j++) {
+      var pill = pills[j];
+      if (!pill.offsetParent || pill.scrollWidth <= pill.clientWidth + 1) continue;
+      var style = getComputedStyle(pill);
+      var pad = parseFloat(style.paddingLeft) + parseFloat(style.paddingRight);
+      scale = Math.min(scale, (pill.clientWidth - pad) / (pill.scrollWidth - pad));
+    }
+    if (scale < 1) grid.style.setProperty("--guide-size", Math.max(8, Math.floor(parseFloat(getComputedStyle(pills[0]).fontSize) * scale * 4) / 4) + "px");
   }
   function clipped(box, selector) {
     var nodes = box.querySelectorAll(selector);

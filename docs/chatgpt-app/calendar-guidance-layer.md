@@ -133,6 +133,12 @@ drawn only in the second layer, called an average, never a date's amount.
   ≈ pill on a phone shows whole units (it is "about"); exact figures are in
   the banner, the hero, the date's label and detail and "How is this worked
   out?".
+* **The pill is never cut** (G2-D1, owner decision 2026-11-29). A grid whose
+  pills still do not fit after the smaller size puts each figure under its
+  "≈", in the same pill and colours; if the figure alone is still too wide,
+  the grid's pills shrink together, never under 8 px. All pills of a view are
+  one figure, so they change as one. Nothing else moves: the figure, its
+  rounding and its words are the same.
 * **Words**: hero "€680.00 left · ≈ €35.79 a day on average — an average, not
   a recommendation or a daily limit"; banner "≈ €3.16 a day on average"; the
   detail box "Average left per day … It is an average of what is left, not a
@@ -174,6 +180,7 @@ about what a date's amount is.
 | Filters consistent | rendered J: filters' amounts add up to All categories; flexible averages add up to the aggregate when not capped; capped wording |
 | Default calendar not empty | rendered: the average on every date from today (35.79; 26.38 on the 2nd) |
 | 1.50 never shown as 2; no overflow | rendered: 390 and 320 px, inline and fullscreen, every filter, average on and off |
+| A large average is never cut (G2-D1) | rendered: 140.00 a day (on the 12th) and 1,853.33 (on the 28th) at 320/360/390/430/560/900 px, Chromium and WebKit, light and dark, Groceries filter, switch, image: every pill whole, inside its date, under its amount, in its own colours, ≥ 8 px |
 | Image keeps the two apart | rendered: every `fillText` recorded — 19 pills in their colour, amounts in theirs, none merged; switch off draws no "≈" |
 | Accessibility | axe-core 4.10.2, WCAG 2.2 AA, light and dark |
 
@@ -205,8 +212,13 @@ documented formula and its own tests:
 * Two divisors (§4): whether the safe average should count today is an
   app-wide owner decision.
 * A date's `over` still pools the date's rows (2.10.0 §7, unchanged).
-* The ≈ pill on a phone is whole units; a figure of 1,000 or more a day is
-  untested at 320 px.
+* The ≈ pill on a phone is whole units. Measured on 2026-11-29 in Chromium
+  and WebKit: with the macOS system font, 3 and 4 digits are whole at every
+  width from 300 to 1,280 px and 5 digits from 320 px; with Verdana forced
+  (a wide-font worst case), 3 to 5 digits from 320 px; 6 digits (≥ 100,000
+  a day) can still be cut on a phone at the 8 px floor. Pre-existing and
+  outside the pill: at 320 px a summary tile holding a 6-digit amount is cut
+  (5 digits in a font as wide as Verdana).
 * Widget state depends on ChatGPT keeping it; the harness proves the
   component saves and restores it.
 * PR #288 P1/P2 (the scheduler that would pay saved payments by itself; the

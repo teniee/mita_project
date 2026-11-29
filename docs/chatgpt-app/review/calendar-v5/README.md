@@ -59,6 +59,30 @@ Restaurants 3.16 — together **35.79** (680.00 left), under the safe average
   the filtered, empty-date and date-ahead views, light and dark.
 * No console error in any view (v4's ResizeObserver page error is gone).
 
+## G2-D1 — a large average on a 320 px phone (2026-11-29)
+
+Staging, 2026-11-24: at 320 px the "≈" pill cut a 3-digit average
+("≈120"). Measured before the fix with MITA's real figures: 3 digits cut at
+300–320 px, 4 digits at every phone width up to 430 px and in a 560–900 px
+fullscreen. Owner decision: fix before submission, no redesign. The fix
+(`fitText` → `fitGuides`) puts the figure under its "≈" in the same pill when
+it does not fit, then shrinks the pills together, never under 8 px.
+
+The same month with larger flexible budgets (WebKit, 320 px):
+
+| File | What it shows |
+|---|---|
+| `phone-320-average-3-digits-grid-light.png` | Seen on the 12th, budgets 2,000 / 200 / 100 / 400: **≈ 140** under each amount from the 12th (2,660.00 left ÷ 19 days = 140.00), whole; 1.50, 271.50 and 71.50 keep their cents; bill marks on the 15th and the 25th |
+| `phone-320-average-4-digits-grid-light.png`, `…-dark.png` | Seen on the 28th, budgets 3,300 / 600 / 300 / 1,400: **≈ 1853** on the 28th, 29th and 30th (5,560.00 left ÷ 3 days = 1,853.33), whole; the loans overdue on the 15th and the 25th |
+| `phone-320-average-4-digits-inline.png` | The inline card on the 28th: the same pills in the small grid, the note with the exact €1,853.33 |
+
+Checked by `test_a_large_average_left_per_day_is_never_cut_off` (fails on
+`a18227f`): 320, 360, 390, 430, 560 and 900 px, Chromium and WebKit, light
+and dark; every pill whole, inside its date, under its amount, in its own
+colours, at least 8 px; spent, scheduled, bill and average told apart; the
+Groceries filter; the switch; the exported image (≈ 140.00, ≈ 1,853); axe
+with no WCAG 2.2 AA violation.
+
 Run it (also part of MCP CI since 2.11.0):
 
 ```bash

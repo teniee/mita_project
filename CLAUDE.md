@@ -1483,6 +1483,18 @@ Rules:
     shrinks twice, then only an amount of 100 or more may lose its cents
     (said under the grid). Never round an amount under 100. The ≈ pill may
     be whole units on a phone (it is "about"); exact everywhere else.
+  - **The ≈ pill is never cut either** (G2-D1, owner decision 2026-11-29:
+    on staging a 320 px phone cut "≈120"; measured, 4 digits were cut on
+    every phone up to 430 px and in a 560–900 px fullscreen, so "≈1419" could
+    read "≈141"). `fitText` → `fitGuides`: a grid whose pills still do not
+    fit after "tight" puts each figure under its "≈" in the same pill
+    (`gstack`), and if that is still too wide shrinks the grid's pills as one
+    (`--guide-size`, never under 8 px). No figure, rounding or wording
+    changes. Tested: `test_a_large_average_left_per_day_is_never_cut_off`
+    (3 digits on the 12th, 4 on the 28th; 320/360/390/430/560/900 px,
+    Chromium and WebKit, light and dark, axe, the image). Limit: 5 digits
+    hold from 320 px, 6+ digits (≥ 100,000 a day) can still be cut on a
+    phone at the 8 px floor.
   - **Tests and suspended machines.** MCP test tokens live 900 s
     (`MCP_ACCESS_TOKEN_TTL_SECONDS`): a laptop that sleeps mid-test turns the
     next call into a correct 401 (2026-11-16: 15 "failures" in a 9-hour run,

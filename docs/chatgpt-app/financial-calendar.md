@@ -213,7 +213,9 @@ dedicated task. The calendar never adds a figure that would hide them.
   size, then whole euros with "Amounts rounded to whole euros to fit this
   screen" under it (a plan under €0.50 shows "<1", never "0"); the exact figure
   stays in each date's label and detail. Summary tiles go two-up and the two
-  buttons stack. Checked at 320 and 360 px by the harness.
+  buttons stack. Checked at 320 and 360 px by the harness. The "≈" pill is
+  never cut either (2.11.0, G2-D1): its figure goes under the "≈", then all
+  pills shrink together, never under 8 px (`calendar-guidance-layer.md` §5).
 * **Accessibility**: axe-core WCAG 2.2 AA, 0 violations inline/fullscreen ×
   light/dark (harness); each date is a button with a full label; selection and
   filter changes announced; reduced motion honoured.
