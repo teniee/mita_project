@@ -1491,7 +1491,12 @@ Rules:
     route checks "today or in the future" with the real clock, so their
     payment for 25 November was refused once that date passed (Backend CI,
     2026-11-29). `_at_nov_20` now freezes both. A dated test never relies on
-    the real date being earlier than its dates.
+    the real date being earlier than its dates. The same for the legacy
+    processor: `run_scheduled_expenses_batch(today=…)` picks rows by the
+    injected day but dates what it records with `datetime.now` — the MCP
+    tests' `run_scheduler` freezes that clock to the day at 06:00 UTC (two
+    tests failed in MCP CI on 1 December 2026, their "30 November" expenses
+    dated 1 December).
 - **The average left per day is a layer, never an event — and never a
   recommendation** (owner briefs 2026-11-13 and 2026-11-16, after the owner's
   acceptance of 2.10.0 failed: right figures, an almost empty calendar, and

@@ -130,6 +130,21 @@ async def run_scheduler(connection, monkeypatch, today: date):
     stub = types.ModuleType("app.services.notification_integration")
     stub.NotificationIntegration = Notifications
     monkeypatch.setitem(sys.modules, "app.services.notification_integration", stub)
+
+    class Clock(datetime):
+        """The processor dates what it records with ``datetime.now``: frozen
+        to the injected day at 06:00 UTC, when rq_scheduler runs. Without it
+        the expense of "30 November" was dated with the real clock, so once
+        that day had passed it landed in December (MCP CI on 1 Dec 2026)."""
+
+        @classmethod
+        def now(cls, tz=None):
+            moment = datetime(
+                today.year, today.month, today.day, 6, tzinfo=timezone.utc
+            )
+            return moment if tz is None else moment.astimezone(tz)
+
+    monkeypatch.setattr(cron, "datetime", Clock)
     session = AsyncSession(
         bind=connection,
         join_transaction_mode="create_savepoint",
