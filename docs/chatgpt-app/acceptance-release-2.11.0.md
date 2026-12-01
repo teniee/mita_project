@@ -22,12 +22,12 @@ script first.
   `ui://mita/financial-calendar-v5.html` byte for byte as in the commit
   (sha256 `c0d31735…`).
 * Use **fictional accounts only**; never your own. The operator prepared
-  three on staging on 30 November — **last-day** and **cache-check** (part 0)
-  and **month-end** (part 6) — and left their credentials only in
+  three on staging on 30 November — **cache-check** (part 0), **month-end**
+  (part 6) and **last-day** — and left their credentials only in
   `~/.mita-staging-acceptance` on the owner's computer (mode 0600): never in
-  Git, a report or the chat. The **last-day** account's time zone is
-  Pacific/Pago_Pago, so it is still 30 November there until **13:00 Sofia
-  time** on 1 December. The two accounts exposed in a report on 29 November
+  Git, a report or the chat. (The **last-day** account, time zone
+  Pacific/Pago_Pago, showed 30 November until 13:00 Sofia time on
+  1 December; part 0.3 records it.) The two accounts exposed in a report on 29 November
   were deleted from staging on 30 November (after a restore-tested backup):
   their passwords open nothing. Create the others in ChatGPT as the script
   says (`rel211-1dec-a@…`, random passwords).
@@ -52,11 +52,17 @@ caches. (An older cached copy fed today's data was checked too: no
 
 | # | Do | Pass when | Result |
 |---|---|---|---|
-| 0.1 | **Before 13:00 Sofia time.** ChatGPT → Plugins → **MITA (staging)** → **Refresh**. Disconnect, connect again, **sign in** with the **last-day** account. A **new** conversation, on the **phone**: "Show my financial calendar for November 2026." | "**€1,115.00** left today · the month's last day, so there is no average a day"; one pill, on 30 November: "**≈1115**", whole. "€0.00 spent of €2,215.00 planned" in its place means ChatGPT serves an **older** template: stop and send a screenshot. | |
-| 0.2 | The same on the **computer**; open fullscreen → **How is this worked out?** | "≈1,115.00" on 30 November; "= On average a day: **not applicable — no day after today**"; never "€0.00 a day". | |
-| 0.3 | Any time (after 13:00 Sofia, the only part-0 check). Disconnect, **sign in** with the **cache-check** account: "Show my financial calendar for this month." Phone, then computer; then the **Restaurants** chip. | December, a budget of 35,000.00 in two flexible budgets. Every pill from 1 December holds the **whole** figure: "≈1129" on the phone ("≈" above the figure where one line does not fit), "≈1,129.03" on the computer; Restaurants "≈161" / "≈161.29". A cut pill ("≈112", "≈11") means an **older** template: stop and send a screenshot. After 13:00 this proves the G2-D1 fix only; the last-day display is then checked on 31 December (6.5). | |
+| 0.1 | ChatGPT → Plugins → **MITA (staging)** → **Refresh**. Disconnect, connect again, **sign in** with the **cache-check** account. A **new** conversation, on the **phone**: "Show my financial calendar for this month." | December: a plan of **35,500.00** — two flexible budgets of 35,000.00 (Groceries 30,000, Restaurants 5,000) and 500.00 savings. Every pill from 1 December holds the **whole** figure: "≈1129" ("≈" above the figure where one line does not fit). A pill ending in a cut digit ("≈112", "≈11") means ChatGPT serves an **older** template: stop and send a screenshot. | |
+| 0.2 | Tap the **Restaurants** chip; then the same on the **computer**. | Phone: "≈161" on every date from today, whole. Computer: "≈1,129.03" and Restaurants "≈161.29". | |
+| 0.3 | *(Expired at 13:00 Sofia on 1 December — kept for the record.)* The **last-day** account (time zone Pacific/Pago_Pago) showed 30 November until then: "€1,115.00 left today · the month's last day, so there is no average a day", one pill "≈1115", "not applicable — no day after today". | Checked by the operator on staging from the served component (see `staging.md`); in ChatGPT the last-day display is next visible on **31 December** (6.5). | |
 
-If 0.1 or 0.3 fails, the smallest compatible change is a new address for the
+Part 0 now proves the G2-D1 fix in ChatGPT (`10264e1` or later); the
+`ae95f9c` template differs from the one before it only on a month's last
+day, so that difference shows on 31 December. (An older cached template
+fed today's data shows no "0.00 a day" and no error, only the month's
+spending instead of "left today" on a last day — checked by the operator.)
+
+If 0.1 or 0.2 fails, the smallest compatible change is a new address for the
 same component (`ui://mita/financial-calendar-v6.html`: the `CALENDAR_URI`
 constant, its tests and docs, nothing else), a new commit, CI, a staging
 re-pin and Refresh — proposed to the owner before it is made.
@@ -98,9 +104,9 @@ Disconnect; connect with a **new** fictional account (account A).
 
 | # | Do | Pass when | Result |
 |---|---|---|---|
-| 4.1 | "Show my financial calendar for this month." Look at the card (phone first). | Amounts keep their cents (1.50, never 2). Bills on 5, 15 (paid), 20 (paid), 25 and 31 December. From today on, each date has a **≈** pill — **≈32** on a phone, **≈31.57** on a computer — never added into an amount. | |
+| 4.1 | "Show my financial calendar for this month." Look at the card (phone first); then tap the **Coffee** chip. | 1 December shows the day's total, **526.50** (all six expenses). Under Coffee it shows **1.50**, never 2. Bills on 5, 15 (paid), 20 (paid), 25 and 31 December. From today on, each date has a **≈** pill — **≈32** on a phone, **≈31.57** on a computer — never added into an amount. In fullscreen on a narrow phone (≈ 320 px) the 1st may read **527** with the note "Amounts of 100 or more are shown without cents to fit this screen": by design, and never for an amount under 100. | |
 | 4.2 | Open fullscreen → tap the 15th → the 20th → an empty date ahead (e.g. 10 Dec). | The 15th: car loan 270.00 **paid**. The 20th: home insurance 120.00 **paid**. The 10th: "Nothing scheduled" and the average box ("an average of what is left, not a recommendation"). | |
-| 4.3 | Summary → **How is this worked out?** | Plan **2,720.00** − Spent **526.50** − Protected savings **500.00** − Held for bills **715.00** = Left to spend **978.50** ÷ **30** days after today = **32.62**; Flexible budgets left **978.50** ÷ **31** days, today included = **≈ 31.57**. | |
+| 4.3 | Summary → **How is this worked out?** | Plan **2,720.00** − Spent **526.50** − Protected savings **500.00** − Held for bills **715.00** = Left to spend **978.50** ÷ **30** days after today = **32.62**; Flexible budgets left **978.50** ÷ **31** days, today included = **≈ 31.57** — each flexible budget's own average, added up (the note under the rows says so); dividing the total gives 31.56. Not a missing cent. | |
 | 4.4 | Tap the **Groceries** chip, then **All categories**. | Groceries: only grocery spending on its dates (75.00 on 1 Dec), **245.00 left**, its own **≈ 7.90** a day (≈8 on a phone); no date shows a daily share of the 320. All categories comes back unchanged. | |
 | 4.5 | **Daily average** off → on; **Save as PNG** in both states. | Off hides every pill and changes no amount; the images match what you see. | |
 | 4.6 | Dark mode on the phone; then the computer. | Pills, switch and amounts readable on both; nothing cut or pushed sideways. | |
@@ -129,8 +135,8 @@ account took the writes).
 | 6.1 | Disconnect; connect and **sign in** with the **month-end** account. New conversation: "What bills do I have this month?" | December: phone **5**, car loan **15**, home insurance **20**, laptop loan **25**, rent **31 December**; each one's next date is its December date (ME-3). The rent was saved "on the 31st" when November's fell on the 30th; December's is the 31st (PR #288 P2). MITA lists the rent **first** (by its first date, 30 November — G2-W2, a known ordering limit); the dates are what count. | |
 | 6.2 | "What did I spend in November and in December?" | Nothing: no saved bill became an expense at the month change (PR #288 P1, G0-01). | |
 | 6.3 | "What is my budget this month?" | MITA says December has **no saved budget** yet and offers to set it up; it estimates nothing and copies nothing from November by itself. | |
-| 6.4 | "Show my financial calendar for November." | **MB-1 fixed:** November's bills, held money and "Bills & commitments" all show the **rent only** (600.00, 30 November, **overdue** — unpaid) — the other four were first due in December and never were November's; left when the month ended **1,115.00**; no average a day. | |
-| 6.5 | Done by 0.1–0.2 before 13:00; otherwise on a month's last day (next: Thursday 31 December): "Show my financial calendar for this month." | **ME-2 fixed:** "€… **left today** · the month's last day, so there is no average a day"; "How is this worked out?" says "not applicable — no day after today"; never "€0.00 a day". | |
+| 6.4 | "Show my financial calendar for November." | **MB-1 fixed:** November's bills, held money and "Bills & commitments" all show the **rent only** (600.00, 30 November, **overdue** — unpaid) — the other four were first due in December and never were November's. An ended month's header is "**€0.00** spent of €2,215.00 planned" (expected here, unlike part 0); the phone shows "Left €1,115.00", the computer "Left to spend €1,115.00 — when the month ended"; no average a day. | |
+| 6.5 | On a month's last day (next: Thursday 31 December), with any account that has a December budget: "Show my financial calendar for this month." | **ME-2 fixed:** "€… **left today** · the month's last day, so there is no average a day"; "How is this worked out?" says "not applicable — no day after today"; never "€0.00 a day". | |
 
 ## After
 
