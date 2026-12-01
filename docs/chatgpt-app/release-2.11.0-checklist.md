@@ -14,8 +14,10 @@ required action), Gate 1's three independent reviews and Gate 2 on staging.
   1,341 passed). Later commits change documents and check scripts only,
   except the G2-D1 fix (`10264e1`, 2026-11-29): the calendar component's fit
   step and its rendered test, nothing else; and `7893eca`, a test-only date
-  fix. Staging runs `7893eca` (CI green: push run 46286494088, pull-request
-  run 46286499728 — MCP 890, backend 1,341 passed).
+  fix; and `ae95f9c` (2026-11-29/30), the owner's decisions on MB-1, ME-2 and
+  ME-3 (below). Staging runs `ae95f9c` since 2026-11-30 18:46 UTC (CI green:
+  push run 46315930389, pull-request run 46315937833 — MCP 904, backend
+  1,341 passed).
 * **Owner decisions:**
   * 2026-11-17: a free release; personalization and monetization deferred;
     PR #288 continues with no redesign or new feature; the objective is an
@@ -26,6 +28,15 @@ required action), Gate 1's three independent reviews and Gate 2 on staging.
   * 2026-11-29: G2-D1 is fixed before the public submission — the smallest
     rendering fix in component v5, no redesign, formula, feature or version
     change; staging is re-pinned only with the owner's authorisation.
+  * 2026-11-29 (night): MB-1 = option B (a payment starts on its first due
+    date, for every origin; option A rejected), ME-2 (no average a day
+    without a day ahead; what is left today shown), ME-3 (the next due date
+    derived, never rewritten); the test accounts exposed in a report are
+    retired through an authorised staging-only process.
+  * 2026-11-30: the engineering direction of MB-1, ME-2 and ME-3 accepted;
+    staging-only authorisation: deploy `ae95f9c`, re-run the checks, the
+    database solely to retire the two exposed accounts, fresh acceptance
+    accounts, the acceptance script for 1 December.
 * **Not done by engineering, and never without the owner's separate
   go-ahead:** merging PR #288, any production change, and the submission.
   Nothing is "published" or "approved" until OpenAI says so.
@@ -42,12 +53,12 @@ required action), Gate 1's three independent reviews and Gate 2 on staging.
 * **Blocks:** **merge** = before PR #288 goes to `main` (production API deploy
   and migrations); **submit** = before the OpenAI submission; **—** = neither.
 
-## GO / NO-GO (2026-11-29)
+## GO / NO-GO (2026-12-01)
 
 | Track | Verdict | Why |
 |---|---|---|
-| Technical readiness (code, tests, CI, staging) | **GO for owner acceptance once staging is re-pinned** | Gate 1 done and reviewed three times; G2-D1 fixed and checked on staging (`7893eca`). MB-1, ME-2 and ME-3 fixed on the branch on 2026-11-29 per the owner's decisions (`month-end-2.11.0.md` → "Fixed on the branch"): reproduced first, regression and mutation tests, independent review; staging needs the owner's authorisation (G2-S8). |
-| Real ChatGPT acceptance | **NOT RUN** | Owner: `acceptance-release-2.11.0.md` on staging, dated for 1 December 2026 (G2-4). Gate 2 is not passed until the owner completes it on desktop and mobile. |
+| Technical readiness (code, tests, CI, staging) | **GO for owner acceptance** | Gate 1 done and reviewed three times; G2-D1, MB-1, ME-2 and ME-3 fixed per the owner's decisions and **on staging** (`ae95f9c`, deployment `f579a497`, G2-S8): the month-end case, the rendered last day, the 1 December change and the acceptance rehearsal checked there. Open: G2-W1 ("guidance" in three model-facing texts, pre-existing — owner decision). |
+| Real ChatGPT acceptance | **NOT RUN** | Owner: `acceptance-release-2.11.0.md` on staging, dated for 1 December 2026 (G2-4); part 0 (ChatGPT's cache) with the last-day account **before 13:00 Sofia**. Gate 2 is not passed until the owner completes it on desktop and mobile. |
 | OpenAI compliance | **NO-GO** | Owner items: G3-01, -03, -12, -13, -15, -16, -17, -31, -33, -38, -39 and the production-verification rows. Real-ChatGPT runs: G3-30, -67. |
 | Production readiness | **NO-GO** | Owner items G4-04 (healthcheck), G4-06 (secret rotation), G4-07 (backup and restore test), G4-14 (production MCP service and DNS), G4-02 (dependency decision). Plan: `production-readiness.md` → "State on 2026-11-17". |
 | Submission | **NOT SUBMITTED** | It needs every row above. |
@@ -110,11 +121,12 @@ Details, the migration test, the reviews and the limits:
 
 ## Gate 2 — staging and product acceptance
 
-Staging runs `7893eca` since 2026-11-29 17:58 UTC (deployment `7007919d`;
-`edb306f` with 0045 from 2026-11-24, deployment `4e22b865`). Evidence:
-`staging.md` → "MCP 2.11.0 G2-D1 re-pin" and "MCP 2.11.0 Gate 2". **Gate 2 is
-not passed** until the owner's real-ChatGPT acceptance (G2-4) on desktop and
-mobile, and MB-1 is resolved.
+Staging runs `ae95f9c` since 2026-11-30 18:46 UTC (deployment `f579a497`;
+`7893eca` from 2026-11-29, deployment `7007919d`; `edb306f` with 0045 from
+2026-11-24, deployment `4e22b865`). Evidence: `staging.md` → "MCP 2.11.0
+MB-1 / ME-2 / ME-3 re-pin", "MCP 2.11.0 G2-D1 re-pin" and "MCP 2.11.0
+Gate 2". **Gate 2 is not passed** until the owner's real-ChatGPT acceptance
+(G2-4) on desktop and mobile.
 
 | ID | Requirement | Sev. | Who | Class | Status | Blocks | Evidence |
 |---|---|---|---|---|---|---|---|
@@ -126,7 +138,9 @@ mobile, and MB-1 is resolved.
 | G2-S6 | Fictional accounts removed; existing staging users' data preserved | high | engineering | verified pass | DONE | — | 10 fictional accounts deleted (incl. the 8 left by 2.10.0/2.11.0); 0 orphan rows; the owner's account identical after the release but for the 0045 values; the key revoked. |
 | G2-D1 | The "≈" pill is clipped at 320 px when the average has 3+ digits | medium | owner → engineering | engineering fix | DONE | submit | Staging harness 2026-11-24: "≈120" clipped at 320 px. Owner decision 2026-11-29: fix before submission. Reproduced 2026-11-29 with MITA's real figures: 3 digits cut at 300–320 px, 4 digits at every phone width up to 430 px and in a 560–900 px fullscreen ("≈1,418.94"). Fix: `fitText` → `fitGuides` puts the figure under its "≈" in the same pill, then shrinks the grid's pills as one, never under 8 px; no figure, rounding or wording changes. Test `test_a_large_average_left_per_day_is_never_cut_off` (fails before the fix): 140.00 and 1,853.33 a day at 320/360/390/430/560/900 px, Chromium and WebKit, light and dark, axe, the image. Limit: 6+ digits (≥ 100,000 a day) can still be cut on a phone. On staging only after G2-S7. |
 | G2-S7 | Staging re-pinned to the G2-D1 commit, checked over HTTPS | high | owner → engineering | owner action | DONE | — | Owner authorisation 2026-11-29 (staging and read-only verification). `7893eca`, deployment `7007919d` SUCCESS 17:58:30 UTC; `/health` 2.11.0 ready (0045's columns present); the served component = the commit's (sha256 `028bcf90…`); G2-D1 check on staging 274/274 (4-digit 1,630.00 and 3-digit 130.00, 320–900 px, both engines, light and dark, axe, PNG); harness 77/77; `smoke_envelopes_2100` 50/50; `e2e_v2` 78/78; logs 322 lines all info, no leak. ChatGPT's cache: part 0 of the acceptance script (the operator's Chrome extension was not connected). |
-| G2-S8 | Staging re-pinned to the MB-1 / ME-2 / ME-3 commit, checked over HTTPS | high | owner → engineering | owner action | OPEN | submit | Needs the owner's authorisation (re-pin only, no migration). Then the rendered check, the harness, the smokes and the month-end case on staging, and the acceptance script dated for the owner's run. |
+| G2-S8 | Staging re-pinned to the MB-1 / ME-2 / ME-3 commit, checked over HTTPS | high | owner → engineering | owner action | DONE | — | Owner authorisation 2026-11-30 (staging only). `ae95f9c`, deployment `f579a497` SUCCESS 18:46:59 UTC; `/health` 2.11.0 ready (0045's columns present, no migration); the served component = the commit's (sha256 `c0d31735…`); startup logs clean. 30 Nov (the last day): the month-end case 167/167 (tools agree, rendered on both engines 320–900 px, light/dark, axe, PNG; the old cached template shows no zero average); `e2e_v2` 79/79; fail-closed checks 25/25. An old-rule plan after the deploy: unchanged plan, held 1,105.00 → 600.00, average 0.00 → none (`month-end-2.11.0.md` → "On staging"). 1 Dec: the month change 38 of 42 (the 4 = G2-W2; early payment linked once, an earlier-month payment refused, the owner's account identical to the operator's), the owner's parts 1–5 rehearsed 72/72, `smoke_envelopes_2100` 50/50, `smoke_behavioral_270` 66/66, the harness 81/81 after a fix of its own date assumption (a bill due today; `staging.md`); logs 30 Nov 18:46 – 1 Dec 00:17 UTC: 969 lines, no error, no leak. `e2e_http` not run (needs the database; auth code unchanged since its pass). ChatGPT's cache: part 0 of the acceptance script (the Chrome extension was not connected). |
+| G2-S9 | The two fictional staging accounts whose passwords appeared in a report are retired; new acceptance credentials never in Git, a report or the chat | high | owner → engineering | owner action | DONE | — | Owner authorisation 2026-11-30 (the database solely for this). Identified read-only by exact address digests (`a04575d7-…`, `c80f828b-…`, both created 29 Nov); `pg_dump` backup restore-tested (49 tables, money identical); deleted in one guarded transaction with their 4 OAuth clients; no row of either left in the 38 user-linked tables; every other account's rows identical before and after (digests); the temporary key `mita-staging-2110b` removed, agent stopped, key files deleted. New fictional accounts (month-end, last-day, cache-check) made through MITA's sign-up page; credentials only in `~/.mita-staging-acceptance` (0600) on the owner's computer. |
+| G2-W1 | Model-facing texts still call the daily figure "guidance" | medium | owner → engineering | engineering fix | DECIDE | submit | Found on staging 2026-11-30 in a real `preview_monthly_budget` answer: "…MITA shows a daily figure for it as guidance, never as a purchase." (`app/mcp/tools/budget.py:415`, since `6ef8ef4`, 2026-11-04); also the input descriptions `app/mcp/tools/spending.py:50` and `app/mcp/tools/inputs.py:120` ("guidance"). The owner's rule of 2026-11-16 words every daily figure as an average, never guidance; the source rule checks the component and the calendar texts, not these. Pre-existing, not in `ae95f9c`. Smallest fix: those three strings ("its average a day, never a purchase"), a test that forbids the word in every tool text, a new commit, CI and a staging re-pin — after the owner's go-ahead. |
 | MB-1 | A saved bill whose day has passed this month is held but missing from the calendar | blocker | owner → engineering | engineering blocker | DONE | merge, submit | Owner decision 2026-11-29: an obligation starts with its first due date (option A rejected). `monthly_obligations.due_dates_in_month` drops every date before the first date for every origin; preview, forecast (ChatGPT and mobile), rollover, calendar, `get_recurring_expenses` and linking read it. Saved 29 Nov: November holds the rent only (600.00, was 1,105.00), plan 2,215.00, unallocated 985.00; an expense from before a bill's first month is never linked by itself (ChatGPT asks; independent review's blocker, fixed) — within that month an early payment links as before; 15 Nov is refused. `tests_mcp/test_first_occurrence.py` (fails before the fix); 6 mutations killed; staging scripts updated. On staging only after G2-S8. |
 | ME-2 | The last day of a month: "0.00 a day" and "≈0" with money left | high | owner → engineering | engineering fix | DONE | submit | Owner decision 2026-11-29: not applicable, never 0.00. Shared `safe_daily_limit` and the calendar's `average_per_day` are null with no day after today; new `left_to_spend`; the calendar shows "€1,115.00 left today" and "not applicable — no day after today"; the ≈ for today is capped by what is left today. Rendered test `test_the_last_day_shows_what_is_left_today`. |
 | ME-3 | `get_recurring_expenses.due_date` ("Next date") is never advanced | medium | owner → engineering | engineering fix | DONE | submit | Owner decision 2026-11-29: derived, never rewritten. `next_due_on_or_after`: the rent ("the 31st", first 30 Nov) is next due 31 Dec on 1 Dec and 28 Feb on 1 Feb; the stored first date and day are unchanged. |
@@ -260,4 +274,5 @@ deploy and rollback plan.
 | G5-4 | 5 positive and 3 negative review cases, precise | high | engineering | engineering fix | DONE | — | Template and `review/positive-test-cases.md`: case 3 names both daily figures (G3-27); case 2 follows the setup skill (G3-28); case 5 says a saved bill is never recorded as spent by itself. |
 | G5-5 | Reviewer account instructions, no credentials in Git | blocker | owner | owner action | OPEN | submit | `review/review-account.md`. Credentials go only into the portal's Review details. |
 | G5-6 | Demo script matches the listing | medium | engineering | engineering fix | DONE | — | `review/demo-script.md` (G3-32). Recording: owner, G3-31. |
-| G5-7 | Owner submission order | high | owner | owner action | OPEN | submit | G2-S8 (staging with MB-1, ME-2, ME-3) and the exposed test accounts retired → G2-4 → Gate 4 P0–P3 → G3 owner rows → G5-2 → G5-5 → G3-30 → upload. |
+| G2-W2 | `get_recurring_expenses` lists payments by their stored first date, not the derived next date | low | owner → engineering | engineering fix | DECIDE | — | Found on staging 1 Dec 2026: the rent (stored 30 Nov, next due 31 Dec) is listed before the phone (5 Dec). Every next date and amount is right (ME-3); only the order no longer follows the dates shown, since ME-3 derives them (`app/mcp/queries/recurring.py:76` orders by `scheduled_date`). Smallest fix: sort the derived list by next date, a test, a new commit, CI, a re-pin — after the owner's go-ahead, or accept. |
+| G5-7 | Owner submission order | high | owner | owner action | OPEN | submit | G2-W1 and G2-W2 (decide) → G2-4 → Gate 4 P0–P3 → G3 owner rows → G5-2 → G5-5 → G3-30 → upload. (G2-S8 and G2-S9 done on 2026-11-30.) |

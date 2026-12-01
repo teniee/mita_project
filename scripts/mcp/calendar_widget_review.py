@@ -822,10 +822,12 @@ def _review(args, mcp: McpBridge, out: Path, today: date) -> None:
             check(
                 "a bill's date shows the bill, its state and the plan's split",
                 # headings are upper-cased by CSS, and inner_text says so
-                "bills due on this date" in detail.lower()
-                and name in detail
+                "bills due on this date" in detail.lower() and name in detail
+                # today has begun like a past date: its detail shows what was
+                # spent and recorded, never "plan for the date" (on the 1st the
+                # first bill ahead is today's — 1 December 2026 on staging)
                 and (
-                    bill_day["date"] < today.isoformat()
+                    bill_day["date"] <= today.isoformat()
                     or "plan for the date" in detail.lower()
                 ),
                 detail[:600] + "\n" + "\n".join(host.console),

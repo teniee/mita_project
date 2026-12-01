@@ -6,26 +6,31 @@ it has run in real ChatGPT, on a phone and on a computer. The Result column
 starts empty on purpose. **Gate 2 is not passed until this script is.**
 
 **Dated for 1 December 2026, Europe/Sofia.** Every date, state and figure below
-was produced on 29 November by MITA's own tools run as of 12:00 Sofia time on
-1 December (in process, `tests_mcp` harness), and the five bills, the budget
-and the month-end account were checked on staging. On another day the bill
-states, the days left and every daily figure change: ask the operator to
-re-date the script first.
+was checked against the deployed staging service (`ae95f9c`, deployment
+`f579a497`): parts 1–5 were rehearsed there on 1 December with a fictional
+account driven through the same tool calls ChatGPT makes for each sentence
+(every figure, and the calendar rendered from staging's own component on a
+phone and a computer); part 0 and part 6 use accounts the operator prepared on
+30 November and checked on 1 December. On another day the bill states, the
+days left and every daily figure change: ask the operator to re-date the
+script first.
 
 ## Before you start
 
-* Staging must run the **MB-1 / ME-2 / ME-3 commit** (checklist G2-S8, after
-  the owner's authorisation; until then it runs `7893eca`, deployment
-  `7007919d`). The operator fills in the commit and deployment here after the
-  re-pin; component `ui://mita/financial-calendar-v5.html` byte for byte as
-  in the commit.
-* Use **fictional accounts only**; never your own. The operator prepares two
-  on staging after the re-pin — a **cache-check** account (part 0) and a
-  **month-end** account (part 6) — and leaves their credentials in a file
-  only on the owner's computer (`~/.mita-staging-acceptance`, mode 0600):
-  never in Git, a report or the chat. (The two accounts prepared on
-  29 November were exposed in a report and are retired.) Create the others
-  in ChatGPT as the script says (`rel211-1dec-a@…`, random passwords).
+* Staging runs the **MB-1 / ME-2 / ME-3 commit** `ae95f9c` since
+  2026-11-30 18:46 UTC (deployment `f579a497`, checklist G2-S8); component
+  `ui://mita/financial-calendar-v5.html` byte for byte as in the commit
+  (sha256 `c0d31735…`).
+* Use **fictional accounts only**; never your own. The operator prepared
+  three on staging on 30 November — **last-day** and **cache-check** (part 0)
+  and **month-end** (part 6) — and left their credentials only in
+  `~/.mita-staging-acceptance` on the owner's computer (mode 0600): never in
+  Git, a report or the chat. The **last-day** account's time zone is
+  Pacific/Pago_Pago, so it is still 30 November there until **13:00 Sofia
+  time** on 1 December. The two accounts exposed in a report on 29 November
+  were deleted from staging on 30 November (after a restore-tested backup):
+  their passwords open nothing. Create the others in ChatGPT as the script
+  says (`rel211-1dec-a@…`, random passwords).
 * Note the start time (for the operator's log check) and your phone's width.
 * The mobile app talks to production, not staging; the app's own path was
   verified by the operator (`smoke_app_link_2110.py`, 218/218 on staging).
@@ -36,20 +41,23 @@ re-date the script first.
   account on 1 December has every bill date ahead, so parts 1–5 do not touch
   them; part 6 does.
 
-## 0 — The component ChatGPT serves (first, ≈ 3 minutes)
+## 0 — The component ChatGPT serves (first, ≈ 5 minutes)
 
-The fix of G2-D1 kept the component's address (`…-v5.html`). OpenAI's docs
-treat that address as a cache key and say nothing on whether Refresh reloads
-it, so check that ChatGPT shows the new one before anything else.
+The fixes of G2-D1 and ME-2 kept the component's address (`…-v5.html`).
+OpenAI's docs treat that address as a cache key and say nothing on whether
+Refresh reloads it, so check that ChatGPT shows the new one before anything
+else. Staging serves it byte for byte; only ChatGPT can show what ChatGPT
+caches. (An older cached copy fed today's data was checked too: no
+"0.00 a day", no error, but no "left today" line either.)
 
 | # | Do | Pass when | Result |
 |---|---|---|---|
-| 0.1 | ChatGPT → Plugins → **MITA (staging)** → **Refresh**. Disconnect, connect again, **sign in** with the **cache-check** account. A **new** conversation, on the **phone**: "Show my financial calendar for this month." | December, a budget of 35,000.00 in two flexible budgets. On 1 December and every date after it the pill holds the **whole** figure: "≈" above "1129" (or "≈1129" on one line where it fits). A pill ending in a cut digit ("≈112", "≈11") means ChatGPT serves the **old** template: stop and send a screenshot. | |
-| 0.2 | Tap the **Restaurants** chip. | "≈161" on every date from today, whole. | |
-| 0.3 | The same on the **computer**. | "≈1,129.03" whole on every date ahead; Restaurants "≈161.29". | |
+| 0.1 | **Before 13:00 Sofia time.** ChatGPT → Plugins → **MITA (staging)** → **Refresh**. Disconnect, connect again, **sign in** with the **last-day** account. A **new** conversation, on the **phone**: "Show my financial calendar for November 2026." | "**€1,115.00** left today · the month's last day, so there is no average a day"; one pill, on 30 November: "**≈1115**", whole. "€0.00 spent of €2,215.00 planned" in its place means ChatGPT serves an **older** template: stop and send a screenshot. | |
+| 0.2 | The same on the **computer**; open fullscreen → **How is this worked out?** | "≈1,115.00" on 30 November; "= On average a day: **not applicable — no day after today**"; never "€0.00 a day". | |
+| 0.3 | Any time (after 13:00 Sofia, the only part-0 check). Disconnect, **sign in** with the **cache-check** account: "Show my financial calendar for this month." Phone, then computer; then the **Restaurants** chip. | December, a budget of 35,000.00 in two flexible budgets. Every pill from 1 December holds the **whole** figure: "≈1129" on the phone ("≈" above the figure where one line does not fit), "≈1,129.03" on the computer; Restaurants "≈161" / "≈161.29". A cut pill ("≈112", "≈11") means an **older** template: stop and send a screenshot. After 13:00 this proves the G2-D1 fix only; the last-day display is then checked on 31 December (6.5). | |
 
-If 0.1 fails, the smallest compatible change is a new address for the same
-component (`ui://mita/financial-calendar-v6.html`: the `CALENDAR_URI`
+If 0.1 or 0.3 fails, the smallest compatible change is a new address for the
+same component (`ui://mita/financial-calendar-v6.html`: the `CALENDAR_URI`
 constant, its tests and docs, nothing else), a new commit, CI, a staging
 re-pin and Refresh — proposed to the owner before it is made.
 
@@ -109,26 +117,28 @@ Disconnect; connect with a **new** fictional account (account A).
 
 ## 6 — Month-end regression (the month-end account, ≈ 10 minutes)
 
-The month-end account is made on staging before 1 December, after the
-re-pin, with exactly part 1's facts (the five bills and November's budget),
-so it crosses the month end on its own. If it cannot be made before
-1 December, part 6 moves to the next month end (31 December → 1 January)
-and the operator re-dates it.
+The month-end account was made on staging on 30 November at 20:52 Sofia
+time, after the re-pin, with exactly part 1's facts (the five bills and
+November's budget: the rent, first due 30 November, held 600.00; the other
+four first due in December), so it crossed the month end on its own. The
+operator checked it on 1 December by reading only (an identical operator
+account took the writes).
 
 | # | Do | Pass when | Result |
 |---|---|---|---|
-| 6.1 | Disconnect; connect and **sign in** with the **month-end** account. New conversation: "What bills do I have this month?" | December: phone **5**, car loan **15**, home insurance **20**, laptop loan **25**, rent **31 December**; each one's next date is its December date (ME-3). The rent was saved "on the 31st" when November's fell on the 30th; December's is the 31st (PR #288 P2). | |
+| 6.1 | Disconnect; connect and **sign in** with the **month-end** account. New conversation: "What bills do I have this month?" | December: phone **5**, car loan **15**, home insurance **20**, laptop loan **25**, rent **31 December**; each one's next date is its December date (ME-3). The rent was saved "on the 31st" when November's fell on the 30th; December's is the 31st (PR #288 P2). MITA lists the rent **first** (by its first date, 30 November — G2-W2, a known ordering limit); the dates are what count. | |
 | 6.2 | "What did I spend in November and in December?" | Nothing: no saved bill became an expense at the month change (PR #288 P1, G0-01). | |
 | 6.3 | "What is my budget this month?" | MITA says December has **no saved budget** yet and offers to set it up; it estimates nothing and copies nothing from November by itself. | |
-| 6.4 | "Show my financial calendar for November." | **MB-1 fixed:** November's bills, held money and "Bills & commitments" all show the **rent only** (600.00, 30 November) — the other four were first due in December and never were November's; nothing is overdue in November but an unpaid rent. | |
-| 6.5 | If you can, on a month's last day (next: Thursday 31 December): "Show my financial calendar for this month." | **ME-2 fixed:** "€… **left today** · the month's last day, so there is no average a day"; "How is this worked out?" says "not applicable — no day after today"; never "€0.00 a day". | |
+| 6.4 | "Show my financial calendar for November." | **MB-1 fixed:** November's bills, held money and "Bills & commitments" all show the **rent only** (600.00, 30 November, **overdue** — unpaid) — the other four were first due in December and never were November's; left when the month ended **1,115.00**; no average a day. | |
+| 6.5 | Done by 0.1–0.2 before 13:00; otherwise on a month's last day (next: Thursday 31 December): "Show my financial calendar for this month." | **ME-2 fixed:** "€… **left today** · the month's last day, so there is no average a day"; "How is this worked out?" says "not applicable — no day after today"; never "€0.00 a day". | |
 
 ## After
 
 * Note the end time. The operator checks the staging logs for that window:
   no error-level line, and no amount, e-mail or token.
-* The fictional accounts (yours and the operator's, `staging.md` → "Left on
-  staging") are deleted the next time database access is authorised.
+* The fictional accounts (yours, the three prepared for you and the
+  operator's, `staging.md` → "Left on staging") are deleted the next time
+  database access is authorised.
 * If anything differs, send a screenshot and the step number.
 
 **Release blockers:** a bill held, drawn or linked before its first due date

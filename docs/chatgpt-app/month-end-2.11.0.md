@@ -214,3 +214,46 @@ expense linked before the fix to a date before its bill's first date pays
 no active date until relinked (staging only); `get_recurring_expenses`
 gives the next date even when it is already paid early (`due_this_month`
 says paid); a negative `left_to_spend` shows as "−€… left today".
+
+## On staging — 30 November and 1 December 2026 (`ae95f9c`, deployment `f579a497`)
+
+Owner authorisation of 2026-11-30 (staging only). Full record:
+`staging.md` → "MCP 2.11.0 MB-1 / ME-2 / ME-3 re-pin".
+
+**A plan saved under the old rule, before and after the deploy** — the
+29 November month-end account (five bills saved after four of their days,
+November's budget saved), read through MITA's tools on 30 November on
+`7893eca` and again on `ae95f9c`; nothing written in between:
+
+| On 30 November (the last day) | Before (`7893eca`) | After (`ae95f9c`) |
+|---|---|---|
+| Plan (status, forecast, calendar) | 2,720.00 | **2,720.00** — the saved plan is not rewritten |
+| Held for bills (forecast and calendar) | 1,105.00 | **600.00** — the rent only |
+| Left to spend | 1,115.00 (calendar; the forecast had no such field before `ae95f9c`) | **1,620.00** in both |
+| Average a day | 0.00 | **none** (no day after today) |
+| ≈ for today | 0.00 (capped) | **1,115.00** (the flexible budgets, not capped) |
+| Bills drawn in November | the rent | the rent |
+| `get_recurring_expenses` due in November | all five | **the rent only**; the others' next dates in December |
+| Bills & commitments lines | 5 (1,105.00) | 5 (1,105.00) — **the documented limit**: the four stale lines (505.00) stay listed, held by nothing, until the month is saved again |
+
+**A plan saved under the new rule** (the operator's month-end account, the
+same facts saved on 30 November): held 600.00, plan 2,215.00, unallocated
+985.00, left today 1,115.00, no average, ≈ 1,115.00; each bill saved after its
+day answered "Its day this month has passed: MITA counts it from its first
+due date, 2026-12-…, and holds nothing of it this month." Rendered from
+staging's component on both engines at 320–900 px: "€1,115.00 left today ·
+the month's last day, so there is no average a day".
+
+**The month change, 1 December** (both month-end accounts; the owner's read
+only, the operator's identical account written):
+
+| On 1 December | Result |
+|---|---|
+| November (ended) | the rent only: 600.00, 30 November, **overdue** (unpaid); left when the month ended 1,115.00; no average a day; nothing of the other four |
+| December | the five bills on 5 (upcoming), 15, 20, 25 and 31 (later); **no saved budget** in status, forecast or calendar — nothing estimated or copied from November |
+| `get_recurring_expenses` | next dates 5, 15, 20, 25 Dec and the rent **31 Dec** (stored first date still 30 Nov: ME-3); each due once in December, unpaid. Listed by stored first date, so the rent comes first (G2-W2) |
+| Expenses | none in November or December: no saved bill became an expense |
+| "I paid the car loan, 270" (1 Dec) | linked by itself to **15 December** (paid early in its first month): outstanding 0.00; the same call retried wrote nothing |
+| A phone payment dated 30 November | **refused**: "Phone is first due on 2026-12-05 in MITA, after this expense (2026-11-30)… Ask the user…" — never silently paying 5 December |
+| An explicit due date of 5 November | refused: before the first due date |
+
