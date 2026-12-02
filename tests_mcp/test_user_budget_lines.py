@@ -180,6 +180,31 @@ async def test_fuel_200_is_kept_exactly_and_takes_mitas_fuel_line(
                 "regional_reference": None,
                 "regional_reason": None,
             },
+            # 2.11: a line the user set is their amount, never scaled
+            "amount_basis": {
+                "basis": "user_amount",
+                "requested": "200.00",
+                "scaled_to_fit": False,
+                "months": None,
+                "detail": "the amount the user set (kept exactly)",
+                "reference": None,
+            },
+            # 2.11: fuel is bought again and again, but nothing says how often
+            # this user does: no date, a question (never 31 × 6.45)
+            "cadence": {
+                "rhythm": "routine",
+                "source": "none",
+                "occasions_per_month": None,
+                "weekdays": [],
+                "detail": (
+                    "MITA does not know how often the user spends this: it holds "
+                    "the money with no date and suggests none"
+                ),
+                "question": (
+                    "How often do you usually spend on fuel (every Saturday, twice "
+                    "a week…), and on which days?"
+                ),
+            },
         }
     ]
     mita = by_source(draft, "calculated_by_mita")

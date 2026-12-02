@@ -124,7 +124,12 @@ def reference_out(item: reference_engine.Reference) -> SpendingReferenceOut:
         status=item.status,
         reason=item.reason,
         reason_text=(
-            reference_engine.REASONS.get(item.reason) if item.reason else None
+            (
+                reference_engine.REASONS.get(item.reason)
+                or reference_engine.CLASS_REASONS.get(item.reason)
+            )
+            if item.reason
+            else None
         ),
         currency=item.currency if available else None,
         per_adult_monthly=optional_money(item.per_adult),
@@ -133,13 +138,19 @@ def reference_out(item: reference_engine.Reference) -> SpendingReferenceOut:
         household_monthly_high=optional_money(item.household_high),
         households=(
             (
-                "households_that_buy_it"
-                if item.buying_percent is not None
-                else "all_households"
+                "income_fifth"
+                if item.scope == "income_quintile"
+                else (
+                    "households_that_buy_it"
+                    if item.buying_percent is not None
+                    else "all_households"
+                )
             )
             if available
             else None
         ),
+        income_fifth=item.quintile if available else None,
+        household_monthly=optional_money(item.household_amount),
         survey_year=item.survey_year,
         price_year=item.price_year,
         inputs=(
@@ -159,16 +170,29 @@ def reference_out(item: reference_engine.Reference) -> SpendingReferenceOut:
         confidence=item.confidence,
         quality_flags=list(item.quality_flags),
         source=(
-            "Source: Eurostat (hbs_exp_t111, hbs_str_t211, prc_hicp_aind"
-            + (
-                ", hbs_exp_t123b"
-                if item.category in reference_engine.BUYERS_ONLY
-                else ""
+            "Source: Eurostat (hbs_exp_t111, hbs_str_t223, hbs_exp_t133, "
+            "prc_hicp_aind)"
+            if item.scope == "income_quintile"
+            else (
+                "Source: Eurostat (hbs_exp_t111, hbs_str_t211, prc_hicp_aind"
+                + (
+                    ", hbs_exp_t123b"
+                    if item.category in reference_engine.BUYERS_ONLY
+                    else ""
+                )
+                + ")"
             )
-            + ")"
         ),
-        method=reference_engine.METHOD,
-        limitation=reference_engine.LIMITATION,
+        method=(
+            reference_engine.CLASS_METHOD
+            if item.scope == "income_quintile"
+            else reference_engine.METHOD
+        ),
+        limitation=(
+            reference_engine.CLASS_LIMITATION
+            if item.scope == "income_quintile"
+            else reference_engine.LIMITATION
+        ),
     )
 
 

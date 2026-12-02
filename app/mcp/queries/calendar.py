@@ -82,13 +82,21 @@ from sqlalchemy.orm import Session
 from app.core.category_priority import is_set_aside
 from app.db.models import ScheduledExpense
 from app.mcp.categories import group_lines, line_key, line_source
-from app.mcp.queries import budget_lines, ledger, obligations, plan
+from app.mcp.queries import budget_lines, ledger, obligations, personalization, plan
 from app.mcp.queries.periods import UserContext, month_days
 from app.services.core.engine.budget_forecast_engine import (
     RISK_PACE_RATIO,
     ForecastResult,
     is_bill_line,
     is_recordable,
+)
+from app.services.core.engine.spending_rhythm import (
+    NO_CADENCE,
+    Cadence,
+    LineInput,
+    MonthSuggestions,
+    month_suggestions,
+    rhythm_of,
 )
 from app.services.core.engine.spending_schedule import (
     dates_are_stated,
@@ -361,6 +369,10 @@ class CalendarMonth:
     # bills to remind of from today: due within REMINDER_DAYS (this month or
     # the first days of the next), due today, or past due and not recorded
     reminders: Tuple[CalendarBill, ...] = ()
+    # 2.11: the everyday lines' spending suggestions from today — the one
+    # scheduler (spending_rhythm), from the same plan lines; never stored,
+    # never part of a date's amount, a total or a balance
+    suggestions: Optional[MonthSuggestions] = None
 
     def _sum(self, group: Optional[str], attr: str) -> Decimal:
         return sum(
@@ -688,6 +700,7 @@ def build_calendar(
     base: Optional[Mapping[Tuple[date, str], Decimal]] = None,
     patterns: Optional[Mapping[str, str]] = None,
     stated_dates: Optional[Mapping[str, bool]] = None,
+    history: Optional[Mapping[str, Cadence]] = None,
 ) -> CalendarMonth:
     """The calendar of one month from per-(local day, plan line) plan and
     spend. Pure: no I/O, no clock. ``replaces``: the user's own lines and
@@ -700,7 +713,10 @@ def build_calendar(
     ``names``: the user's names for their saved payments' lines. ``kinds``:
     each line's kind as the month's rows say (``spending_schedule``); ``base``:
     the month's reviewed plan per (date, line) — a planned line's purchases;
-    ``patterns``: each planned line's pattern in words."""
+    ``patterns``: each planned line's pattern in words. ``history``: each
+    line's cadence in the user's own complete months
+    (``personalization.line_history``) — with the month's plan it gives the
+    spending suggestions (``spending_rhythm``)."""
     replaces = replaces or {}
     paid = paid or {}
     kinds = kinds or {}
@@ -893,6 +909,29 @@ def build_calendar(
         if (year, month) < (today.year, today.month)
         else "future" if (year, month) > (today.year, today.month) else "current"
     )
+    suggestions = None
+    if plan_generated and position != "past":
+        history = history or {}
+        items = [
+            LineInput(
+                line=line.key,
+                planned=line.planned,
+                spent=line.spent,
+                rhythm=rhythm_of(line.key, line.replaces),
+                purchase_dates=(
+                    tuple(p.day for p in line.purchases)
+                    if line.spending_type == "planned"
+                    else ()
+                ),
+                dates_stated=not any(p.proposed for p in line.purchases),
+                history=history.get(line.key, NO_CADENCE),
+                spent_today=spent_on[(today, line.key)] > ZERO,
+            )
+            for line in lines
+            if line.group == GROUP_EVERYDAY and line.planned > ZERO
+        ]
+        limit = forecast.left_to_spend if forecast is not None else None
+        suggestions = month_suggestions(items, year, month, today, limit)
     return CalendarMonth(
         year=year,
         month=month,
@@ -906,6 +945,7 @@ def build_calendar(
         stated_income=stated_income,
         other_currencies=tuple(other_currencies),
         reminders=reminders,
+        suggestions=suggestions,
     )
 
 
@@ -1003,6 +1043,13 @@ def calendar_month(
         else None
     )
     following = (year + 1, 1) if month == 12 else (year, month + 1)
+    buckets = {code for (_, code) in planned}
+    # suggestions are for a month not ended: an ended month reads no history
+    history = (
+        personalization.line_history(db, ctx, buckets, year, month)
+        if generated and (year, month) >= (ctx.today.year, ctx.today.month)
+        else None
+    )
     return build_calendar(
         year=year,
         month=month,
@@ -1023,4 +1070,9 @@ def calendar_month(
         base=base,
         patterns={line: describe(p) for line, p in current.items()},
         stated_dates={line: dates_are_stated(p) for line, p in current.items()},
+        history=(
+            {line: history.cadence(line) for line in history.days}
+            if history is not None
+            else None
+        ),
     )

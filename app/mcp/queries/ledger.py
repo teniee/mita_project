@@ -16,12 +16,12 @@ from decimal import Decimal
 from typing import Dict, List, Optional, Tuple
 from uuid import UUID
 
-from sqlalchemy import and_, func, or_
+from sqlalchemy import Date, and_, cast, func, or_
 from sqlalchemy.orm import Session
 
 from app.db.models import ObligationPayment, Transaction
 from app.mcp.queries.periods import UserContext, utc_window
-from app.services.core.engine.expense_tracker import local_day_of
+from app.services.core.engine.expense_tracker import _safe_zone, local_day_of
 from app.services.obligation_lines import PaymentLink, plan_line_of
 
 ZERO = Decimal("0.00")
@@ -199,6 +199,45 @@ def spend_by_day_and_category(
                 str(amount or 0)
             )
     return dict(totals)
+
+
+def unlinked_daily_totals(
+    db: Session, ctx: UserContext, start: date, end: date
+) -> Dict[Tuple[date, str], Decimal]:
+    """Per local day and category, what the user spent on everyday things —
+    every non-deleted expense NOT linked to a saved payment (a bill payment is
+    never everyday spending) and recorded in the user's own currency (or with
+    none: the ledger's default) — summed in SQL by local day, as ``history``
+    aggregates by local month (2.11 history and cadence). An expense in
+    another currency is never added in: MITA converts nothing, and this sum
+    can become a line's amount (independent review 2026-12-02)."""
+    zone = _safe_zone(ctx.timezone).key
+    local_day = cast(func.timezone(zone, Transaction.spent_at), Date).label("day")
+    rows = (
+        _base_query(db, ctx, start, end)
+        .outerjoin(
+            ObligationPayment,
+            and_(
+                ObligationPayment.transaction_id == Transaction.id,
+                ObligationPayment.user_id == ctx.user_id,
+            ),
+        )
+        .filter(
+            ObligationPayment.transaction_id.is_(None),
+            or_(
+                Transaction.currency.is_(None),
+                func.upper(Transaction.currency) == ctx.currency,
+            ),
+        )
+        .with_entities(local_day, Transaction.category, func.sum(Transaction.amount))
+        .group_by(local_day, Transaction.category)
+        .all()
+    )
+    return {
+        (day, category): Decimal(str(total))
+        for day, category, total in rows
+        if category and total is not None
+    }
 
 
 def other_currencies_in_range(

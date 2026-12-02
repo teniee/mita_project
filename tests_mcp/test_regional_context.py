@@ -313,14 +313,16 @@ async def test_a_reviewed_draft_saves_after_statistics_arrive(mcp, seed, connect
 
 async def test_recorded_history_is_shown_on_its_line(mcp, seed):
     """Three complete months of groceries (Aug–Oct 2026): 300, 330, 360 →
-    330.00 a month on the groceries line; gas expenses on MITA's Fuel line."""
+    330.00 a month on the groceries line; gas expenses on MITA's Fuel line.
+    The records begin on 1 August: since 2.11 a month counts only when it is
+    recorded from its first day (economic personalization)."""
     user, m, token = await budget_user(mcp, seed)
     for month, amount in ((8, "300.00"), (9, "330.00"), (10, "360.00")):
         await seed.txn(
             user,
             amount,
             "groceries",
-            datetime(2026, month, 12, 9, 0, tzinfo=timezone.utc),
+            datetime(2026, month, 1, 9, 0, tzinfo=timezone.utc),
         )
         await seed.txn(
             user, "45.00", "gas", datetime(2026, month, 20, 9, 0, tzinfo=timezone.utc)
@@ -330,8 +332,11 @@ async def test_recorded_history_is_shown_on_its_line(mcp, seed):
     assert line(draft, "groceries")["recorded_average"] == "330.00"
     assert line(draft, "transport gas")["recorded_average"] == "45.00"
     assert line(draft, "clothing")["recorded_average"] is None  # nothing recorded
-    # MITA's amount is still MITA's: history is shown, never applied.
+    # MITA's amount is still MITA's: one purchase day a month is shown, not
+    # applied — a habit needs at least two purchase days in each month read
+    # (economic personalization, 2.11)
     assert line(draft, "groceries")["source"] == "calculated_by_mita"
+    assert line(draft, "groceries")["amount_basis"]["basis"] != "history"
 
 
 async def test_official_prices_households_pay(mcp, seed, connection):

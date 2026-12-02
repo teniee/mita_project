@@ -342,6 +342,10 @@ def test_skill_names_only_published_tools():
         "regional_comparison",  # a field of a preview line (2.8 M4)
         "recommendation",  # a field of a preview line (2.9)
         "verified_local_prices",  # a field of the preview's recommendations
+        # 2.11 economic personalization
+        "income_position",  # a field of preview_monthly_budget's result
+        "amount_basis",  # a field of a preview line
+        "not_classified",  # an income_position status
     }
     assert named and named <= set(PUBLISHED_TOOLS), named - set(PUBLISHED_TOOLS)
 

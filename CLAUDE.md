@@ -1277,6 +1277,8 @@ Rules:
   - Variable income is planned on the stated income; `variable_income`
     shows the stated minimum month by arithmetic only.
   - **Regional statistics are reference data, never a budget input**
+    (since 2026-12-01 they set the default of MITA's own lines — "Economic
+    personalization" below; never a user's line)
     (migration 0044, `app/regional/`, `get_regional_context`). Ingested by
     a batch job (`python -m app.regional.ingest`, staging-only: it refuses
     `ENVIRONMENT=production`) with its own role
@@ -1296,14 +1298,18 @@ Rules:
     `recorded_average` (the user's own history on the line) and
     `regional_comparison` (official national inflation for that spending),
     read after the draft so neither can enter its digest. No amount is
-    derived from a statistic without an owner-approved method.
+    derived from a statistic without an owner-approved method. (Superseded
+    for MITA's own lines on 2026-12-01: the owner approved the method in
+    "Economic personalization" below; these two fields stay context.)
   - Eurostat data only for EU/EFTA/candidate countries (its licence).
 - **2.9 regional recommendations** (owner brief 2026-11-09, MCP 2.9.0, no
   migration; rules: `docs/chatgpt-app/regional-recommendations.md`; what
   geography did before: `regional-capability-audit.md`). Rules:
   - **Evidence order, first wins, never applied**: obligation → the user's
     amount → their history → a pattern they stated → a verified local price
-    (none exists) → official statistics → MITA's rules. Each preview line
+    (none exists) → official statistics → MITA's rules. (Since 2026-12-01
+    APPLIED to MITA's own lines, with a stated pattern before history —
+    "Economic personalization" below; the user's own amounts never change.) Each preview line
     has a `recommendation` and the preview a `recommendations` summary; both
     are read after the draft, so neither enters the digest. Adopting one goes
     through `budget_lines`, a new preview and the user's yes.
@@ -1321,10 +1327,10 @@ Rules:
   - Lines with no defensible national figure (dining out, public transport,
     recreation, medical) get a `regional_reason`, never a number. Reference
     inputs are never listed as statistics (`catalog.SHOWN_INDICATORS`).
-  - `INCOME_BANDS_NOTE`: unless the user is in the US with USD, the preview
-    says MITA's bands and shares do not adjust for currency or local prices
-    (audit §8: DEFAULT bands are stub numbers; MIDDLE is unreachable).
-    Fixing the bands is an app-wide owner decision, not a ChatGPT change.
+  - `INCOME_BANDS_NOTE`: shown when MITA has no class for the household
+    (since 2026-12-01 the ChatGPT app classifies by the country's official
+    income distribution — "Economic personalization" below; the app's
+    onboarding still uses the old bands).
   - **Local prices** (`app/prices/`, `docs/chatgpt-app/local-prices.md`):
     the architecture and controls exist, and no provider is approved. Every
     lookup is `no_verified_price` until the owner approves the provider,
@@ -1509,11 +1515,11 @@ Rules:
     its own (`data-guide`), in words in the date's label and its own detail
     box: never in an amount, `planned_scheduled`, `scheduled_after_today`,
     `day_lines`, a total or a balance.
-  - **Say what it is: an average.** MITA has no method that personalizes a
-    daily figure — income tiers (stub bands outside the US/GB) shape only
-    MITA's own suggested lines, the 2.9 regional references and the history
-    sit beside preview lines and are never applied, stated pay days are read
-    by no calculation. So every daily figure (`left_per_day`,
+  - **Say what it is: an average.** The average itself weighs no day by
+    anything (since 2026-12-01 the per-category, per-date SUGGESTIONS follow
+    the user's stated days or own history — "Economic personalization"
+    below; the average stays an average); stated pay days are read by no
+    calculation. So every daily figure (`left_per_day`,
     `flexible_per_day`, `planned_per_day` — "the even pace", `per_day`) is
     worded as an average, never "guidance", "guide" or "recommended" (the
     rendered test and the source rule check it). A personalized daily method
@@ -1550,6 +1556,94 @@ Rules:
     next call into a correct 401 (2026-11-16: 15 "failures" in a 9-hour run,
     each matching a ≥ 900 s sleep in `pmset -g log`). Run long suites under
     `caffeinate -dimsu`.
+- **Economic personalization** (owner brief 2026-12-01, 2.11.0, migration
+  0046; rules, evidence, persona figures and limits:
+  `docs/chatgpt-app/economic-personalization.md`). Rules:
+  - **A class is a national income fifth from official data, never numbers
+    in another currency.** `app/regional/income_position.py` (pure): EU-SILC
+    `ilc_di01` top cut-offs (QU1–QU4) in the user's currency, the income per
+    adult equivalent (modified OECD scale; `children_under_14` stated, else
+    the others counted as 14+ and *provisional*) taken back to the survey's
+    income year with HICP CP00. Bottom fifth = low … top = high. No evidence
+    (no country, statistics off, a currency that is not the country's, a
+    country outside Eurostat's licence) = *not classified*, said so. MITA's
+    US thresholds give only a *provisional* label (statistics on, USD); the
+    lines take the generic shares like everyone's (`engine_tier` is always
+    None). *Provisional* also when the distribution measures incomes two or
+    more years old (`incomes_older`, with `distribution_growth` against
+    `price_growth`: Bulgaria's cut-offs +14.8 % in a year against 2.6 %
+    prices — prices alone leave a class one fifth too high) or the price
+    index is stale (`prices_old`: `prc_hicp_aind` ends with 2025; its
+    successor `prc_hicp_ainr` is not ingested). The stated income is taken
+    as the whole household's — the preview and the skill ask whether anyone
+    else earns.
+  - **A class changes only evidence-backed amounts.** Official figures by
+    income fifth (`reference.class_references`: hbs_exp_t111 × the fifth's
+    hbs_exp_t133 ratio × its hbs_str_t223 share × HICP ÷ 12 × adult
+    equivalents, whole units) set groceries (CP01), clothing (CP03) and
+    dining out (CP111); without a figure for the fifth, the country's
+    all-household 2.9 figure (and always for fuel). Every other MITA line
+    keeps the GENERIC share, the same for every class: the per-tier table
+    (`get_budget_weights`) was never derived from data — never bring it back
+    for a classified household. `get_budget_weights` reads per-class shares
+    only from a region's own profile file. The texts say which lines official
+    figures set (`position_words`, `NATIONAL_FIGURES_NOTE`) — never "MITA's
+    own shares, not regional statistics" when statistics set a line (the
+    independent review's blocker, 2026-12-02). An average over every
+    household (dining out, clothing) says it includes households that spent
+    nothing on it. Budget-survey waves that are an older wave relabelled
+    (Cyprus, France, Malta "2020" = 2015) are aged by
+    `catalog.HBS_WAVE_COLLECTED`.
+  - **MITA's own lines take the strongest evidence, the user's never
+    change** (`queries/personalization`): stated purchases × usual amount
+    (rank 1) → the user's history on the line, a habit: at least two
+    purchase days in EVERY fully recorded month read, at least two months
+    (`spending_rhythm.is_habit`; a month counts only when recorded from its
+    first day, `first_full_month`; one entry a month is as likely a partial
+    record) (rank 2) → official figures (rank 3) → generic share. Too little
+    money left: the weakest gives way first (`budget_logic._scale_by_rank`),
+    never up, to the cent (largest remainder). The user's lines (F-11),
+    bills, savings, `not_applicable` and a personalized plan's unknown lines
+    are decided before evidence and never touched by it; evidence sets a
+    MITA line up or down from its generic share, so what stays unallocated
+    changes with it (the engine never fills it). A line cut to nothing is
+    listed (`unfunded_lines`), never dropped silently; `not_included` lists
+    a left-out line even when it would get 0.00. The engine is pure: the draft
+    reads the evidence and passes it as the engine's `evidence=` keyword
+    (never inside `answers`, which the app's routes take from a client),
+    validated (finite, > 0, ranks 1–3); without it
+    `generate_budget_from_answers` behaves as before (the app's onboarding
+    passes none). History counts only the user's currency and never a saved
+    bill's category; the fuel figure (households that buy fuel) applies only
+    to a fuel line the user confirmed. `/health` requires 0046's column. Evidence is read again by the save
+    under the ledger lock, so the digest re-check holds.
+  - **A day comes only from the user's words or their own records.**
+    `spending_rhythm` (pure): cadence = a planned line's dates (stated, or
+    proposed from a stated frequency) → history (a habit in the fully
+    recorded months among the three before the planned month — the
+    preview's own `history_before` window, the same
+    `complete_months_before`, so `recorded_average` and the amount agree;
+    occasions = purchase days ÷ months, shared between weekdays by the
+    user's own counts) → none (money held, a question). Rhythm
+    (routine / occasional / reserve) only words and questions; a reserve is
+    never dated without evidence; an income class or a statistic never sets
+    a day. Never revive `calendar_engine` clusters or
+    `dynamic_threshold_service` weekday tables.
+  - **Suggestions are read-side and exact.** `get_calendar_month.suggestions`
+    from the same approved lines: remaining ÷ occasions ahead to the cent,
+    never a zero-cent suggestion; per line suggested + held + withheld =
+    remaining; across lines suggested AND held money never more than the
+    forecast's `left_to_spend`. Never stored, never an expense, a
+    confirmed purchase or a date's amount; re-derived on every read. Component
+    v5's payload excludes them until the calendar UI phase (tested).
+  - Suggestions inherit F-2 (fuel recorded as `gas`, plan line `transport
+    gas`): they use the line as the calendar shows it, never a second
+    calculation (tested).
+  - Data: three Eurostat datasets join `regional_observations` (no schema
+    change; `quintile_of` reads the fifth from the series key; PPS only as a
+    ratio). Recorded real responses in `tests_mcp/fixtures/regional`.
+    Staging needs 0046 and an ingestion run (owner-authorised database step).
+  - Tests: `tests_mcp/test_economic_personalization.py`.
 - **One display name per category** (`app/mcp/categories.py`): every result
   carries `category_label`; budget status and the forecast put an expense
   category on its paired plan bucket's line ("Fuel" = `transport gas` +
@@ -1609,6 +1703,11 @@ Rules:
   2026-11-04 for 2.7.0: a calendar path reading the month's rows five times
   measured p95 53.4 ms — fixed by one read (`queries/plan.month_plan`):
   calendar p95 14.4 ms, status 11.1, forecast 10.0, spending profile 6.1.
+  2026-12-02 (economic personalization): the calendar reads the user's
+  history for its suggestions (12 statements, +5–7 ms p50; p95 23–28 ms on
+  the laptop, above 20 ms like `financial_climate`), the preview its evidence
+  (8 statements, p95 17–20 ms); no index added — a covering index on
+  `transactions` is the owner's option if the calendar must stay under 20 ms.
   `scripts/mcp/e2e_v2.py` is the public acceptance conversation (sign-up →
   budget → writes → new connection → history → goal → feedback → negatives →
   analytics audit → cleanup); it refuses production hosts.

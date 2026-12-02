@@ -13,7 +13,10 @@ fails the same check (verified against a local server connected as
 import re
 from pathlib import Path
 
-from app.mcp.__main__ import REQUIRED_TABLES
+from sqlalchemy import inspect
+
+from app.db.models.mcp_app import McpUserProfile
+from app.mcp.__main__ import REQUIRED_COLUMNS, REQUIRED_TABLES
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -57,3 +60,31 @@ def test_every_required_table_is_granted_to_the_service_role():
     granted = granted_tables()
     assert "obligation_payments" in granted and "spending_patterns" in granted
     assert set(REQUIRED_TABLES) <= granted, set(REQUIRED_TABLES) - granted
+
+
+def test_a_column_every_tool_reads_is_required():
+    """0046: ``load_user_context`` loads the profile row on EVERY tool call,
+    and the ORM selects ``children_under_14``. Code that outran 0046 would
+    fail every call; the column gate keeps ``/health`` at 503 instead."""
+    assert ("mcp_user_profiles", "children_under_14") in REQUIRED_COLUMNS
+    # every column of the profile model added after 0043 is gated
+    added_since_0043 = {"children_under_14"}
+    modelled = {c.key for c in inspect(McpUserProfile).columns}
+    assert added_since_0043 <= modelled
+    assert {
+        column for table, column in REQUIRED_COLUMNS if table == "mcp_user_profiles"
+    } >= added_since_0043
+
+
+async def test_every_required_column_exists_at_head(connection):
+    from sqlalchemy import text
+
+    result = await connection.execute(
+        text(
+            "SELECT count(*) FROM information_schema.columns "
+            "WHERE table_schema = 'public' "
+            "AND table_name || '.' || column_name = ANY(:names)"
+        ),
+        {"names": [f"{t}.{c}" for t, c in REQUIRED_COLUMNS]},
+    )
+    assert result.scalar_one() == len(REQUIRED_COLUMNS)

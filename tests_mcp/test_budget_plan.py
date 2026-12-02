@@ -488,13 +488,20 @@ async def test_how_obligations_are_counted(m, ana, seed):
     }
 
 
-async def test_recorded_history_only_adds_warnings(m, ana, seed):
-    for month in (7, 8, 9):
+async def test_recorded_history_sets_mitas_line_and_warns(m, ana, seed):
+    """Since 2.11 (economic personalization) a repeated habit on one of
+    MITA's lines is that line's amount; when the money left cannot cover it
+    with MITA's other lines, MITA's generic shares give way first."""
+    # records from 1 July, groceries on two days every month, 900.00 a month
+    # (a habit since the review of 2026-12-02: two purchase days in each of
+    # at least two fully recorded months)
+    for month, day in ((7, 1), (7, 15), (8, 5), (8, 19), (9, 2), (9, 16)):
         await seed.txn(
             ana,
-            "900.00",
+            "450.00",
             "groceries",
-            datetime(2026, month, 10, 12, tzinfo=timezone.utc),
+            datetime(2026, month, day, 12, tzinfo=timezone.utc),
+            currency="EUR",  # the currency Ana stated (the seeded user's is USD)
         )
     token = m.token(ana)
     preview = structured(await m.call(token, "preview_monthly_budget", {}))
@@ -504,15 +511,28 @@ async def test_recorded_history_only_adds_warnings(m, ana, seed):
         "period_end": "2026-09-30",
         "average_monthly_spending": "900.00",
     }
-    assert any(
-        w.startswith("Groceries: recorded average 900.00") for w in preview["warnings"]
+    by_line = {c["category"]: c for c in preview["category_allocations"]}
+    # 2,500 - rent 700 - savings 400 = 1,400 left: groceries keep their
+    # 900.00 (history), MITA's generic shares share the other 500.00
+    assert (
+        by_line["groceries"]["amount"],
+        by_line["groceries"]["amount_basis"]["basis"],
+    ) == (
+        "900.00",
+        "history",
     )
-    # Same allocations as without history: history never changes the plan.
+    others = sum(
+        Decimal(c["amount"]) for key, c in by_line.items() if key != "groceries"
+    )
+    assert others == Decimal("500.00")
     engine = allocations_from_profile(
         monthly_income=Decimal("2500"),
         savings_goal=Decimal("400"),
         region="ZZ",
         fixed_expenses={"rent": Decimal("700")},
+        income_tier=None,
+        line_amounts={"groceries": Decimal("900.00")},
+        line_ranks={"groceries": 2},
     )
     assert {
         c["category"]: Decimal(c["amount"]) for c in preview["category_allocations"]

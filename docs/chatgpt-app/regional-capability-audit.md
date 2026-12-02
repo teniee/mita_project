@@ -1,5 +1,15 @@
 # Regional capability audit — what MITA's geography really does (2026-11-09)
 
+> **Superseded in part (2026-12-01, economic personalization,
+> `economic-personalization.md`).** §5, §7 and §8 describe 2.8/2.9. Since the
+> owner's brief of 2026-12-01 the ChatGPT app classifies a household by its
+> country's official income distribution (EU-SILC `ilc_di01`, in the user's
+> currency, per adult equivalent, children under 14 stated — migration
+> 0046), never by US-dollar numbers; official figures for the household's
+> income fifth set MITA's groceries, clothing and eating-out lines; household
+> size changes the class and those amounts. Countries without such data are
+> "not classified" (generic shares). City: still nothing — no source.
+
 Owner brief "Fix Backend CI and complete regional budget intelligence",
 task 2. The audit covers MCP 2.8.0 as it runs on staging (`601a3d7`,
 deployment `618cd6d9`). Every statement below was checked against the code,

@@ -122,6 +122,7 @@ async def test_new_user_registers_and_continues_the_same_authorization(
         "currency": None,
         "timezone": None,
         "household_size": None,
+        "children_under_14": None,  # 0046: never assumed
         "monthly_savings_target": None,
         # 2.8: a new account states nothing — ChatGPT sign-up's "ZZ" is not a
         # country.

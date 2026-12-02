@@ -76,6 +76,7 @@ async def test_conversational_profile_is_saved_and_survives_a_new_session(
         "currency": "EUR",
         "timezone": "Europe/Sofia",
         "household_size": 2,
+        "children_under_14": None,  # 0046: not said, so not known
         "monthly_savings_target": "400.00",
         # 2.8 optional facts: unknown until the user states them.
         "country": None,

@@ -38,6 +38,10 @@ REQUIRED_TABLES = (
 REQUIRED_COLUMNS = (
     ("scheduled_expenses", "origin"),  # 0045
     ("scheduled_expenses", "day_of_month"),  # 0045
+    # 0046: every tool's authorization loads the user's profile row, and the
+    # model selects this column — without it every call would fail while
+    # /health said ready (independent review, 2026-12-02)
+    ("mcp_user_profiles", "children_under_14"),
 )
 # Connected as mita_mcp, information_schema.tables lists only the tables the
 # role has a privilege on, so this also fails while a grant is missing: a

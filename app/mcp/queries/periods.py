@@ -53,6 +53,8 @@ class UserContext:
     pay_frequency: Optional[str] = None
     pay_days: Tuple[int, ...] = ()
     minimum_monthly_income: Optional[Decimal] = None
+    # 0046: children under 14 among the household (stated; None = not said)
+    children_under_14: Optional[int] = None
 
 
 def load_user_context(
@@ -113,6 +115,7 @@ def load_user_context(
             if profile is not None and profile.minimum_monthly_income is not None
             else None
         ),
+        children_under_14=profile.children_under_14 if profile else None,
     )
 
 

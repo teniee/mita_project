@@ -1027,10 +1027,12 @@ async def test_the_service_is_not_ready_without_the_0045_columns(connection):
     """A deployment that reaches a database without migration 0045 never
     becomes healthy (``__main__.database_ready``): the columns it writes are
     required like its tables."""
-    assert set(REQUIRED_COLUMNS) == {
+    assert {
         ("scheduled_expenses", "origin"),
         ("scheduled_expenses", "day_of_month"),
-    }
+    } <= set(
+        REQUIRED_COLUMNS
+    )  # 0046's column: test_readiness.py
     found = await connection.execute(
         text(
             "SELECT count(*) FROM information_schema.columns WHERE table_name = "

@@ -15,7 +15,7 @@ from app.mcp.categories import label as category_label
 from app.mcp.categories import line_key, source_of
 from app.mcp.countries import country_name
 from app.mcp.crypto import MAX_DRAFT_TOKEN_CHARS
-from app.mcp.queries import budget_draft, ledger, plan, regional
+from app.mcp.queries import budget_draft, ledger, personalization, plan, regional
 from app.mcp.queries import setup as setup_queries
 from app.mcp.queries.periods import load_user_context, month_days, resolve_month
 from app.mcp.runtime import McpRuntime
@@ -42,6 +42,7 @@ from app.mcp.schemas import (
     RegionalComparisonOut,
     RegionalSummaryOut,
     UnconfirmedMoneyOut,
+    UnfundedLineOut,
     VariableIncomeOut,
 )
 from app.mcp.serializers import (
@@ -51,6 +52,7 @@ from app.mcp.serializers import (
     money,
     optional_money,
 )
+from app.mcp.tools import personalization as personalization_tools
 from app.mcp.tools import regional as regional_tools
 from app.mcp.tools.common import (
     NO_MONEY_MOVEMENT,
@@ -134,9 +136,14 @@ FORECAST_DESCRIPTION = (
 PREVIEW_DESCRIPTION = (
     "Build a monthly budget for the user to REVIEW — nothing is saved. Use it for "
     "'Build my budget for this month' or to change an existing plan. MITA computes "
-    "it from what the user stated (monthly net income, monthly savings target), "
-    "their saved recurring obligations and MITA's deterministic allocation rules; "
-    "recorded history only adds warnings. When the user states their own monthly "
+    "it from what the user stated (monthly net income, monthly savings target, "
+    "household, country), their saved recurring obligations and deterministic "
+    "rules: each of MITA's own lines takes its amount from the strongest evidence "
+    "(amount_basis) — purchases the user described with their usual amount, then "
+    "their own history on the line (at least two purchase days in each of at "
+    "least two fully recorded months), then official "
+    "figures for their national income fifth (income_position), then MITA's "
+    "generic share. When the user states their own monthly "
     "amount for something ('fuel €200', 'cigarettes €200', 'cat food €60'), pass "
     "it in budget_lines with the user's own name for it as label: MITA keeps it "
     "exactly as a line of the user's (source set_by_you, category 'my:<label>') "
@@ -157,20 +164,21 @@ PREVIEW_DESCRIPTION = (
     "the user confirmed; not_included lists MITA's lines they never mentioned "
     "with what MITA would suggest — ask, never add them yourself); "
     "variable_income, for income that varies, shows a month at the stated "
-    "minimum. Each line may carry recorded_average (what the user's own "
-    "expenses on it averaged) and regional_comparison (the official national "
-    "price change for that kind of spending in their confirmed country): "
-    "context to show with its source and period, never a reason to change an "
-    "amount — the user decides, and their amounts go in budget_lines. Each "
-    "line's recommendation says what MITA would suggest and on what evidence, "
-    "first wins: the user's own amount, their recorded history, a purchase "
-    "pattern they stated, then — when nothing of theirs exists — a national "
-    "household-spending reference (per adult, or a range for their household; "
-    "low confidence; never a city or shop price, never the user's cost), then "
-    "MITA's own rules. MITA has no verified local prices "
-    "(recommendations.verified_local_prices). A recommendation changes nothing: "
-    "offer it, and if the user wants it, send it as their amount in budget_lines "
-    "and show the new preview. Show the figures to the user; if "
+    "minimum. Each line carries amount_basis (what its amount rests on; "
+    "scaled_to_fit when the money left did not cover every line — MITA's own "
+    "shares give way first) and cadence (how its money is usually spent: days "
+    "the user named, their own habit in their records, or unknown with a "
+    "question — ask it; never assume a day); recorded_average and "
+    "regional_comparison are context to show with their source and period. "
+    "income_position says where the household's income places it in its "
+    "country — a statistical position, provisional or not classified with "
+    "reasons, never a judgement of the user; ask for children_under_14 when "
+    "it says so. Official figures are national averages with low confidence, "
+    "never a city or shop price and never the user's cost; MITA has no "
+    "verified local prices (recommendations.verified_local_prices). To change "
+    "a line the user sets their own amount (budget_lines) or says how they buy "
+    "(spending_patterns), and you show the new preview. Show the figures to the "
+    "user; if "
     "they confirm, call save_monthly_budget with the draft_token. Never present a "
     "preview as saved, never call an amount the user's unless its source is "
     "set_by_you, and never recompute, split or edit the numbers yourself. Needs "
@@ -282,8 +290,8 @@ def regional_comparison_out(item) -> RegionalComparisonOut:
 PRECEDENCE = [
     "obligation",
     "user_amount",
-    "history",
     "planned_pattern",
+    "history",
     "verified_local_price",
     "regional_statistics",
     "mita_default",
@@ -294,9 +302,18 @@ NO_VERIFIED_PRICES = (
     "result or a guess as MITA's price."
 )
 RECOMMENDATION_NOTE = (
-    "Recommendations are suggestions: MITA's plan and the user's own amounts "
-    "are unchanged. To use one, the user sets it as their own amount "
-    "(budget_lines) and confirms a new preview; MITA never saves it by itself."
+    "Since 2.11 each of MITA's own lines takes its amount from the first "
+    "evidence in this order (amount_basis), fitted to the money left; the "
+    "user's own amounts are never changed. Nothing is saved before the user "
+    "confirms the preview; to change a line, the user sets their own amount "
+    "(budget_lines) or tells MITA how they buy (spending_patterns)."
+)
+NATIONAL_FIGURES_NOTE = (
+    "MITA has no income class for the user: lines with official national "
+    "figures (amount_basis regional_statistics) are national averages — over "
+    "all households, or for fuel the households that buy it — never the "
+    "user's own cost; MITA's other lines are its generic shares, which do not "
+    "adjust for the currency or local prices."
 )
 INCOME_BANDS_NOTE = (
     "MITA's income bands and shares are fixed rules: they do not adjust for "
@@ -311,14 +328,12 @@ def line_recommendation(
     amount: Decimal,
     source: str,
     replaces,
-    planned: bool,
-    pattern,
-    purchases: int,
-    recorded: Optional[Decimal],
     references: Optional[regional.SpendingReferences],
+    evidence: Optional[personalization.LineEvidence] = None,
 ) -> LineRecommendationOut:
-    """The first evidence by PRECEDENCE that gives the line an amount; the
-    regional reference is shown whatever wins. Never changes the line."""
+    """The evidence the line's amount rests on, by PRECEDENCE (2.11: the one
+    the draft applied to a MITA line; the user's amount for theirs); the
+    regional reference is shown whatever wins."""
     regional_on = references is not None and references.status in (
         regional.STATUS_AVAILABLE,
         regional.STATUS_UNAVAILABLE,
@@ -328,21 +343,11 @@ def line_recommendation(
     low = high = None
     if source == SET_BY_YOU:
         basis, value = "user_amount", amount
-    elif recorded is not None:
-        basis, value = "history", recorded
-    elif (
-        planned
-        and pattern is not None
-        and pattern.typical_amount is not None
-        and purchases
-    ):
-        basis, value = "planned_pattern", pattern.typical_amount * purchases
-    elif ref is not None and ref.status == reference_engine.AVAILABLE:
-        basis = "regional_statistics"
-        if ref.household_size is not None and ref.household_size > 1:
-            value, low, high = None, ref.household_low, ref.household_high
-        else:
-            value = ref.per_adult
+    elif evidence is not None and evidence.amount is not None:
+        basis, value = evidence.basis, evidence.amount
+        if evidence.reference is not None:
+            ref = evidence.reference
+            ref_key = ref.category
     else:
         basis, value = "mita_default", amount
     if value is not None:
@@ -397,17 +402,38 @@ def preview_out(
     alloc = draft.allocation
     month_label = f"{draft.year:04d}-{draft.month:02d}"
     is_current = (draft.year, draft.month) == (ctx.today.year, ctx.today.month)
+    position = draft.evidence.position if draft.evidence is not None else None
+    statistics_lines = sorted(
+        line
+        for line, item in (draft.evidence.lines if draft.evidence else {}).items()
+        if item.basis == personalization.BASIS_STATISTICS
+        and line in alloc.discretionary
+    )
     assumptions = [
-        budget_draft.region_note(ctx.region),
-        "Category shares come from MITA's standard allocation rules for this "
-        "income; they are a starting plan, not an assessment of the user.",
+        (
+            budget_draft.region_note(ctx.region)
+            if not statistics_lines
+            else (
+                f"MITA has no allocation rules file of its own for {ctx.region}: "
+                "official statistics set the lines they cover "
+                "(amount_basis regional_statistics) and MITA's generic shares "
+                "(the same for every class) the rest."
+            )
+        ),
+        "Each of MITA's own lines takes its amount from the strongest evidence "
+        "(amount_basis): purchases the user described with their usual amount, "
+        "then the user's own history, then official figures for their income "
+        "fifth, then MITA's generic share. A starting plan, not an assessment "
+        "of the user.",
     ]
-    if not (
-        (ctx.region or "").upper().startswith("US")
-        and budget_draft.has_region_rules(ctx.region)
-        and ctx.currency == "USD"
-    ):
+    if position is not None:
+        assumptions.append(
+            personalization_tools.position_words(position, statistics_lines)
+        )
+    if (position is None or position.tier is None) and not statistics_lines:
         assumptions.append(INCOME_BANDS_NOTE)
+    elif position is None or position.tier is None:
+        assumptions.append(NATIONAL_FIGURES_NOTE)
     assumptions += [
         "Each saved bill is planned in full on its due date. A line the user "
         "said they buy on known days is split over those real dates; every other "
@@ -453,10 +479,36 @@ def preview_out(
             f"income they stated ({money(draft.income)}); variable_income shows "
             "what a month at their minimum would mean."
         )
-    if ctx.household_size is not None:
+    if position is not None and position.quintile is not None:
         assumptions.append(
-            f"Household size ({ctx.household_size}) is recorded but MITA's "
-            "allocation rules do not change with it."
+            f"Household: {position.household_size or 1} "
+            f"{'person' if (position.household_size or 1) == 1 else 'people'}"
+            + (
+                f", {position.children_under_14} under 14"
+                if position.children_under_14
+                else ""
+            )
+            + f" = {personalization_tools.adult_equivalents_words(position.scale)} "
+            "(modified OECD scale): the income class and the official figures "
+            "use it."
+            + (
+                " Ask how many are children under 14: MITA counted everyone "
+                "else as aged 14 or over."
+                if position.scale_basis == "others_counted_as_aged_14_plus"
+                else ""
+            )
+            + (
+                " The stated monthly net income is taken as the whole "
+                "household's: if anyone else in it earns, ask for the combined "
+                "figure — without it the class reads too low."
+                if (position.household_size or 1) > 1
+                else ""
+            )
+        )
+    elif ctx.household_size is not None:
+        assumptions.append(
+            f"Household size ({ctx.household_size}) is recorded; without official "
+            "income figures for the country MITA's own shares do not change with it."
         )
     if alloc.unallocated > 0:
         assumptions.append(
@@ -514,6 +566,18 @@ def preview_out(
                 f"{category_label(category)}: recorded average {money(average)} a "
                 f"month vs {money(planned)} planned."
             )
+    unfunded = sorted(
+        code
+        for code, asked in alloc.requested.items()
+        if asked > 0 and code not in alloc.discretionary
+    )
+    if unfunded:
+        warnings.append(
+            "The money left after bills, savings and the user's own lines "
+            "covered only MITA's lines with stronger evidence; these got nothing: "
+            + ", ".join(category_label(code) for code in unfunded)
+            + " (unfunded_lines). Ask the user what matters to them."
+        )
     if not setup_queries.savings_set(ctx):
         warnings.append("No monthly savings target is set, so nothing is set aside.")
     warnings.extend(draft.notes)
@@ -550,8 +614,9 @@ def preview_out(
         DataSourceOut(
             input="history",
             source=(
-                f"{history.months_used} complete month(s) of recorded expenses, "
-                "used for warnings only"
+                f"{history.months_used} complete month(s) of recorded expenses: a "
+                "MITA line's amount when the habit repeats (at least two purchase "
+                "days in each of at least two fully recorded months), and warnings"
                 if history.months_used
                 else "no complete month of recorded expenses yet"
             ),
@@ -575,11 +640,12 @@ def preview_out(
         else {}
     )
 
+    line_evidence = draft.evidence.lines if draft.evidence is not None else {}
+
     def allocation(key: str, amount, source: str, replaces) -> AllocationOut:
         kind = draft.line_kinds.get(key, "flexible")
         pattern = draft.patterns.get(key)
         planned = kind == "planned"
-        purchase_count = sum(1 for (_day, line) in entries if line == key and planned)
         confirmed = source == SET_BY_YOU or (
             pattern is not None and pattern.kind != "not_applicable"
         )
@@ -635,11 +701,29 @@ def preview_out(
                 amount=amount,
                 source=source,
                 replaces=replaces,
-                planned=planned,
-                pattern=pattern,
-                purchases=purchase_count,
-                recorded=recorded.get(key) if history.months_used else None,
                 references=references,
+                evidence=line_evidence.get(key),
+            ),
+            amount_basis=personalization_tools.amount_basis_out(
+                line=key,
+                amount=amount,
+                user_set=source == SET_BY_YOU,
+                evidence=line_evidence.get(key),
+                position=position,
+                requested=alloc.requested.get(key),
+            ),
+            cadence=personalization_tools.cadence_out(
+                line=key,
+                replaces=replaces,
+                pattern=pattern,
+                purchase_days=[
+                    day for (day, line) in sorted(entries) if line == key and planned
+                ],
+                history=(
+                    draft.evidence.history.cadence(key)
+                    if draft.evidence is not None
+                    else None
+                ),
             ),
         )
 
@@ -710,6 +794,22 @@ def preview_out(
             if draft.freed is not None
             else None
         ),
+        unfunded_lines=[
+            UnfundedLineOut(
+                category=code,
+                category_label=category_label(code),
+                requested=money(asked),
+                basis=(
+                    line_evidence[code].basis
+                    if code in line_evidence and line_evidence[code].amount is not None
+                    else "mita_default"
+                ),
+            )
+            for code, asked in sorted(
+                alloc.requested.items(), key=lambda kv: (-kv[1], kv[0])
+            )
+            if asked > 0 and code not in alloc.discretionary
+        ],
         not_included=[
             NotIncludedLineOut(
                 category=code,
@@ -755,14 +855,20 @@ def preview_out(
                     1 for c in categories if c.regional_comparison is not None
                 ),
                 note=(
-                    "Official national figures next to lines, for comparison only: "
-                    "they set no amount and change nothing in the plan."
+                    "Official national price changes next to lines, for comparison "
+                    "only: an inflation figure sets no amount (the amounts' own "
+                    "evidence is in each line's amount_basis)."
                 ),
             )
             if comparisons
             else None
         ),
         recommendations=recommendation_summary(ctx, references),
+        income_position=(
+            personalization_tools.income_position_out(position)
+            if position is not None
+            else None
+        ),
         user_set_total=money(draft.user_set_total),
         unallocated=money(alloc.unallocated),
         flexible_total=money(alloc.discretionary_total),

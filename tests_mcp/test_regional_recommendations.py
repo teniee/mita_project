@@ -22,7 +22,7 @@ from sqlalchemy import text
 from sqlalchemy.orm import Session
 
 from app.db.models.regional import RegionalIngestionRun
-from app.mcp.tools.budget import INCOME_BANDS_NOTE
+from app.mcp.tools.budget import INCOME_BANDS_NOTE, NATIONAL_FIGURES_NOTE
 from app.regional import catalog
 from app.regional.ingest import upsert
 from app.regional.providers import eurostat, worldbank
@@ -130,13 +130,17 @@ async def test_a_bulgaria_1000_eur_gets_national_references_in_euro(
     draft = await call(m, token, "preview_monthly_budget")
     by_line = lines(draft)
     groceries = by_line["groceries"]
-    # MITA's own default (13 % food share, 60 % of it groceries) — unchanged.
-    assert groceries["amount"] == "78.00"
+    # 2.9 kept MITA's default (13 % food share, 60 % of it: 78.00) beside
+    # the reference; since 2.11 the national figure is the line's amount
+    # (these fixtures hold no income distribution, so no income fifth: the
+    # country's all-household figure).
+    assert groceries["amount"] == "152.00"
+    assert groceries["amount_basis"]["basis"] == "regional_statistics"
     rec = groceries["recommendation"]
     assert (rec["basis"], rec["amount"], rec["differs_from_plan"]) == (
         "regional_statistics",
         "152.00",
-        True,
+        False,
     )
     assert rec["confirmed_by_user"] is False
     ref = rec["regional_reference"]
@@ -156,9 +160,12 @@ async def test_a_bulgaria_1000_eur_gets_national_references_in_euro(
     assert ref["households"] == "all_households"
     assert ref["geographic_scope"] == "country"
     assert "not a city figure" in ref["limitation"]
-    # Fuel: for the households that buy it (50 % in the survey).
+    # Fuel: the national figure is for the households that buy it (50 % in
+    # the survey) — shown beside the line; since 2.11 it sets the amount only
+    # for a user who said they buy fuel, so here the line is MITA's generic
+    # share (0.15 × 0.3 × 1,000).
     fuel = by_line["transport gas"]["recommendation"]
-    assert (fuel["basis"], fuel["amount"]) == ("regional_statistics", "42.00")
+    assert (fuel["basis"], fuel["amount"]) == ("mita_default", "45.00")
     assert fuel["regional_reference"]["households"] == "households_that_buy_it"
     assert fuel["regional_reference"]["inputs"]["buying_percent"] == "50"
     # Eating out mixes people who never do with those who do: no figure.
@@ -174,8 +181,12 @@ async def test_a_bulgaria_1000_eur_gets_national_references_in_euro(
     assert summary["regional_status"] == "available"
     assert summary["verified_local_prices"] == "none"
     assert summary["precedence"][0] == "obligation"
-    # MITA's own bands are not purchasing-power aware, and the preview says so.
-    assert INCOME_BANDS_NOTE in draft["assumptions"]
+    # No income distribution in these fixtures: no class. Since the review of
+    # 2026-12-02 the preview says that official national figures set the
+    # lines they cover — not "MITA's own shares, not regional statistics"
+    # (test_economic_personalization) — and MITA's generic shares the rest.
+    assert NATIONAL_FIGURES_NOTE in draft["assumptions"]
+    assert INCOME_BANDS_NOTE not in draft["assumptions"]
 
 
 async def test_a_the_us_has_no_reference_and_no_exchange_rate_is_used(
@@ -184,22 +195,24 @@ async def test_a_the_us_has_no_reference_and_no_exchange_rate_is_used(
     """$1,080 is €1,000 at an exchange rate THIS TEST assumes (1.08 USD per
     EUR); MITA uses no exchange rate anywhere. The US gets MITA's US rules
     and no household-spending reference (Eurostat's licence excludes the US;
-    no US baseline is verified)."""
+    no US baseline is verified). Since the review of 2026-12-02 the US class
+    is a label only: the lines take MITA's generic shares (0.13 × 0.6)."""
     await store(connection)
-    for income, groceries in ((1000, "90.00"), (1080, "97.20")):
+    for income, groceries in ((1000, "78.00"), (1080, "84.24")):
         _user, m, token = await person(
             mcp, seed, country="US", currency="USD", income=income
         )
         draft = await call(m, token, "preview_monthly_budget")
         line = lines(draft)["groceries"]
-        assert line["amount"] == groceries  # 15 % food share at the US "low" tier
+        assert line["amount"] == groceries  # 7.8 % of the income, every class
         rec = line["recommendation"]
         assert rec["basis"] == "mita_default"
         assert rec["regional_reference"]["status"] == "insufficient_data"
         assert rec["regional_reference"]["reason"] == "not_covered"
         assert rec["regional_reference"]["per_adult_monthly"] is None
         assert draft["recommendations"]["regional_status"] == "unavailable"
-        assert INCOME_BANDS_NOTE not in draft["assumptions"]  # US rules, in USD
+        assert draft["income_position"]["basis"] == "mita_profile"  # a label
+        assert any("a label only" in a for a in draft["assumptions"])
         assert "EUR" not in json.dumps(draft["recommendations"])
 
 
@@ -306,12 +319,17 @@ async def test_d_the_users_fuel_is_kept_and_the_reference_is_beside_it(
     )
     assert rec["confirmed_by_user"] is True
     assert rec["regional_reference"]["per_adult_monthly"] == "42.00"
-    # The same preview with statistics off: the same plan, to the cent.
+    # With statistics off: the user's own line is exactly the same; since
+    # 2.11 MITA's own lines change (2.9: the same plan to the cent) — the
+    # national figure (152.00) gives way to MITA's generic share (117.00).
     await call(m, token, "update_financial_profile", {"regional_comparisons": False})
     without = await call(m, token, "preview_monthly_budget", own)
-    assert amounts(without) == amounts(with_statistics)
-    assert without["plan_total"] == with_statistics["plan_total"]
-    assert without["unallocated"] == with_statistics["unallocated"]
+    assert lines(without)["my:Fuel"]["amount"] == "200.00"
+    assert (
+        lines(with_statistics)["groceries"]["amount"],
+        lines(without)["groceries"]["amount"],
+    ) == ("152.00", "117.00")
+    assert lines(without)["groceries"]["amount_basis"]["basis"] == "mita_default"
     assert lines(without)["my:Fuel"]["recommendation"]["regional_reference"] is None
     assert without["recommendations"]["regional_status"] == "turned_off"
     # Saving the statistics-on preview stores exactly its amounts.
@@ -330,17 +348,32 @@ async def test_d_the_users_fuel_is_kept_and_the_reference_is_beside_it(
 # --- E: the user's history is not the national average -------------------------
 
 
-async def test_e_history_comes_before_statistics_and_replaces_nothing(
+async def test_e_history_comes_before_statistics_and_sets_mitas_line(
     mcp, seed, connection
 ):
+    """Since 2.11 (economic personalization, owner brief 2026-12-01) the
+    user's own history on one of MITA's lines IS the line's amount when the
+    habit repeats (two purchase days in each of two fully recorded months or
+    more) — before statistics and
+    MITA's shares. The user's own amount still outranks it."""
     await store(connection)
     user, m, token = await person(mcp, seed, country="BG", currency="EUR", income=1500)
-    for month, amount in ((8, "300.00"), (9, "310.00"), (10, "320.00")):
+    # Records from 1 August (a Saturday), groceries on two days every month:
+    # 300.00, 310.00 and 320.00 (one entry a month is not a habit since the
+    # independent review of 2026-12-02, nor is a month begun part-way)
+    for (month, day), amount in (
+        ((8, 1), "150.00"),
+        ((8, 15), "150.00"),
+        ((9, 5), "155.00"),
+        ((9, 19), "155.00"),
+        ((10, 3), "160.00"),
+        ((10, 17), "160.00"),
+    ):
         await seed.txn(
             user,
             amount,
             "groceries",
-            datetime(2026, month, 12, 9, 0, tzinfo=timezone.utc),
+            datetime(2026, month, day, 9, 0, tzinfo=timezone.utc),
         )
     draft = await call(m, token, "preview_monthly_budget")
     groceries = lines(draft)["groceries"]
@@ -350,9 +383,10 @@ async def test_e_history_comes_before_statistics_and_replaces_nothing(
     assert (rec["basis"], rec["amount"]) == ("history", "310.00")
     assert rec["regional_reference"]["per_adult_monthly"] == "152.00"
     assert rec["amount"] != rec["regional_reference"]["per_adult_monthly"]
-    # Nothing replaced: the plan keeps MITA's amount until the user sets one.
-    assert plan_amount == "117.00"  # 1,500 × 13 % × 60 %
-    assert rec["differs_from_plan"] is True
+    # 2.9 kept MITA's 117.00 (1,500 × 13 % × 60 %); 2.11 plans the history.
+    assert plan_amount == "310.00"
+    assert groceries["amount_basis"]["basis"] == "history"
+    assert rec["differs_from_plan"] is False
     # The user's own amount outranks both their history and the statistics.
     own = await call(
         m,
@@ -374,8 +408,8 @@ async def test_e_history_comes_before_statistics_and_replaces_nothing(
 
 async def test_a_stated_purchase_pattern_comes_before_statistics(mcp, seed, connection):
     """Groceries every Saturday, usually €50: November 2026 has four
-    Saturdays (7, 14, 21, 28), so the user's own pattern suggests 200.00 —
-    ahead of the national 152.00, and still only a suggestion."""
+    Saturdays (7, 14, 21, 28), so the user's own pattern gives 200.00 —
+    ahead of the national 152.00. Since 2.11 it is the line's amount."""
     await store(connection)
     _user, m, token = await person(mcp, seed, country="BG", currency="EUR", income=1500)
     await call(
@@ -403,7 +437,8 @@ async def test_a_stated_purchase_pattern_comes_before_statistics(mcp, seed, conn
         True,
     )
     assert rec["regional_reference"]["per_adult_monthly"] == "152.00"
-    assert groceries["amount"] == "117.00"  # MITA's amount, unchanged
+    assert groceries["amount"] == "200.00"  # 2.9: MITA's 117.00; 2.11: the user's
+    assert groceries["amount_basis"]["basis"] == "planned_pattern"
     assert [p["date"] for p in groceries["purchases"]] == [
         "2026-11-07",
         "2026-11-14",
@@ -418,9 +453,14 @@ async def test_a_household_of_four_gets_a_range_not_four_times(mcp, seed, connec
         mcp, seed, country="BG", currency="EUR", income=3000, household=4
     )
     draft = await call(m, token, "preview_monthly_budget")
-    rec = lines(draft)["groceries"]["recommendation"]
+    groceries = lines(draft)["groceries"]
+    rec = groceries["recommendation"]
     assert rec["basis"] == "regional_statistics"
-    assert (rec["amount"], rec["low"], rec["high"]) == (None, "289.00", "380.00")
+    # Since 2.11 the line takes one figure for the household as MITA counts
+    # it: the three others counted as aged 14+ (ages not stated), 2.5 adult
+    # equivalents → 152.19 × 2.5 = 380.48 → 380; never 4 × 152.
+    assert (rec["amount"], rec["low"], rec["high"]) == ("380.00", None, None)
+    assert groceries["amount"] == "380.00"
     ref = rec["regional_reference"]
     assert (ref["household_size"], ref["per_adult_monthly"]) == (4, "152.00")
     assert (ref["household_monthly_low"], ref["household_monthly_high"]) == (

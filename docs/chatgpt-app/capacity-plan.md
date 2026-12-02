@@ -175,3 +175,22 @@ US and PT, including the Python computation: median 1.60 ms, p95 1.87 ms;
 one cold first call took 40.6 ms. `EXPLAIN ANALYZE` shows a bitmap index scan
 on `ix_regional_observations_geo_indicator`: 66 rows for Bulgaria, 0.09 ms
 in the database. No index added.
+
+**2026-12-02, economic personalization (migration 0046; the same local
+`mita_capacity` data, 5 runs, against HEAD `987e404` measured the same day
+on the same machine).** The calendar reads the user's history for its
+suggestions: two statements more (12) — `first_expense_day` (p50 0.65 ms)
+and the local-day aggregation of up to three complete months
+(`ledger.unlinked_daily_totals`: bitmap index scan on
+`ix_transactions_user_id_spent_at`, anti-join on
+`uq_obligation_payments_transaction`, 324 rows, 2.3 ms in the database,
+p50 3.5 ms with Python). Calendar p50 14.3 → 19.1–21.8 ms and p95 16.5 →
+23.3–28.1 ms across two runs: above this plan's 20 ms, like
+`financial_climate` (untouched: p95 29.7 ms at HEAD and 72.7 ms in the same
+run — the noise of this laptop). The suggestions' arithmetic is under 1 ms
+(cProfile). The preview reads the evidence (regional rows by plain columns,
+the same aggregation): 8 statements (7), p50 12.4 → 13.7–16.8 ms, p95 15.0
+→ 17.2–19.9 ms. No index added. If the calendar must stay under 20 ms: a
+covering index on `transactions (user_id, spent_at) INCLUDE (category,
+amount, currency, deleted_at)` (a migration — owner decision), or no history
+read when every line's days are stated.

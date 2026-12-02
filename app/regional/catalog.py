@@ -19,6 +19,17 @@ guessed:
   COICOP 1999 HICP was replaced by ECOICOP ver.2 in 2026).
 * Eurostat ``hbs_exp_t123b`` — percentage of households with expenditure
   greater than zero, by COICOP 1999 code (``PC_HH``; waves 2015 and 2020).
+* Eurostat ``ilc_di01`` — EU-SILC distribution of equivalised net
+  disposable income: the top cut-off point (``statinfo=TC``) of the first
+  four income quintiles (``quant_inc=QU1..QU4``), units ``EUR`` and ``NAC``
+  (verified 2026-12-01: survey 2025, income year 2024; updated 2026-10-23).
+* Eurostat ``hbs_str_t223`` — household budget survey, structure of
+  consumption expenditure by income quintile (``QU1..QU5``), per mille,
+  COICOP 1999 (wave 2020; 28 countries for CP01/CP03, 25 for CP111).
+* Eurostat ``hbs_exp_t133`` — mean consumption expenditure per adult
+  equivalent by income quintile and in total, in PPS only (``PPS_AE``): used
+  only as the ratio of a quintile to the total of the same table, never as
+  money and never converted.
 * World Bank ``FP.CPI.TOTL.ZG`` — inflation, consumer prices (annual %), all
   items, every country.
 * OECD ``DSD_PRICES@DF_PRICES_ALL`` — CPI growth over one year (``GY``),
@@ -127,6 +138,42 @@ SPENDING_SHARE = "household_spending_share"
 HOUSEHOLD_EXPENDITURE = "household_expenditure_per_adult_equivalent"
 PRICE_INDEX_ANNUAL = "consumer_price_index_annual_average"
 HOUSEHOLDS_BUYING = "households_with_expenditure"
+# Inputs of the income position and of the references by income quintile
+# (app/regional/income_position.py, reference.py), never shown on their own.
+INCOME_CUTOFF = "income_quintile_cutoff"
+SPENDING_SHARE_BY_QUINTILE = "household_spending_share_by_quintile"
+EXPENDITURE_BY_QUINTILE = "household_expenditure_by_quintile"
+
+# Income quintiles as Eurostat codes them (``quant_inc``); ``TOTAL`` is every
+# household. A quintile is 1 (the bottom fifth) to 5 (the top fifth).
+QUINTILE_CODES: Dict[str, int] = {"QU1": 1, "QU2": 2, "QU3": 3, "QU4": 4, "QU5": 5}
+ALL_HOUSEHOLDS = "TOTAL"
+
+
+# Household budget survey waves whose figures are an older wave converted to
+# the new reference year: Eurostat's metadata annex (hbs_esms_an_9) says the
+# Cypriot, French and Maltese "2020" data were produced by converting their
+# 2015 data to 2020 prices, tables T211–T227 unchanged — so their age is 2015's
+# (independent review, 2026-12-02; the cells are flagged "e").
+HBS_WAVE_COLLECTED: Dict[Tuple[str, int], int] = {
+    ("CY", 2020): 2015,
+    ("FR", 2020): 2015,
+    ("MT", 2020): 2015,
+}
+
+
+def quintile_of(series_key: str) -> Optional[int]:
+    """The income quintile a stored series is about: 1–5, 0 for ``TOTAL``,
+    None for a series without one. Read from the series key the provider's
+    dimension codes make up (``A.QU1.CP01.PM.BG``) — Eurostat's quintile codes
+    occur in no other dimension."""
+    for part in series_key.split("."):
+        if part in QUINTILE_CODES:
+            return QUINTILE_CODES[part]
+        if part == ALL_HOUSEHOLDS:
+            return 0
+    return None
+
 
 # A cell's currency taken from its unit code (Eurostat ``EUR_AE`` → EUR,
 # ``NAC_AE`` → the country's national currency in that year): never guessed —
@@ -254,10 +301,12 @@ HICP_ANNUAL_INDEX = Dataset(
         "not a price and not a city figure."
     ),
     categories=(
+        ("CP00", "All-items HICP"),
         ("CP01", "Food and non-alcoholic beverages"),
         ("CP03", "Clothing and footwear"),
         ("CP045", "Electricity, gas and other fuels"),
         ("CP0722", "Fuels and lubricants for personal transport equipment"),
+        ("CP111", "Catering services"),
     ),
     since="2015",
 )
@@ -280,6 +329,81 @@ HBS_BUYING = Dataset(
     ),
     categories=(("CP0722", "Fuels and lubricants for personal transport equipment"),),
     value_range=(Decimal("0"), Decimal("100")),
+    since="2015",
+)
+# Where a household stands in its country (EU-SILC): the income below which
+# each fifth of the population lives, per adult equivalent, a year. The
+# survey of year N measures the income of the previous calendar year (Ireland
+# collected the 12 months before the interview until 2019).
+INCOME_DISTRIBUTION = Dataset(
+    provider=EUROSTAT,
+    dataset="ilc_di01",
+    indicator=INCOME_CUTOFF,
+    unit_kind="currency_amount",
+    unit=(
+        "top cut-off of the income quintile: equivalised net disposable income "
+        "per year (modified OECD scale), all persons"
+    ),
+    base_period=None,
+    classification=None,
+    period_type="year",
+    # The survey is yearly and published about ten months after its year;
+    # one more than three years old is no longer a current distribution.
+    max_age_days=365 * 3,
+    license=LICENSE_EUROSTAT,
+    label="Income quintile cut-offs (EU-SILC)",
+    limitation=(
+        "A national distribution of the income of the year before the survey, "
+        "per adult equivalent: not a city figure and not today's incomes."
+    ),
+    currency=CURRENCY_FROM_UNIT,
+    since="2022",
+)
+HBS_BY_QUINTILE = Dataset(
+    provider=EUROSTAT,
+    dataset="hbs_str_t223",
+    indicator=SPENDING_SHARE_BY_QUINTILE,
+    unit_kind="per_mille",
+    unit="per mille of household consumption expenditure, by income quintile",
+    base_period=None,
+    classification=COICOP_1999,
+    period_type="year",
+    max_age_days=365 * 7,
+    license=LICENSE_EUROSTAT,
+    label="Share of household spending by income quintile (household budget survey)",
+    limitation=(
+        "How households in one fifth of the country's income distribution "
+        "divided their spending in the survey year, on average: not the "
+        "user's own shares and not a recommendation."
+    ),
+    categories=(
+        ("CP01", "Food and non-alcoholic beverages"),
+        ("CP03", "Clothing and footwear"),
+        ("CP111", "Catering services"),
+    ),
+    since="2015",
+)
+HBS_EXPENDITURE_BY_QUINTILE = Dataset(
+    provider=EUROSTAT,
+    dataset="hbs_exp_t133",
+    indicator=EXPENDITURE_BY_QUINTILE,
+    unit_kind="currency_amount",
+    unit=(
+        "mean consumption expenditure per adult equivalent a year, by income "
+        "quintile, in purchasing power standards"
+    ),
+    base_period=None,
+    classification=None,
+    period_type="year",
+    max_age_days=365 * 7,
+    license=LICENSE_EUROSTAT,
+    label="Household spending by income quintile (household budget survey, PPS)",
+    limitation=(
+        "In purchasing power standards, an artificial unit: used only as the "
+        "ratio of a quintile to all households in the same table, never as an "
+        "amount of money."
+    ),
+    currency="PPS",
     since="2015",
 )
 WB_INFLATION = Dataset(
@@ -377,6 +501,9 @@ DATASETS: Tuple[Dataset, ...] = (
     HBS_EXPENDITURE,
     HICP_ANNUAL_INDEX,
     HBS_BUYING,
+    INCOME_DISTRIBUTION,
+    HBS_BY_QUINTILE,
+    HBS_EXPENDITURE_BY_QUINTILE,
 )
 
 # Which provider answers an indicator for a country first: the harmonised
@@ -390,6 +517,9 @@ PROVIDER_PRIORITY: Dict[str, Tuple[str, ...]] = {
     HOUSEHOLD_EXPENDITURE: (EUROSTAT,),
     PRICE_INDEX_ANNUAL: (EUROSTAT,),
     HOUSEHOLDS_BUYING: (EUROSTAT,),
+    INCOME_CUTOFF: (EUROSTAT,),
+    SPENDING_SHARE_BY_QUINTILE: (EUROSTAT,),
+    EXPENDITURE_BY_QUINTILE: (EUROSTAT,),
 }
 
 ATTRIBUTION = {
@@ -411,6 +541,7 @@ CATEGORY_KEYS: Dict[Optional[str], str] = {
     "TOTAL": "all_items",
     "_T": "all_items",
     "A01": "all_items",
+    "CP00": "all_items",
     "CP01": "food",
     "A0101": "food",
     "CP03": "clothing",
@@ -423,6 +554,7 @@ CATEGORY_KEYS: Dict[Optional[str], str] = {
     "CP0722": "fuel",
     "CP09": "recreation",
     "CP11": "restaurants",
+    "CP111": "restaurants",
     "A0111": "restaurants",
     "E7000": "electricity",
     "G3000": "gas",
@@ -475,9 +607,10 @@ def national_currency(country: str, year: int) -> Optional[str]:
 
 
 def currency_of_unit(unit_code: str, country: str, year: int) -> Optional[str]:
-    """``EUR_AE`` → EUR; ``NAC_AE`` → the national currency that year."""
-    if unit_code.startswith("EUR_"):
+    """``EUR_AE`` or ``EUR`` → EUR; ``NAC_AE`` or ``NAC`` → the national
+    currency that year; anything else (``PPS``) → None."""
+    if unit_code == "EUR" or unit_code.startswith("EUR_"):
         return "EUR"
-    if unit_code.startswith("NAC_"):
+    if unit_code == "NAC" or unit_code.startswith("NAC_"):
         return national_currency(country, year)
     return None

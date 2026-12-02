@@ -28,6 +28,24 @@ FILTERS = {
     "hbs_exp_t111": {"freq": "A", "unit": ("EUR_AE", "NAC_AE")},
     "prc_hicp_aind": {"freq": "A", "unit": "INX_A_AVG"},
     "hbs_exp_t123b": {"freq": "A", "unit": "PC_HH"},
+    # EU-SILC: the top cut-off of the first four income quintiles (the
+    # fifth has none), in euro and in the national currency.
+    "ilc_di01": {
+        "freq": "A",
+        "statinfo": "TC",
+        "quant_inc": ("QU1", "QU2", "QU3", "QU4"),
+        "unit": ("EUR", "NAC"),
+    },
+    "hbs_str_t223": {
+        "freq": "A",
+        "unit": "PM",
+        "quant_inc": ("QU1", "QU2", "QU3", "QU4", "QU5"),
+    },
+    "hbs_exp_t133": {
+        "freq": "A",
+        "unit": "PPS_AE",
+        "quant_inc": ("TOTAL", "QU1", "QU2", "QU3", "QU4", "QU5"),
+    },
     "nrg_pc_204": {
         "freq": "S",
         "nrg_cons": "KWH2500-4999",
@@ -49,9 +67,12 @@ CATEGORY_DIMENSION = {
     "hbs_str_t211": "coicop",
     "prc_hicp_aind": "coicop",
     "hbs_exp_t123b": "coicop",
+    "hbs_str_t223": "coicop",
     "nrg_pc_204": "siec",
     "nrg_pc_202": "siec",
-    # hbs_exp_t111 is one total per household: no category dimension.
+    # hbs_exp_t111 and hbs_exp_t133 are one total per household, ilc_di01 one
+    # cut-off per quintile: no category dimension (the quintile is in the
+    # series key, catalog.quintile_of).
 }
 
 
@@ -123,6 +144,10 @@ def parse(
         category = coordinate[category_dim] if category_dim else None
         series = ".".join(coordinate[d] for d in ids if d != "time")
         currency = coordinate.get("currency")
+        if spec.currency == "PPS" and coordinate.get("unit", "").startswith("PPS"):
+            # Purchasing power standards (hbs_exp_t133): kept in their own
+            # unit, read only as a ratio within the table.
+            currency = "PPS"
         if spec.currency == catalog.CURRENCY_FROM_UNIT:
             # EUR_AE -> EUR, NAC_AE -> the national currency of that year;
             # a unit or country-year MITA does not know is rejected.

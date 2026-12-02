@@ -203,9 +203,13 @@ async def see(m, token, year: int = 2026, month: int = 11) -> Month:
     view_result = await m.call(token, "show_financial_calendar", args)
     data = structured(data_result)
     payload = view_result.meta["mita/calendar"]
-    # Both tools hand the component the same month.
+    # Both tools hand the component the same month — apart from the 2.11
+    # spending suggestions, which component v5 does not draw and is never
+    # handed (economic-personalization.md; a date's share of a flexible
+    # budget must never reach a component that could draw it as an amount).
     assert data_result.meta["mita/calendar"] == payload
-    assert payload["month"] == data
+    assert "suggestions" not in payload["month"]
+    assert payload["month"] == {k: v for k, v in data.items() if k != "suggestions"}
     return Month(data, structured(view_result), payload, view_result.content[0].text)
 
 

@@ -76,6 +76,11 @@ class McpUserProfile(Base):
             "AND income_regularity IS NOT NULL AND income_regularity = 'variable')",
             name="ck_mcp_user_profiles_minimum_income",
         ),
+        CheckConstraint(
+            "children_under_14 IS NULL OR (household_size IS NOT NULL "
+            "AND children_under_14 >= 0 AND children_under_14 <= household_size - 1)",
+            name="ck_mcp_user_profiles_children_under_14",
+        ),
     )
 
     user_id = Column(
@@ -84,6 +89,9 @@ class McpUserProfile(Base):
         primary_key=True,
     )
     household_size = Column(SmallInteger, nullable=True)
+    # 0046: how many of the household are children under 14 (stated; NULL =
+    # never said). The modified OECD scale counts them 0.3, others 0.5.
+    children_under_14 = Column(SmallInteger, nullable=True)
     income_confirmed_at = Column(DateTime(timezone=True), nullable=True)
     currency_confirmed_at = Column(DateTime(timezone=True), nullable=True)
     timezone_confirmed_at = Column(DateTime(timezone=True), nullable=True)

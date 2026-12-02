@@ -21,11 +21,13 @@ from app.mcp.queries.plan import BudgetStatus, MonthForecast
 from app.mcp.queries.recurring import RecurringView
 from app.mcp.schemas import (
     BudgetStatusOut,
+    CadenceOut,
     CalendarBillOut,
     CalendarDayOut,
     CalendarLineOut,
     CalendarMonthOut,
     CalendarPurchaseOut,
+    CalendarSuggestionsOut,
     CalendarSummaryOut,
     CalendarViewOut,
     CategoryBudgetOut,
@@ -43,9 +45,13 @@ from app.mcp.schemas import (
     RecurringOut,
     ScheduledExpenseOut,
     SpendingBreakdownOut,
+    SuggestionDayOut,
+    SuggestionItemOut,
+    SuggestionLineOut,
     TransactionOut,
     TransactionsOut,
 )
+from app.services.core.engine import spending_rhythm as rhythm_engine
 from app.services.obligation_lines import is_bill_key
 
 CENT = Decimal("0.01")
@@ -693,6 +699,144 @@ def obligation_refs(keys, ctx: UserContext, cal: CalendarMonth) -> dict:
     }
 
 
+WEEKDAY_NAMES = (
+    "Monday",
+    "Tuesday",
+    "Wednesday",
+    "Thursday",
+    "Friday",
+    "Saturday",
+    "Sunday",
+)
+# What MITA asks when it does not know how a line is spent (2.11).
+CADENCE_QUESTIONS = {
+    rhythm_engine.ROUTINE: (
+        "How often do you usually spend on {label} (every Saturday, twice a "
+        "week…), and on which days?"
+    ),
+    rhythm_engine.OCCASIONAL: (
+        "How many times a month do you usually spend on {label}, and on which "
+        "days (weekends, Fridays…)?"
+    ),
+    rhythm_engine.UNKNOWN: "How often do you usually spend on {label}?",
+}
+SUGGESTIONS_NOTE = (
+    "Suggestions, not purchases or limits: each line's remaining money split "
+    "over the occasions still ahead — the days the user named or MITA proposed "
+    "from a frequency they stated, else their own habit (at least two purchase "
+    "days in each of at least two fully recorded months). A line with no such "
+    "evidence has no date: "
+    "its money is held and MITA asks how the user spends it. Never more than "
+    "is safe to spend (unpaid bills and savings first). Recalculated on every "
+    "read; an income class or a statistic never sets a day."
+)
+
+
+def cadence_of(cadence, line: str, rhythm: str) -> CadenceOut:
+    """A line's cadence as the tools say it, from the scheduler's."""
+    label = category_label(line).lower()
+    if cadence.source in (rhythm_engine.STATED, rhythm_engine.PROPOSED):
+        return CadenceOut(
+            rhythm=rhythm,
+            source=cadence.source,
+            occasions_per_month=cadence.occasions_per_month,
+            weekdays=[WEEKDAY_NAMES[w] for w in cadence.weekdays],
+            detail=(
+                f"{cadence.occasions_per_month} purchases this month on the days "
+                "the user named"
+                if cadence.source == rhythm_engine.STATED
+                else f"{cadence.occasions_per_month} purchases this month on dates "
+                "MITA proposed from the frequency the user gave (say they are "
+                "proposed)"
+            ),
+        )
+    if cadence.source == rhythm_engine.HISTORY:
+        counts = cadence.weekday_counts
+        top = sorted(range(7), key=lambda w: (-counts[w], w))[:2]
+        top = [w for w in top if counts[w] > 0]
+        # "mostly" only when those weekdays hold most of the purchase days
+        where = (
+            "mostly " + " and ".join(WEEKDAY_NAMES[w] + "s" for w in top)
+            if 2 * sum(counts[w] for w in top) > sum(counts)
+            else "spread over the week"
+        )
+        return CadenceOut(
+            rhythm=rhythm,
+            source="history",
+            occasions_per_month=cadence.occasions_per_month,
+            weekdays=[WEEKDAY_NAMES[w] for w in cadence.weekdays],
+            detail=(
+                f"about {cadence.occasions_per_month} times a month in the user's "
+                f"own records ({cadence.months_used} fully recorded months), "
+                f"{where}"
+            ),
+        )
+    if rhythm == rhythm_engine.RESERVE:
+        return CadenceOut(
+            rhythm=rhythm,
+            source="none",
+            detail=(
+                "irregular spending: MITA holds the money for when it is needed, "
+                "never on a date or as a daily amount"
+            ),
+        )
+    return CadenceOut(
+        rhythm=rhythm,
+        source="none",
+        detail=(
+            "MITA does not know how often the user spends this: it holds the "
+            "money with no date and suggests none"
+        ),
+        question=CADENCE_QUESTIONS.get(
+            rhythm, CADENCE_QUESTIONS[rhythm_engine.UNKNOWN]
+        ).format(label=label),
+    )
+
+
+def suggestions_out(cal: CalendarMonth) -> Optional[CalendarSuggestionsOut]:
+    found = cal.suggestions
+    if found is None:
+        return None
+    return CalendarSuggestionsOut(
+        total=money(found.total),
+        held=money(found.held),
+        safe_to_spend=optional_money(found.limit),
+        capped=found.capped,
+        days=[
+            SuggestionDayOut(
+                date=day,
+                items=[
+                    SuggestionItemOut(
+                        category=o.line,
+                        category_label=category_label(o.line),
+                        amount=money(o.amount),
+                        source=o.source,  # type: ignore[arg-type]
+                    )
+                    for o in items
+                ],
+                total=money(sum((o.amount for o in items), ZERO)),
+            )
+            for day, items in found.days.items()
+        ],
+        lines=[
+            SuggestionLineOut(
+                category=line.line,
+                category_label=category_label(line.line),
+                remaining=money(line.remaining),
+                cadence=cadence_of(line.cadence, line.line, line.rhythm),
+                occasions_left=line.occasions_left,
+                per_occasion=optional_money(line.per_occasion),
+                suggested=money(sum((o.amount for o in line.opportunities), ZERO)),
+                held=money(line.held),
+                held_reason=line.held_reason,  # type: ignore[arg-type]
+                withheld=money(line.withheld),
+            )
+            for line in found.lines
+        ],
+        note=SUGGESTIONS_NOTE,
+    )
+
+
 def calendar_month_out(
     ctx: UserContext, cal: CalendarMonth, refs: Optional[Mapping] = None
 ) -> CalendarMonthOut:
@@ -712,6 +856,7 @@ def calendar_month_out(
         reminders=[_bill_out(bill, refs) for bill in cal.reminders],
         reminder_days=REMINDER_DAYS,
         notes=_calendar_notes(ctx, cal),
+        suggestions=suggestions_out(cal),
     )
 
 
@@ -741,7 +886,12 @@ def calendar_widget_payload(
             day_lines[day.day.isoformat()] = shown
     return {
         "version": WIDGET_PAYLOAD_VERSION,
-        "month": calendar_month_out(ctx, cal, refs).model_dump(mode="json"),
+        # The 2.11 suggestions reach the model through get_calendar_month;
+        # component v5 does not draw them, so its payload stays as it was
+        # (the calendar's UI follows the model's review — the brief's order).
+        "month": calendar_month_out(ctx, cal, refs).model_dump(
+            mode="json", exclude={"suggestions"}
+        ),
         "day_lines": day_lines,
         "bill_lines": [bill.line for bill in cal.bills],
     }

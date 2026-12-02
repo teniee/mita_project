@@ -507,6 +507,7 @@ UpdatedField = Literal[
     "minimum_monthly_income",
     "regional_comparisons",
     "setup_answers",
+    "children_under_14",
 ]
 IncomeRegularity = Literal["regular", "variable"]
 PayFrequency = Literal[
@@ -527,6 +528,14 @@ class KnownProfileOut(_Out):
     )
     household_size: Optional[int] = Field(
         description="People whose spending this budget covers. Null when not stated."
+    )
+    children_under_14: Optional[int] = Field(
+        default=None,
+        description=(
+            "How many of household_size are children under 14, as the user said "
+            "(official surveys count a child as 0.3 of an adult, anyone else "
+            "after the first adult as 0.5). Null when not stated."
+        ),
     )
     monthly_savings_target: Optional[Money] = Field(
         description="Amount the user wants to save each month. Null when not stated.",
@@ -991,7 +1000,9 @@ class RegionalComparisonOut(_Out):
     limitation: str = Field(description="What the figure is not.")
 
 
-ReferenceCategory = Literal["food", "clothing", "household_energy", "fuel"]
+ReferenceCategory = Literal[
+    "food", "clothing", "household_energy", "fuel", "restaurants"
+]
 ReferenceReason = Literal[
     "no_country",
     "turned_off",
@@ -1007,6 +1018,8 @@ ReferenceReason = Literal[
     "prices_changed_too_much",
     "buyers_missing",
     "too_few_buyers",
+    "no_class",
+    "quintile_missing",
 ]
 LineReferenceReason = Literal[
     "participation_varies",
@@ -1052,10 +1065,12 @@ class ReferenceInputsOut(_Out):
 
 
 class SpendingReferenceOut(_Out):
-    """What households in the user's country spent a month on one kind of
-    spending, on average — official statistics carried to recent prices by a
-    stated method. Context, never a budget input: it sets and changes no
-    amount."""
+    """What households in the user's country (or the user's income fifth)
+    spent a month on one kind of spending, on average — official statistics
+    carried to recent prices by a stated method. Beside a line it is context;
+    as a line's ``amount_basis.reference`` (basis regional_statistics) it set
+    that line's DEFAULT amount (2.11) — a national average, never the user's
+    cost; the user's own amount replaces it."""
 
     category: ReferenceCategory
     category_label: str = Field(description="Eurostat's name for the spending.")
@@ -1091,12 +1106,32 @@ class SpendingReferenceOut(_Out):
         description="The high end (the others counted as aged 14 or over, 0.5 each).",
         pattern=MONEY_PATTERN,
     )
-    households: Optional[Literal["all_households", "households_that_buy_it"]] = Field(
+    households: Optional[
+        Literal["all_households", "households_that_buy_it", "income_fifth"]
+    ] = Field(
         default=None,
         description=(
-            "Whose average it is: every household, or (fuel) only households "
-            "that bought any."
+            "Whose average it is: every household, (fuel) only households that "
+            "bought any, or the households of the user's national income fifth "
+            "(income_fifth)."
         ),
+    )
+    income_fifth: Optional[int] = Field(
+        default=None,
+        ge=1,
+        le=5,
+        description=(
+            "For households=income_fifth: which fifth of the country's income "
+            "distribution (1 the bottom, 5 the top)."
+        ),
+    )
+    household_monthly: Optional[Money] = Field(
+        default=None,
+        description=(
+            "For the user's household as MITA counts it (income_position."
+            "adult_equivalents): a month, whole units."
+        ),
+        pattern=MONEY_PATTERN,
     )
     survey_year: Optional[int] = Field(
         default=None, description="The household budget survey wave (e.g. 2020)."
@@ -1121,11 +1156,12 @@ class SpendingReferenceOut(_Out):
 
 
 class LineRecommendationOut(_Out):
-    """What MITA would suggest for the line and on what evidence, by a fixed
-    order: the user's own amount, their recorded history, a stated purchase
-    pattern, a verified local price, official statistics, then MITA's own
-    rules. Never applied: the plan keeps its amount until the user sets
-    another one (budget_lines) and confirms a new preview."""
+    """The evidence behind the line, by a fixed order: the user's own amount,
+    a stated purchase pattern with its usual amount, their recorded history,
+    a verified local price (none exists), official statistics, then MITA's
+    own rules. Since 2.11 (economic personalization) a MITA line's amount IS
+    the first of these (fitted to the money left); a line the user set keeps
+    their amount. Nothing is saved before the user confirms the preview."""
 
     basis: RecommendationBasis = Field(
         description=(
@@ -1152,8 +1188,8 @@ class LineRecommendationOut(_Out):
     )
     differs_from_plan: bool = Field(
         description=(
-            "True when the suggestion is not the line's planned amount. Mention it "
-            "as a suggestion; never change the plan without the user's yes."
+            "True when the line's planned amount is not the evidence's amount: "
+            "scaled down to fit the money left, or a line the user set."
         )
     )
     regional_reference: Optional[SpendingReferenceOut] = Field(
@@ -1174,8 +1210,9 @@ class RecommendationSummaryOut(_Out):
     precedence: List[str] = Field(
         description=(
             "The order MITA trusts evidence in, first wins: saved obligations, "
-            "the user's own amounts, their recorded history, stated purchase "
-            "patterns, verified local prices, official statistics, MITA's rules."
+            "the user's own amounts, stated purchase patterns with their usual "
+            "amount, their recorded history, verified local prices (none), "
+            "official statistics, MITA's rules."
         )
     )
     country: Optional[str]
@@ -1203,10 +1240,193 @@ class RegionalSummaryOut(_Out):
 # left_per_day and flexible_per_day) are — and are not
 # (docs/chatgpt-app/calendar-guidance-layer.md §3).
 NO_MODEL = (
-    "An arithmetic average, not a personalized recommendation: MITA's daily "
-    "figures do not use the user's income level, country, past spending or pay "
-    "days."
+    "An arithmetic average, not a personalized recommendation: an average "
+    "weighs no day by the user's habits, income level, country or pay days "
+    "(the calendar's suggestions follow the user's own habits)."
 )
+
+
+IncomeTierName = Literal["low", "lower_middle", "middle", "upper_middle", "high"]
+
+
+class IncomeReasonOut(_Out):
+    code: str
+    text: str
+
+
+class IncomePositionOut(_Out):
+    """Where the household's income places it in its own country: the class
+    MITA's suggested amounts use (docs/chatgpt-app/economic-personalization.md).
+    A statistical position, never a judgement of the user."""
+
+    status: Literal["classified", "provisional", "not_classified"] = Field(
+        description=(
+            "classified: from the country's official income distribution; "
+            "provisional: the same with an assumption (see reasons) or from "
+            "MITA's own US thresholds; not_classified: MITA has no evidence for "
+            "a class and uses its generic shares — never say the user has a class."
+        )
+    )
+    tier: Optional[IncomeTierName] = Field(
+        default=None,
+        description=(
+            "basis official_statistics: low … high = the bottom … top fifth of "
+            "the country's income distribution (per adult equivalent). basis "
+            "mita_profile: MITA's own annual household-income thresholds (not "
+            "fifths, not equivalised), a label only. Null when not classified."
+        ),
+    )
+    income_fifth: Optional[int] = Field(
+        default=None,
+        ge=1,
+        le=5,
+        description="1 the bottom fifth … 5 the top fifth; null without official data.",
+    )
+    basis: Literal["official_statistics", "mita_profile", "none"]
+    reasons: List[IncomeReasonOut] = Field(
+        description="Why it is provisional or not classified, in plain words."
+    )
+    country: Optional[str]
+    currency: Optional[str]
+    household_size: Optional[int]
+    children_under_14: Optional[int]
+    adult_equivalents: Optional[str] = Field(
+        default=None,
+        description=(
+            "The household on the modified OECD scale (1 first adult, 0.5 each "
+            "other person aged 14+, 0.3 each child under 14), e.g. '2.1'."
+        ),
+    )
+    adult_equivalents_basis: Optional[str] = Field(
+        default=None,
+        description=(
+            "stated, one_person, others_counted_as_aged_14_plus (children not "
+            "stated) or one_adult_assumed (household size not stated)."
+        ),
+    )
+    per_adult_equivalent: Optional[Money] = Field(
+        default=None,
+        description="Monthly net income ÷ adult_equivalents.",
+        pattern=MONEY_PATTERN,
+    )
+    in_income_year_money: Optional[Money] = Field(
+        default=None,
+        description=(
+            "per_adult_equivalent at the prices of income_year (national all-items "
+            "HICP), the figure compared with the fifths' limits."
+        ),
+        pattern=MONEY_PATTERN,
+    )
+    fifth_upper_limits: List[Money] = Field(
+        default_factory=list,
+        description=(
+            "The top of the first four fifths, a month per adult equivalent, in "
+            "the user's currency, money of income_year."
+        ),
+    )
+    survey_year: Optional[int] = None
+    income_year: Optional[int] = Field(
+        default=None, description="The year whose incomes the survey measured."
+    )
+    price_year: Optional[int] = None
+    price_factor: Optional[str] = None
+    distribution_growth: Optional[str] = Field(
+        default=None,
+        description=(
+            "How much the distribution's cut-offs rose in its latest year "
+            "(median of the four, %): with price_growth, why a position against "
+            "older incomes can read one fifth too high."
+        ),
+    )
+    price_growth: Optional[str] = Field(
+        default=None,
+        description="Consumer prices over the same incomes' year (%).",
+    )
+    source: Optional[str] = None
+    method: str
+    limitation: str
+
+
+class AmountBasisOut(_Out):
+    """What a line's amount rests on (2.11). For MITA's own lines the
+    strongest evidence wins; the user's own lines are their amount."""
+
+    basis: Literal[
+        "user_amount",
+        "planned_pattern",
+        "history",
+        "regional_statistics",
+        "mita_default",
+    ] = Field(
+        description=(
+            "user_amount: the user set the line; planned_pattern: the purchases "
+            "they described × their usual amount; history: their own monthly "
+            "average on the line (at least two purchase days in each of at least "
+            "two fully recorded months); "
+            "regional_statistics: official figures for their income fifth or "
+            "their country's households (reference); mita_default: MITA's "
+            "generic share of the income (the same for every class; MITA's US "
+            "profile: its own share for the class) — not evidence about them."
+        )
+    )
+    requested: Optional[Money] = Field(
+        default=None,
+        description="What the evidence asked for before fitting the money left.",
+        pattern=MONEY_PATTERN,
+    )
+    scaled_to_fit: bool = Field(
+        description=(
+            "True when the line got less than requested because the money left "
+            "after bills, savings and the user's lines did not cover every line: "
+            "MITA's own shares give way first, then statistics, then history."
+        )
+    )
+    months: Optional[int] = Field(
+        default=None, description="For history: the complete months read."
+    )
+    detail: str = Field(description="The basis in plain words, to tell the user.")
+    reference: Optional[SpendingReferenceOut] = Field(
+        default=None, description="For regional_statistics: the statistic used."
+    )
+
+
+class CadenceOut(_Out):
+    """How often the line's money is usually spent, and where MITA knows it
+    from. A class or a statistic never sets a day: only the user's words or
+    their own history do."""
+
+    rhythm: Literal["routine", "occasional", "reserve", "unknown"] = Field(
+        description=(
+            "routine: bought again and again (groceries, fuel, transport); "
+            "occasional: a few occasions a month (eating out, outings, clothes); "
+            "reserve: irregular (medical, travel) — held, not spread over days; "
+            "unknown: a line of the user's own MITA cannot place."
+        )
+    )
+    source: Literal["stated", "proposed", "history", "none"] = Field(
+        description=(
+            "stated: days the user named; proposed: a frequency they stated, on "
+            "dates MITA proposed; history: their own recorded spending (at least "
+            "two purchase days in each of at least two fully recorded months); "
+            "none: MITA does not know — ask (question)."
+        )
+    )
+    occasions_per_month: Optional[int] = None
+    weekdays: List[str] = Field(
+        default_factory=list,
+        description=(
+            "stated/proposed: the weekdays of the line's purchase dates; "
+            "history: every weekday the user's recorded purchases fell on."
+        ),
+    )
+    detail: str
+    question: Optional[str] = Field(
+        default=None,
+        description=(
+            "When MITA does not know how the user spends this line: one short "
+            "question to ask (never assume the answer)."
+        ),
+    )
 
 
 class AllocationOut(_Out):
@@ -1275,9 +1495,11 @@ class AllocationOut(_Out):
         default=None,
         description=(
             "What the user's recorded expenses on this line averaged per month "
-            "over history.months_used complete months; null without history. A "
-            "fact to compare with (calculated from recorded history): to use it, "
-            "the user sets it as their amount (budget_lines). MITA never does."
+            "over history.months_used complete months; null without history. "
+            "Since 2.11 it is the amount of a MITA line when the habit repeats "
+            "(at least two purchase days in each of at least two fully recorded "
+            "months, amount_basis history); "
+            "a line the user set keeps their amount."
         ),
         pattern=MONEY_PATTERN,
     )
@@ -1293,9 +1515,20 @@ class AllocationOut(_Out):
     recommendation: Optional[LineRecommendationOut] = Field(
         default=None,
         description=(
-            "What MITA would suggest for this line and why (see "
-            "recommendations.precedence). A suggestion only: the line's amount is "
-            "unchanged."
+            "The evidence behind this line, in the 2.9 form (see "
+            "recommendations.precedence). Since 2.11 MITA's own lines take "
+            "their amount from it (amount_basis); the user's lines never."
+        ),
+    )
+    amount_basis: Optional[AmountBasisOut] = Field(
+        default=None,
+        description="What this line's amount rests on, and whether it was scaled to fit.",
+    )
+    cadence: Optional[CadenceOut] = Field(
+        default=None,
+        description=(
+            "How the line's money is usually spent (stated, from history, or "
+            "unknown with a question). The calendar's suggestions follow it."
         ),
     )
 
@@ -1307,6 +1540,19 @@ class NotIncludedLineOut(_Out):
         "What MITA's rules would give this line if the user says they have this "
         "spending (MITA's suggestion, not the user's amount)."
     )
+
+
+class UnfundedLineOut(_Out):
+    """One of MITA's own lines the money left could not fund at all."""
+
+    category: str
+    category_label: str = category_label_field()
+    requested: Money = money_field(
+        "What MITA asked for the line before fitting the money left."
+    )
+    basis: Literal[
+        "planned_pattern", "history", "regional_statistics", "mita_default"
+    ] = Field(description="What that request rested on (see amount_basis).")
 
 
 class PersonalizationOut(_Out):
@@ -1465,6 +1711,15 @@ class BudgetPreviewOut(_Out):
             "(budget_lines) and preview again."
         ),
     )
+    unfunded_lines: List[UnfundedLineOut] = Field(
+        default_factory=list,
+        description=(
+            "MITA's own lines that got nothing: after bills, savings and the "
+            "user's lines, the money left went to lines with stronger evidence "
+            "first (the user's purchases, their history, official figures). Not "
+            "in category_allocations; tell the user and ask what matters to them."
+        ),
+    )
     not_included_money: Optional[UnconfirmedMoneyOut] = Field(
         default=None,
         description="Where the money of not_included went (compared with keeping them).",
@@ -1491,6 +1746,15 @@ class BudgetPreviewOut(_Out):
             "How each line's recommendation was chosen: the evidence order, the "
             "household and country it assumes, and that MITA has no verified "
             "local prices."
+        ),
+    )
+    income_position: Optional[IncomePositionOut] = Field(
+        default=None,
+        description=(
+            "Where the household's income places it in its country, from "
+            "official statistics — the class MITA's own suggested amounts use. "
+            "Describe it as a statistical position (e.g. 'the second fifth of "
+            "incomes in Bulgaria'), never as a judgement."
         ),
     )
     user_set_total: Money = money_field(
@@ -2089,6 +2353,87 @@ class CalendarBillOut(_Out):
     )
 
 
+class SuggestionItemOut(_Out):
+    category: str = Field(description="The budget line (its code).")
+    category_label: str = category_label_field()
+    amount: Money = money_field(
+        "A suggested amount of the line's remaining money for this date — a "
+        "suggestion, not a purchase, a plan for the date or a limit."
+    )
+    source: Literal["stated", "proposed", "history"] = Field(
+        description=(
+            "stated: a day the user named; proposed: a date MITA proposed from a "
+            "frequency the user stated; history: the user's own habit in their "
+            "records."
+        )
+    )
+
+
+class SuggestionDayOut(_Out):
+    date: dt.date
+    items: List[SuggestionItemOut]
+    total: Money = money_field("The suggestions of the date added up.")
+
+
+class SuggestionLineOut(_Out):
+    category: str
+    category_label: str = category_label_field()
+    remaining: Money = money_field(
+        "What is left of the line this month (never below 0)."
+    )
+    cadence: CadenceOut
+    occasions_left: int = Field(description="Suggested occasions from today.")
+    per_occasion: Optional[Money] = Field(
+        default=None,
+        description="remaining ÷ occasions_left (each to the cent; they add up exactly).",
+        pattern=MONEY_PATTERN,
+    )
+    suggested: Money = money_field("The line's suggestions added up.")
+    held: Money = money_field(
+        "What is left of the line with no date: a reserve, a line MITA has no "
+        "cadence for, or one whose days this month have passed."
+    )
+    held_reason: Optional[
+        Literal["reserve", "no_cadence", "no_occasion_left", "over_safe_to_spend"]
+    ] = None
+    withheld: Money = money_field(
+        "What the suggestions leave out because unpaid bills, savings or "
+        "overspending elsewhere need it first."
+    )
+
+
+class CalendarSuggestionsOut(_Out):
+    """Spending suggestions from today, from the month's approved lines and
+    how the user spends each one (what they said, else their own history).
+    Never stored, never an expense or a confirmed purchase, recalculated on
+    every read — an expense recorded today changes the ones after it at once.
+    Apart from activity: never part of a date's amount, a total or a balance.
+    For a planned line a suggestion falls on a confirmed purchase date and is
+    that purchase re-paced to what is left — never add it to the date's
+    planned purchase (show one or the other).
+    Without evidence of how a line is spent there is no date for it: its
+    money is held and MITA asks (cadence.question)."""
+
+    total: Money = money_field("Every suggestion from today added up.")
+    held: Money = money_field("The lines' money with no date (see each line).")
+    safe_to_spend: Optional[Money] = Field(
+        default=None,
+        description=(
+            "What is safe to spend for the rest of the month (the forecast's "
+            "left_to_spend): the suggestions never add up to more."
+        ),
+        pattern=MONEY_PATTERN,
+    )
+    capped: bool = Field(
+        description="True when the suggestions were scaled down to safe_to_spend."
+    )
+    days: List[SuggestionDayOut] = Field(
+        description="Dates from today with at least one suggestion, in order."
+    )
+    lines: List[SuggestionLineOut]
+    note: str
+
+
 class CalendarMonthOut(_Out):
     year: int
     month: int
@@ -2123,6 +2468,14 @@ class CalendarMonthOut(_Out):
         description="How many days before its due date a bill is announced (a reminder, not an allocation)."
     )
     notes: List[str]
+    suggestions: Optional[CalendarSuggestionsOut] = Field(
+        default=None,
+        description=(
+            "Spending suggestions from today by category and date (2.11): from "
+            "the approved plan and how the user spends each line. Null for an "
+            "ended month or a month without a plan."
+        ),
+    )
 
 
 class CalendarViewOut(_Out):

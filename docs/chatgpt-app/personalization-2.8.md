@@ -1,5 +1,10 @@
 # MITA 2.8 — personalized onboarding and regional context (Milestone 0, 2026-11-04)
 
+> **Note 2026-12-01.** §12's "no line's amount is derived from a statistic"
+> and "history … becomes an amount only when the user sets it" were changed
+> by the owner's brief of 2026-12-01 for MITA's own lines:
+> `economic-personalization.md`.
+
 Architecture assessment written before any 2.8 code. Branch
 `feat/chatgpt-auth-ui` at `73b6921` (clean, = origin). Staging verified at
 the same time: `/health` → `{"version":"2.7.0"}`; Railway deployment

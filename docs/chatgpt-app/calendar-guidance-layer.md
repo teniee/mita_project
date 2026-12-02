@@ -1,5 +1,17 @@
 # The average left per day is a layer, not an event — calendar v5 (MCP 2.11.0)
 
+> **Update 2026-12-01 (`economic-personalization.md`).** §2's "MITA has no
+> method that personalizes a daily figure" is no longer the whole story:
+> `get_calendar_month.suggestions` now gives, per category and date from
+> today, a share of each line's remaining money on the occasions the user
+> named or their own records show (the dates they named, or the weekdays
+> their own fully recorded months show), without income or country
+> weighting — no source supports that. It is not §8's item 1 (pacing by the
+> day of the month) and only close to item 3: MITA's rhythm list, not the
+> user's word, keeps a reserve (medical, flights) undated. The "≈" average
+> of this document is unchanged and still an average; the calendar
+> component (v5) does not draw the suggestions yet (the brief's UI phase).
+
 Owner briefs of **2026-11-13** (the owner's acceptance of MCP 2.10.0 in the
 real ChatGPT staging app failed on product grounds) and **2026-11-16** (an
 equal division must not be presented as personalized advice). Implemented on
@@ -31,9 +43,9 @@ nothing scheduled" of `behavioral-budget.md` §6 (2.7.0).
 
 | Question | Finding (file) |
 |---|---|
-| Income classes | `IncomeTier` (5 tiers) in `app/services/core/income_classification_service.py`, used by `generate_budget_from_answers` (`budget_logic.py`) to weight **MITA's own suggested monthly lines**. Profiles exist only for US, US-CA/FL/NY/TX and GB; every other country (Bulgaria included) gets `DEFAULT.yaml`: USD thresholds from a fallback stub, currency ignored, MIDDLE unreachable (`regional-capability-audit.md`). With the user's own lines (F-11) and "this is what I spend on" (2.8), MITA's lines are not in the plan at all. |
-| Regional economics | 2.8/2.9: Eurostat/World Bank observations (`app/regional`, 7,047 on staging) give **references beside preview lines** (`regional_comparison`, `recommendation`), read **after** the draft's digest (`tools/budget.py`) — never an input, by the owner's 2.9 rule ("evidence order … never applied"). The calendar never reads them. |
-| Spending history | `queries/history.py` → `recorded_average` and a warning **beside preview lines** (2.8 M4). Not in any allocation, forecast or calendar figure. |
+| Income classes | `IncomeTier` (5 tiers) in `app/services/core/income_classification_service.py`, used by `generate_budget_from_answers` (`budget_logic.py`) to weight **MITA's own suggested monthly lines**. Profiles exist only for US, US-CA/FL/NY/TX and GB; every other country (Bulgaria included) gets `DEFAULT.yaml`: USD thresholds from a fallback stub, currency ignored, MIDDLE unreachable (`regional-capability-audit.md`). With the user's own lines (F-11) and "this is what I spend on" (2.8), MITA's lines are not in the plan at all. (2026-12-01, ChatGPT app: the class is the household's national income fifth — `economic-personalization.md`.) |
+| Regional economics | 2.8/2.9: Eurostat/World Bank observations (`app/regional`, 7,047 on staging) give **references beside preview lines** (`regional_comparison`, `recommendation`), read **after** the draft's digest (`tools/budget.py`) — never an input, by the owner's 2.9 rule ("evidence order … never applied"). The calendar never reads them. (2026-12-01: they set MITA's own lines' default amounts; the calendar still does not read them.) |
+| Spending history | `queries/history.py` → `recorded_average` and a warning **beside preview lines** (2.8 M4). Not in any allocation, forecast or calendar figure. (2026-12-01: a habit — at least two purchase days in each of at least two fully recorded months — sets a MITA line's amount and its suggestion days.) |
 | Spending patterns | Only what the user stated: a planned line's purchases on real dates (`spending_schedule.lay_out_line`, `purchase_dates`) — the one date-specific allocation, and it is Layer A. |
 | Pay days | `pay_frequency` / `pay_days` are stored and reported (2.8, `tools/setup.py`) and **read by no calculation**. |
 | Commitments and savings | Real and account-specific: unpaid bills (`commitments_reserved`) and savings not put aside are out of `safe_daily_limit` (R3). |
@@ -161,8 +173,9 @@ drawn only in the second layer, called an average, never a date's amount.
 Stored rows, approved budgets, the engine, layout, settlement within a line
 (R2), rebalancing, the bills reserve (R3), bills on due dates (F-8), the
 forecast, the mobile API, `day_lines` and the payload version, the 2.9
-references (still beside preview lines, never applied) and every 2.10.0 rule
-about what a date's amount is.
+references (beside preview lines, never applied — applied to MITA's own lines
+since 2026-12-01, `economic-personalization.md`) and every 2.10.0 rule about
+what a date's amount is.
 
 ## 7. Acceptance criteria → tests
 
@@ -205,7 +218,9 @@ documented formula and its own tests:
    maintenance, clothing) and show only its month, no per-day figure.
 4. **Income bands and regional references** — fixing the DEFAULT bands, or
    applying a 2.9 reference to an amount, is app-wide and was explicitly not
-   approved in 2.9.
+   approved in 2.9. (2026-12-01: the owner's brief approved both for the
+   ChatGPT app — `economic-personalization.md`; the app's onboarding still
+   uses the old bands.)
 
 ## 9. Known limits
 

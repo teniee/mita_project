@@ -79,7 +79,10 @@ UPDATE_DESCRIPTION = (
     "confirm it — ChatGPT's approximate location alone is not enough), whether "
     "their income is regular or varies, how often and on which days of the "
     "month it arrives, the least they receive in a month when it varies, "
-    "whether MITA may show regional statistics, and setup_answers: "
+    "how many of the household are children under 14 (children_under_14: "
+    "MITA places the household's income in its country's official "
+    "distribution with it), whether MITA may show regional statistics, and "
+    "setup_answers: "
     "regular_payments none ('I have no regular payments'), everyday_spending "
     "described (the user has said what they regularly spend on — MITA then "
     "budgets only the lines they confirmed), or skipped for a question they "
@@ -123,6 +126,7 @@ FIELD_PAY_DAYS = "pay_days"
 FIELD_MINIMUM = "minimum_monthly_income"
 FIELD_REGIONAL = "regional_comparisons"
 FIELD_ANSWERS = "setup_answers"
+FIELD_CHILDREN = "children_under_14"
 UPDATED_ORDER = PROFILE_FIELDS + (
     FIELD_COUNTRY,
     FIELD_REGULARITY,
@@ -131,6 +135,7 @@ UPDATED_ORDER = PROFILE_FIELDS + (
     FIELD_MINIMUM,
     FIELD_REGIONAL,
     FIELD_ANSWERS,
+    FIELD_CHILDREN,
 )
 
 # Pay days make sense only for these frequencies (how many days each takes).
@@ -206,6 +211,7 @@ def known_profile(ctx) -> KnownProfileOut:
         currency=ctx.currency if setup_queries.currency_set(ctx) else None,
         timezone=ctx.timezone if setup_queries.timezone_set(ctx) else None,
         household_size=ctx.household_size,
+        children_under_14=ctx.children_under_14,
         monthly_savings_target=optional_money(setup_queries.known_monthly_savings(ctx)),
         country=ctx.country,
         income_regularity=ctx.income_regularity,
@@ -450,6 +456,19 @@ def register(server: MCPServer, runtime: McpRuntime) -> None:
                 description="Number of people the budget covers (1-20).", ge=1, le=20
             ),
         ] = None,
+        children_under_14: Annotated[
+            Optional[int],
+            Field(
+                description=(
+                    "How many of the household are children under 14, only as the "
+                    "user said (0 when none). Needs a household_size; at most "
+                    "household_size - 1. MITA uses it to place the household's "
+                    "income in its country's official distribution."
+                ),
+                ge=0,
+                le=19,
+            ),
+        ] = None,
         monthly_savings_target: Optional[SavingsAmount] = None,
         country: Annotated[
             Optional[str],
@@ -518,6 +537,7 @@ def register(server: MCPServer, runtime: McpRuntime) -> None:
                     _valid_timezone(timezone) if timezone is not None else None
                 ),
                 setup_queries.FIELD_HOUSEHOLD: household_size,
+                FIELD_CHILDREN: children_under_14,
                 setup_queries.FIELD_SAVINGS: monthly_savings_target,
                 FIELD_COUNTRY: _valid_country(country) if country is not None else None,
                 FIELD_REGULARITY: income_regularity,
@@ -533,9 +553,10 @@ def register(server: MCPServer, runtime: McpRuntime) -> None:
             if not sent:
                 raise ValidationError(
                     "Send at least one field the user stated: monthly_net_income, "
-                    "currency, timezone, household_size, monthly_savings_target, "
-                    "country, income_regularity, pay_frequency, pay_days, "
-                    "minimum_monthly_income, regional_comparisons or setup_answers."
+                    "currency, timezone, household_size, children_under_14, "
+                    "monthly_savings_target, country, income_regularity, "
+                    "pay_frequency, pay_days, minimum_monthly_income, "
+                    "regional_comparisons or setup_answers."
                 )
             answers_sent: Dict[str, str] = sent.get(FIELD_ANSWERS, {})
             if FIELD_COUNTRY in sent and setup_queries.TOPIC_REGION in answers_sent:
@@ -553,7 +574,10 @@ def register(server: MCPServer, runtime: McpRuntime) -> None:
 
             def write(s) -> ProfileUpdateOut:
                 user = s.get(User, user_ctx.user_id)
-                profile = s.get(McpUserProfile, user_ctx.user_id)
+                # Locked: two concurrent updates (a household size and its
+                # children) are checked one after the other, never combined
+                # into a pair the 0046 CHECK refuses with an internal error.
+                profile = s.get(McpUserProfile, user_ctx.user_id, with_for_update=True)
                 had_confirmed = bool(
                     profile
                     and (
@@ -691,6 +715,32 @@ def register(server: MCPServer, runtime: McpRuntime) -> None:
                     if profile.household_size != household_size:
                         profile.household_size = household_size
                         changed.append(setup_queries.FIELD_HOUSEHOLD)
+                        if (
+                            FIELD_CHILDREN not in sent
+                            and profile.children_under_14 is not None
+                            and profile.children_under_14 > household_size - 1
+                        ):
+                            # A smaller household than its stated children:
+                            # what the user said no longer fits, so it is
+                            # forgotten rather than guessed.
+                            profile.children_under_14 = None
+                            changed.append(FIELD_CHILDREN)
+                if FIELD_CHILDREN in sent:
+                    size = profile.household_size
+                    if size is None:
+                        raise ValidationError(
+                            "children_under_14 needs the household size: ask how "
+                            "many people the budget covers and send both."
+                        )
+                    if children_under_14 > size - 1:
+                        raise ValidationError(
+                            f"children_under_14 ({children_under_14}) must leave at "
+                            f"least one person aged 14 or over in a household of "
+                            f"{size}."
+                        )
+                    if profile.children_under_14 != children_under_14:
+                        profile.children_under_14 = children_under_14
+                        changed.append(FIELD_CHILDREN)
 
                 old_country = user_ctx.country
                 if FIELD_COUNTRY in sent:

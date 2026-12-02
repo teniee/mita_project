@@ -1,5 +1,20 @@
 # Regional recommendations — rules (MCP 2.9.0)
 
+> **Changed 2026-12-01 (owner brief, `economic-personalization.md`).** The
+> rule "never applied" below is lifted for MITA's own lines only: a MITA line
+> now takes its amount from the first evidence in this order — the user's
+> stated purchases with their usual amount, then their own history (at least
+> two purchase days in each of at least two fully recorded months), then
+> official figures
+> for their national income fifth (or the country's households), then MITA's
+> generic share. The order of §1 also swaps history and a stated pattern (the
+> user's statement first). The user's own amounts, bills, savings and "that
+> is everything" are untouched; what stays unallocated changes with MITA's
+> lines (the engine never fills it); nothing is saved before the user's yes.
+> Dining out by income fifth is now used as a line's default (§4 of
+> `economic-personalization.md` says why, and that the average includes
+> households that spent nothing on it).
+
 Owner brief "Fix Backend CI and complete regional budget intelligence"
 (2026-11-09), task 3. What 2.8.0 did and did not do is in
 `regional-capability-audit.md`. This document covers what 2.9.0 adds, how,
@@ -159,12 +174,12 @@ tools), `tests_mcp/test_local_prices.py` (scenario F and the price controls):
 | Capability | Status |
 |---|---|
 | National household-spending references (food, clothing, energy, fuel) in the user's currency, with a household range | IMPLEMENTED AND VERIFIED — locally and **on staging since 2026-11-09** (`789bfb6`, deployment `20c1191f`; smoke 56/56 over public HTTPS); real-ChatGPT acceptance pending (`acceptance-2.9.0-chatgpt.md`) |
-| Evidence order per preview line, never applied | IMPLEMENTED AND VERIFIED locally |
+| Evidence order per preview line, never applied | IMPLEMENTED AND VERIFIED locally; since 2026-12-01 APPLIED to MITA's own lines (`economic-personalization.md`) |
 | Honest statement that MITA's income bands are not purchasing-power aware | IMPLEMENTED AND VERIFIED locally |
-| Currency- or PPP-aware income tiers / allocation shares | NOT IMPLEMENTED — an app-wide money-model decision for the owner |
-| Household size in MITA's own allocation | NOT IMPLEMENTED (references only; the assumption says so) |
+| Currency- or PPP-aware income tiers / allocation shares | 2026-12-01: the class is the household's national income fifth in its own currency (EU-SILC), ChatGPT app only; shares without evidence stay generic (`economic-personalization.md`) |
+| Household size in MITA's own allocation | 2026-12-01: lines set by official figures are per adult equivalent × the household's scale; generic shares still ignore it |
 | City-level figures | NOT IMPLEMENTED (no city source; no city stored) |
-| Eating out, public transport, recreation, health references | BLOCKED BY DATA (no defensible national figure; reasons above) |
+| Eating out, public transport, recreation, health references | BLOCKED BY DATA (no defensible national figure; reasons above); 2026-12-01: eating out by income fifth sets a MITA line's default, said to include households that spent nothing on it |
 | Verified local retail prices | BLOCKED BY APPROVAL — the architecture and controls are IMPLEMENTED BUT NOT INTEGRATED (`local-prices.md`) |
 | US references (BLS Consumer Expenditure Survey) | BLOCKED BY DATA/APPROVAL: series meaning unverified without a free BLS API key (the owner registers) |
 | OECD CPI | BLOCKED BY APPROVAL (licence) |

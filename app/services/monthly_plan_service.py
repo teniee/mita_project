@@ -439,6 +439,16 @@ class ProfileAllocation:
     region: Optional[str]
     # Budget lines the user set themselves (F-11), exactly as set.
     manual: Dict[str, Decimal] = field(default_factory=dict)
+    # 2.11 (economic personalization), only when the caller passed evidence:
+    # the class the shares came from ("not_classified": generic shares) and
+    # what each MITA line asked for before any scaling down to fit.
+    tier: Optional[str] = None
+    requested: Dict[str, Decimal] = field(default_factory=dict)
+
+
+# ``allocations_from_profile(income_tier=...)`` left out: the class comes from
+# the region's profile, as for the app's onboarding.
+FROM_PROFILE = object()
 
 
 def allocations_from_profile(
@@ -449,6 +459,9 @@ def allocations_from_profile(
     fixed_expenses: Optional[Dict[str, Decimal]] = None,
     manual_allocations: Optional[Dict[str, Decimal]] = None,
     replaced_buckets: Iterable[str] = (),
+    income_tier: object = FROM_PROFILE,
+    line_amounts: Optional[Dict[str, Decimal]] = None,
+    line_ranks: Optional[Dict[str, int]] = None,
 ) -> ProfileAllocation:
     """The smallest answers dict ``generate_budget_from_answers`` accepts — the
     function onboarding calls — and its result as a month's allocation.
@@ -491,8 +504,24 @@ def allocations_from_profile(
     replaced = sorted(set(replaced_buckets))
     if replaced:
         answers["replaced_buckets"] = replaced
+    evidence = None
+    if income_tier is not FROM_PROFILE or line_amounts:
+        # 2.11: the class decided from official statistics (a tier value, or
+        # None for generic shares), MITA's lines' evidence and how strong it
+        # is (1 strongest: when the money left is too little, the weakest
+        # gives way first). A keyword of its own: never part of ``answers``,
+        # which the app's routes take from a client.
+        evidence = {
+            "line_amounts": {
+                line: format(Decimal(str(amount)), "f")
+                for line, amount in sorted((line_amounts or {}).items())
+            },
+            "line_ranks": dict(sorted((line_ranks or {}).items())),
+        }
+        if income_tier is not FROM_PROFILE:
+            evidence["income_tier"] = income_tier
 
-    budget = generate_budget_from_answers(answers)
+    budget = generate_budget_from_answers(answers, evidence=evidence)
     breakdown = budget.get("discretionary_breakdown") or {}
     discretionary = {
         str(category): Decimal(str(amount))
@@ -522,6 +551,11 @@ def allocations_from_profile(
         unallocated=max(ZERO, discretionary_total - sum(discretionary.values(), ZERO)),
         region=region,
         manual=manual,
+        tier=(budget.get("income_tier") if income_tier is not FROM_PROFILE else None),
+        requested={
+            str(line): Decimal(amount)
+            for line, amount in (budget.get("discretionary_requested") or {}).items()
+        },
     )
 
 

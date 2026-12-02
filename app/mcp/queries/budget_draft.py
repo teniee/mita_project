@@ -8,8 +8,20 @@ engine (``monthly_plan_service.allocations_from_profile`` →
 Each saved obligation is planned in full on its due dates
 (``monthly_obligations.due_dates_in_month``; owner decision 2026-11-02, F-8),
 never spread over other days.
-Recorded history only produces warnings: it never changes an allocation.
-No regional cost data, no income-class labels, no LLM.
+
+Economic personalization (2.11, owner brief 2026-12-01;
+docs/chatgpt-app/economic-personalization.md): MITA's own lines — only those
+still in the plan after the user's lines, "does not apply" and the user's
+"that is everything" — take their amount from the strongest evidence
+(``queries/personalization``): purchases the user described × their usual
+amount, then the user's own history on the line (at least two complete
+months), then official statistics for the household's national income fifth
+(or every household in the country), then MITA's generic share, the same
+for every class. The class comes from the official income distribution,
+never from numbers set in another currency. Like every MITA line they are only ever
+scaled down to fit (the weakest evidence first, to the cent); the user's
+amounts, bills and savings are never touched, and what no line takes stays
+unallocated. No LLM.
 
 Personalized onboarding (2.8): when the user said the spending they described
 is what they regularly spend on (``mcp_setup_answers.everyday_spending =
@@ -51,9 +63,10 @@ from app.db.models import ScheduledExpense
 from app.mcp.categories import PLAN_LABELS, label, source_of
 from app.mcp.crypto import DraftClaims
 from app.mcp.errors import ValidationError
-from app.mcp.queries import budget_lines, ledger
+from app.mcp.queries import budget_lines, ledger, personalization
 from app.mcp.queries import setup as setup_queries
 from app.mcp.queries.periods import UserContext, month_days
+from app.services.core.engine.spending_rhythm import complete_months_before
 from app.services.core.engine.spending_schedule import (
     KIND_NOT_APPLICABLE,
     PatternError,
@@ -247,6 +260,8 @@ class BudgetDraft:
     # saved payments first due after this month (MB-1): (name, first date) —
     # saved, so the user did answer, but nothing of this month's
     starts_later: Tuple[Tuple[str, date], ...] = ()
+    # 2.11: the household's income position and each MITA line's evidence
+    evidence: Optional["personalization.Evidence"] = None
 
     @property
     def user_lines(self) -> FrozenSet[str]:
@@ -431,21 +446,25 @@ def comparable_saved_totals(
 
 
 def history_before(
-    db: Session, ctx: UserContext, year: int, month: int
+    db: Session,
+    ctx: UserContext,
+    year: int,
+    month: int,
+    first_recorded: object = personalization.READ_FIRST,
 ) -> HistorySummary:
     """Recorded spending in up to three complete months before the target,
-    counting only months on or after the user's first recorded expense."""
-    first_recorded = ledger.first_expense_day(db, ctx)
+    counting only months recorded from their first day
+    (``spending_rhythm.first_full_month``)."""
+    if first_recorded is personalization.READ_FIRST:
+        first_recorded = ledger.first_expense_day(db, ctx)
     if first_recorded is None:
         return HistorySummary(0, None, None, None)
-    months: List[Tuple[int, int]] = []
-    for back in range(HISTORY_MONTHS, 0, -1):
-        y, m = _months_after(year, month, -back)
-        if (y, m) >= (first_recorded.year, first_recorded.month) and (y, m) < (
-            ctx.today.year,
-            ctx.today.month,
-        ):
-            months.append((y, m))
+    # one window with the evidence (spending_rhythm.complete_months_before):
+    # complete months recorded from their first day, so a line never shows
+    # two different averages and a month begun part-way never reads low
+    months = complete_months_before(
+        ctx.today, first_recorded, HISTORY_MONTHS, target=(year, month)
+    )
     if not months:
         return HistorySummary(0, None, None, None)
     start = date(*months[0], 1)
@@ -661,12 +680,33 @@ def build_draft(
         unknown = tuple(
             sorted(ENGINE_BUCKETS - confirmed - set(excluded) - replaced_by_user)
         )
+    # 2.11 economic personalization: the household's class from official
+    # statistics, and each of MITA's remaining lines' evidence — what the
+    # user said, their history, statistics for their income fifth — read
+    # inside this transaction, so the save under the ledger lock rebuilds the
+    # same draft (the digest covers the amounts they produce).
+    mita_lines = ENGINE_BUCKETS - replaced_by_user - set(excluded) - set(unknown)
+    first_recorded = ledger.first_expense_day(db, ctx)  # one read, two uses
+    found = personalization.evidence(
+        db,
+        ctx,
+        lines=mita_lines,
+        patterns=patterns,
+        year=year,
+        month=month,
+        buckets=ENGINE_BUCKETS | set(lines),
+        first_recorded=first_recorded,
+        bill_categories={item.category for item in obligations},
+    )
     engine_inputs = dict(
         monthly_income=income,
         savings_goal=savings,
         region=ctx.region,
         fixed_expenses=fixed,
         manual_allocations=lines,
+        income_tier=personalization.engine_tier(found.position),
+        line_amounts=found.line_amounts,
+        line_ranks=found.line_ranks,
     )
     try:
         allocation = allocations_from_profile(
@@ -789,7 +829,7 @@ def build_draft(
         calendar_map=calendar_map,
         digest=_digest(year, month, allocation, calendar_map, replaces, kinds, asked),
         existing_plan=bool(saved),
-        history=history_before(db, ctx, year, month),
+        history=history_before(db, ctx, year, month, first_recorded),
         request=DraftRequest(
             resolved.lines,
             resolved.remove,
@@ -812,6 +852,7 @@ def build_draft(
         payments_state=payments_state,
         spending_state=spending_state,
         starts_later=starts_later,
+        evidence=found,
     )
 
 
@@ -820,11 +861,17 @@ def _compare(
 ) -> Optional[FreedMoney]:
     """``allocation`` (lines ``left_out`` removed) against ``kept`` (the same
     engine run keeping them): what they had, what the other lines gained, what
-    stayed unallocated."""
+    stayed unallocated.
+
+    A left-out line the kept run asked money for is listed even when a tight
+    month gave it nothing (with evidence, MITA's own shares give way first):
+    the user is still asked whether it applies; it freed 0.00 (independent
+    review 2026-12-02: such lines vanished from ``not_included``)."""
+    asked = kept.requested or kept.discretionary
     excluded = {
-        code: kept.discretionary[code]
+        code: kept.discretionary.get(code, ZERO)
         for code in left_out
-        if kept.discretionary.get(code, ZERO) > ZERO
+        if asked.get(code, ZERO) > ZERO
     }
     if not excluded:
         return None
