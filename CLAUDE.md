@@ -1119,7 +1119,10 @@ Rules:
   draft's digest (never the numbers). `save_monthly_budget` rebuilds the draft
   under the ledger lock and saves it only if the digest is unchanged, via
   `replace_month_plan` (goal reservations kept, transaction-generated rows
-  re-derived). History only adds warnings. Drafts live `DRAFT_TTL` (2 hours):
+  re-derived). History only adds warnings (since 2.11 a habit in the user's
+  history, their stated purchases and official figures also set MITA's own
+  lines — "Economic personalization" below; read inside the same
+  transaction, so the digest still covers them). Drafts live `DRAFT_TTL` (2 hours):
   a freshness bound only — integrity is the digest re-check under the lock,
   refused changed inputs and refused ended months. Before a first budget the
   setup step is `ask_about_obligations` (no regular payments saved); a preview
@@ -1567,9 +1570,11 @@ Rules:
     income year with HICP CP00. Bottom fifth = low … top = high. No evidence
     (no country, statistics off, a currency that is not the country's, a
     country outside Eurostat's licence) = *not classified*, said so. MITA's
-    US thresholds give only a *provisional* label (statistics on, USD); the
-    lines take the generic shares like everyone's (`engine_tier` is always
-    None). *Provisional* also when the distribution measures incomes two or
+    US thresholds give only a *provisional* label (a confirmed US country,
+    statistics on, USD); no class changes an amount (`engine_tier` is always
+    None): the lines take the default table — the code's, or for a region
+    with its own profile file (the US states) that file's lower-middle table
+    (US-CA groceries on $1,000: 84.00 against 78.00). *Provisional* also when the distribution measures incomes two or
     more years old (`incomes_older`, with `distribution_growth` against
     `price_growth`: Bulgaria's cut-offs +14.8 % in a year against 2.6 %
     prices — prices alone leave a class one fifth too high) or the price
@@ -1593,7 +1598,8 @@ Rules:
     household (dining out, clothing) says it includes households that spent
     nothing on it. Budget-survey waves that are an older wave relabelled
     (Cyprus, France, Malta "2020" = 2015) are aged by
-    `catalog.HBS_WAVE_COLLECTED`.
+    `catalog.HBS_WAVE_COLLECTED` — in both reference paths and in
+    `get_regional_context`'s stale flag (`catalog.collected_start`).
   - **MITA's own lines take the strongest evidence, the user's never
     change** (`queries/personalization`): stated purchases × usual amount
     (rank 1) → the user's history on the line, a habit: at least two
@@ -1616,7 +1622,19 @@ Rules:
     passes none). History counts only the user's currency and never a saved
     bill's category; the fuel figure (households that buy fuel) applies only
     to a fuel line the user confirmed. `/health` requires 0046's column. Evidence is read again by the save
-    under the ledger lock, so the digest re-check holds.
+    under the ledger lock, so the digest re-check holds. Evidence is read for
+    every MITA line the user's own lines do not replace — not_applicable and
+    unconfirmed lines included — so `freed_money` and
+    `not_included.would_suggest` show what MITA would really give them; the
+    draft run removes those lines before the fit (its amounts and digest do
+    not change). `recorded_average` reads the same expenses as a history
+    amount (`LineHistory.categories`: the user's currency, no payment linked
+    to a saved bill); the overall history average counts every expense in
+    the user's currency. A sentence about where lines come from never calls
+    a line set by history or stated purchases a generic share
+    (`tools/personalization.OTHER_LINES`), and whenever a statistic set a
+    line the preview states the household's scale and asks about children
+    under 14, class or not (third review, 2026-12-02).
   - **A day comes only from the user's words or their own records.**
     `spending_rhythm` (pure): cadence = a planned line's dates (stated, or
     proposed from a stated frequency) → history (a habit in the fully

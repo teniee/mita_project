@@ -1705,3 +1705,148 @@ async def test_the_fuel_figure_needs_a_car(mcp, seed, connection):
         "regional_statistics",
         "42.00",
     )
+
+
+# --- the third review (verification of 4452e26, 2026-12-02) -----------------
+
+
+async def test_lines_set_by_history_are_not_called_generic_shares(
+    mcp, seed, connection
+):
+    """F1: a grocery habit sets groceries; the class sentence names the
+    lines official figures set and says what sets the rest."""
+    await store(connection)
+    user, m, token = await person(mcp, seed, income=800)
+    await records_begin(seed, user)
+    await grocery_history(seed, user)
+    draft = await call(m, token, "preview_monthly_budget")
+    assert bases(draft)["groceries"] == "history"
+    said = " ".join(draft["assumptions"])
+    assert (
+        "Official spending figures set Clothing, Dining out; the other lines the "
+        "user's history or stated purchases where amount_basis says so" in said
+    )
+    assert "generic shares (the same for every class) the rest" not in said
+
+
+async def test_without_a_class_the_household_scale_is_said_and_asked(
+    mcp, seed, connection
+):
+    """F1: no income distribution (staging today), four people, ages not
+    stated: the national figure is per adult equivalent × 2.5 (152 × 2.5 =
+    380.00), so the preview says so and asks about children under 14."""
+    await store(connection, without={catalog.INCOME_CUTOFF})
+    _u, m, token = await person(mcp, seed, income=800, household=4)
+    draft = await call(m, token, "preview_monthly_budget")
+    assert draft["income_position"]["status"] == "not_classified"
+    groceries = lines(draft)["groceries"]
+    assert (groceries["amount"], groceries["amount_basis"]["basis"]) == (
+        "380.00",
+        "regional_statistics",
+    )
+    household = [a for a in draft["assumptions"] if a.startswith("Household:")]
+    assert len(household) == 1
+    assert "4 people = 2.5 adult equivalents" in household[0]
+    assert "the official figures use it" in household[0]
+    assert "income class" not in household[0]
+    assert "Ask how many are children under 14" in household[0]
+    assert not any("do not change with it" in a for a in draft["assumptions"])
+
+
+async def test_recorded_average_and_history_amount_read_the_same_expenses(
+    mcp, seed, connection
+):
+    """F2: a $300.00 grocery entry beside a euro habit — MITA converts
+    nothing, so neither the amount nor the recorded average counts it (was:
+    recorded 316.67 against 216.67 planned, and a warning about it)."""
+    await store(connection)
+    user, m, token = await person(mcp, seed, income=800)
+    await records_begin(seed, user)
+    await grocery_history(seed, user)
+    await seed.txn(
+        user,
+        "300.00",
+        "groceries",
+        datetime(2026, 10, 14, 12, tzinfo=timezone.utc),
+        currency="USD",
+    )
+    draft = await call(m, token, "preview_monthly_budget")
+    groceries = lines(draft)["groceries"]
+    assert (
+        groceries["amount"],
+        groceries["amount_basis"]["basis"],
+        groceries["recorded_average"],
+    ) == ("216.67", "history", "216.67")
+    assert not any(
+        w.startswith("Groceries: recorded average") for w in draft["warnings"]
+    )
+
+
+async def test_comparisons_use_the_evidence_the_line_would_get(mcp, seed, connection):
+    """F3: Bulgaria €800 — official figures give dining out 20.00 and
+    clothing 11.00. Clothing marked "does not apply" frees 11.00 (was 38.40,
+    MITA's generic share); a personalized plan's unconfirmed lines say what
+    MITA would really suggest."""
+    await store(connection)
+    _u, m, token = await person(mcp, seed, income=800)
+    plain = await call(m, token, "preview_monthly_budget")
+    assert (amounts(plain)["dining out"], amounts(plain)["clothing"]) == (
+        "20.00",
+        "11.00",
+    )
+    left_out = await call(
+        m,
+        token,
+        "preview_monthly_budget",
+        {"spending_patterns": [{"line": "clothing", "kind": "not_applicable"}]},
+    )
+    assert left_out["freed_money"]["total"] == "11.00"
+    await call(
+        m,
+        token,
+        "update_financial_profile",
+        {"setup_answers": [{"topic": "everyday_spending", "answer": "described"}]},
+    )
+    personal = await call(
+        m,
+        token,
+        "preview_monthly_budget",
+        {"spending_patterns": [{"line": "groceries", "kind": "flexible"}]},
+    )
+    would = {n["category"]: n["would_suggest"] for n in personal["not_included"]}
+    assert (would["dining out"], would["clothing"]) == ("20.00", "11.00")
+
+
+async def test_no_us_label_without_a_confirmed_country(mcp, seed, connection):
+    """F4: the app's registration stores "US" by default — not a statement —
+    so an app user in dollars who never confirmed a country gets no label."""
+    await store(connection)
+    m = mcp.at(NOON)
+    user = await seed.user(
+        currency="USD",
+        income="1000.00",
+        onboarded=True,
+        country="US",
+        tz="America/New_York",
+    )
+    token = m.token(user)
+    position = (await call(m, token, "preview_monthly_budget"))["income_position"]
+    assert (position["status"], position["tier"], position["basis"]) == (
+        "not_classified",
+        None,
+        "none",
+    )
+    assert position["reasons"][0]["code"] == "no_country"
+
+
+def test_relabelled_waves_are_stale_in_the_statistics_too():
+    """Note: get_regional_context's stale flag counts the year a budget-survey
+    figure was collected; only budget-survey datasets are affected."""
+    assert catalog.collected_start(catalog.HBS, "FR", date(2020, 1, 1)) == date(
+        2015, 1, 1
+    )
+    assert catalog.collected_start(catalog.HBS, "BG", date(2020, 1, 1)) == date(
+        2020, 1, 1
+    )
+    hicp = catalog.collected_start(catalog.HICP_ANNUAL_INDEX, "FR", date(2020, 1, 1))
+    assert hicp == date(2020, 1, 1)

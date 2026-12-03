@@ -49,10 +49,11 @@ from __future__ import annotations
 import calendar
 import hashlib
 import json
+from collections import defaultdict
 from dataclasses import dataclass, field
 from datetime import date, timedelta
 from decimal import ROUND_HALF_UP, Decimal
-from typing import Dict, FrozenSet, List, Optional, Tuple
+from typing import Dict, FrozenSet, List, Mapping, Optional, Tuple
 from uuid import UUID
 
 from sqlalchemy import select
@@ -66,7 +67,10 @@ from app.mcp.errors import ValidationError
 from app.mcp.queries import budget_lines, ledger, personalization
 from app.mcp.queries import setup as setup_queries
 from app.mcp.queries.periods import UserContext, month_days
-from app.services.core.engine.spending_rhythm import complete_months_before
+from app.services.core.engine.spending_rhythm import (
+    HISTORY_MONTHS,
+    complete_months_before,
+)
 from app.services.core.engine.spending_schedule import (
     KIND_NOT_APPLICABLE,
     PatternError,
@@ -91,7 +95,6 @@ from app.services.spending_patterns import not_applicable, stored_patterns
 
 CENT = Decimal("0.01")
 ZERO = Decimal("0.00")
-HISTORY_MONTHS = 3
 # How long a reviewed preview stays savable. Integrity does not depend on it —
 # save_monthly_budget rebuilds the draft under the ledger lock and compares the
 # digest, refuses changed inputs and a month that has ended — so this only
@@ -451,10 +454,15 @@ def history_before(
     year: int,
     month: int,
     first_recorded: object = personalization.READ_FIRST,
+    categories: Optional[Mapping[str, Decimal]] = None,
 ) -> HistorySummary:
     """Recorded spending in up to three complete months before the target,
     counting only months recorded from their first day
-    (``spending_rhythm.first_full_month``)."""
+    (``spending_rhythm.first_full_month``), in the user's own currency only
+    (MITA converts nothing). The overall average counts every expense; each
+    category's average counts what MITA's history amounts count — no
+    payment linked to a saved bill — from ``categories`` (the same window's
+    ``LineHistory.categories``) when the caller has read it."""
     if first_recorded is personalization.READ_FIRST:
         first_recorded = ledger.first_expense_day(db, ctx)
     if first_recorded is None:
@@ -469,16 +477,24 @@ def history_before(
         return HistorySummary(0, None, None, None)
     start = date(*months[0], 1)
     end = month_days(*months[-1])[1]
-    totals = ledger.totals_by_category(db, ctx, start, end)
+    totals = ledger.totals_by_category(db, ctx, start, end, own_currency_only=True)
     count = Decimal(len(months))
     overall = sum((t.total for t in totals), ZERO)
+    if categories is None:
+        categories = defaultdict(lambda: ZERO)
+        for (_day, code), amount in ledger.unlinked_daily_totals(
+            db, ctx, start, end
+        ).items():
+            if amount > ZERO:
+                categories[code] += amount
     return HistorySummary(
         months_used=len(months),
         period_start=start,
         period_end=end,
         average_monthly_spending=(overall / count).quantize(CENT, ROUND_HALF_UP),
         category_averages={
-            t.category: (t.total / count).quantize(CENT, ROUND_HALF_UP) for t in totals
+            code: (total / count).quantize(CENT, ROUND_HALF_UP)
+            for code, total in sorted(categories.items())
         },
     )
 
@@ -685,7 +701,12 @@ def build_draft(
     # user said, their history, statistics for their income fifth — read
     # inside this transaction, so the save under the ledger lock rebuilds the
     # same draft (the digest covers the amounts they produce).
-    mita_lines = ENGINE_BUCKETS - replaced_by_user - set(excluded) - set(unknown)
+    # Every MITA line the user's own lines do not replace — the draft's and
+    # those it leaves out (not_applicable, never confirmed): the comparison
+    # runs keep the latter, so freed_money and not_included.would_suggest show
+    # what MITA would really give them (independent review 2026-12-02, F3).
+    # The draft run removes them before the fit: its amounts are unchanged.
+    mita_lines = ENGINE_BUCKETS - replaced_by_user
     first_recorded = ledger.first_expense_day(db, ctx)  # one read, two uses
     found = personalization.evidence(
         db,
@@ -829,7 +850,9 @@ def build_draft(
         calendar_map=calendar_map,
         digest=_digest(year, month, allocation, calendar_map, replaces, kinds, asked),
         existing_plan=bool(saved),
-        history=history_before(db, ctx, year, month, first_recorded),
+        history=history_before(
+            db, ctx, year, month, first_recorded, found.history.categories
+        ),
         request=DraftRequest(
             resolved.lines,
             resolved.remove,

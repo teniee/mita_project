@@ -138,7 +138,12 @@ async def test_a_user_in_bulgaria_gets_bulgarian_statistics(mcp, seed, connectio
     # Yearly inflation from the World Bank, with its licence.
     yearly = stats[("consumer_price_inflation_annual", "all_items")]
     assert (yearly["period"], yearly["license"]) == ("2025", "World Bank: CC BY 4.0")
-    assert any("never change the user's budget" in n for n in result["notes"])
+    # reading changes nothing; since 2.11 the same figures can set MITA's own
+    # lines in a preview, never the user's (independent review 2026-12-02)
+    assert any(
+        "reading them changes nothing" in n and "user's own amounts never change" in n
+        for n in result["notes"]
+    )
 
 
 async def test_a_user_in_the_us_gets_oecd_and_world_bank_never_eurostat(

@@ -65,6 +65,7 @@ from app.mcp.tools.inputs import SpendingPatternIn
 from app.mcp.tools.inputs import money as money_input
 from app.mcp.writes import budget as budget_writes
 from app.regional import catalog
+from app.regional import income_position as position_engine
 from app.regional import reference as reference_engine
 from app.services.core.engine.spending_schedule import dates_are_stated, describe
 from app.services.core.engine.user_budget_lines import ENGINE_BUCKETS, MAX_LABEL_CHARS
@@ -312,8 +313,9 @@ NATIONAL_FIGURES_NOTE = (
     "MITA has no income class for the user: lines with official national "
     "figures (amount_basis regional_statistics) are national averages — over "
     "all households, or for fuel the households that buy it — never the "
-    "user's own cost; MITA's other lines are its generic shares, which do not "
-    "adjust for the currency or local prices."
+    "user's own cost; MITA's other lines take the user's history or stated "
+    "purchases where amount_basis says so, else its generic shares, which do "
+    "not adjust for the currency or local prices."
 )
 INCOME_BANDS_NOTE = (
     "MITA's income bands and shares are fixed rules: they do not adjust for "
@@ -416,8 +418,9 @@ def preview_out(
             else (
                 f"MITA has no allocation rules file of its own for {ctx.region}: "
                 "official statistics set the lines they cover "
-                "(amount_basis regional_statistics) and MITA's generic shares "
-                "(the same for every class) the rest."
+                "(amount_basis regional_statistics); "
+                + personalization_tools.OTHER_LINES
+                + "."
             )
         ),
         "Each of MITA's own lines takes its amount from the strongest evidence "
@@ -479,29 +482,43 @@ def preview_out(
             f"income they stated ({money(draft.income)}); variable_income shows "
             "what a month at their minimum would mean."
         )
-    if position is not None and position.quintile is not None:
+    classified = position is not None and position.quintile is not None
+    if classified or statistics_lines:
+        # The official figures are per adult equivalent × the household's
+        # scale whether or not there is a class (independent review
+        # 2026-12-02, F1: without a class the preview never asked).
+        if classified:
+            size, children = position.household_size, position.children_under_14
+            scale, basis = position.scale, position.scale_basis
+        else:
+            size, children = ctx.household_size, ctx.children_under_14
+            scale, basis, _ = position_engine.household(size, children)
         assumptions.append(
-            f"Household: {position.household_size or 1} "
-            f"{'person' if (position.household_size or 1) == 1 else 'people'}"
-            + (
-                f", {position.children_under_14} under 14"
-                if position.children_under_14
-                else ""
+            (
+                "Household size not stated: one adult assumed. Ask how many "
+                "people the budget covers."
+                if basis == position_engine.SCALE_SIZE_UNKNOWN
+                else f"Household: {size} {'person' if size == 1 else 'people'}"
+                + (f", {children} under 14" if children else "")
             )
-            + f" = {personalization_tools.adult_equivalents_words(position.scale)} "
-            "(modified OECD scale): the income class and the official figures "
-            "use it."
+            + f" = {personalization_tools.adult_equivalents_words(scale)} "
+            + (
+                "(modified OECD scale): the income class and the official "
+                "figures use it."
+                if classified
+                else "(modified OECD scale): the official figures use it."
+            )
             + (
                 " Ask how many are children under 14: MITA counted everyone "
                 "else as aged 14 or over."
-                if position.scale_basis == "others_counted_as_aged_14_plus"
+                if basis == position_engine.SCALE_AGES_ASSUMED
                 else ""
             )
             + (
                 " The stated monthly net income is taken as the whole "
                 "household's: if anyone else in it earns, ask for the combined "
                 "figure — without it the class reads too low."
-                if (position.household_size or 1) > 1
+                if classified and (size or 1) > 1
                 else ""
             )
         )

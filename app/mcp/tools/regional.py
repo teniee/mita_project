@@ -55,8 +55,9 @@ DESCRIPTION = (
 )
 
 NOTE_COMPARISON = (
-    "These are national averages for comparison. They never change the user's "
-    "budget: MITA's figures and the user's own amounts stay as they are."
+    "These are national averages for comparison; reading them changes nothing. "
+    "In a budget preview the same official figures can set MITA's own lines "
+    "(amount_basis regional_statistics); the user's own amounts never change."
 )
 
 

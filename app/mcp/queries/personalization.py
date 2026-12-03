@@ -165,9 +165,17 @@ def position_of(ctx: UserContext, rows: Iterable) -> IncomePosition:
         return found
     region = (ctx.region or "").upper()
     income = ctx.stated_monthly_income
+    # Only for a country the user confirmed (``ctx.country``): the app's
+    # registration stores "US" by default, which is not a statement (2.8),
+    # so a profile region must belong to the confirmed country (independent
+    # review 2026-12-02, F4).
+    confirmed = ctx.country is not None and (
+        region == ctx.country or region.startswith(ctx.country + "-")
+    )
     if (
         income is not None
         and income > 0
+        and confirmed
         and ctx.regional_context_enabled
         and setup_queries.currency_set(ctx)
         and has_own_thresholds(region)
@@ -207,6 +215,12 @@ class LineHistory:
     months: Tuple[Tuple[int, int], ...] = ()
     days: Mapping[str, Tuple[date, ...]] = field(default_factory=dict)
     totals: Mapping[str, Decimal] = field(default_factory=dict)
+    # The same spending per expense category (before mapping to lines): the
+    # preview's recorded_average reads it, so a line's recorded average and
+    # its history amount come from the same expenses (independent review
+    # 2026-12-02, F2: other currencies and linked bill payments in one and
+    # not the other gave "recorded 316.67 vs 216.67 planned").
+    categories: Mapping[str, Decimal] = field(default_factory=dict)
 
     def average(self, line: str) -> Optional[Decimal]:
         """The line's monthly average over the months read — only when it is a
@@ -250,16 +264,19 @@ def line_history(
     buckets = set(buckets)
     days: Dict[str, set] = defaultdict(set)
     totals: Dict[str, Decimal] = defaultdict(lambda: ZERO)
+    categories: Dict[str, Decimal] = defaultdict(lambda: ZERO)
     for (day, code), amount in spend.items():
         if amount <= ZERO:
             continue
         line = line_key(code, buckets)
         days[line].add(day)
         totals[line] += amount
+        categories[code] += amount
     return LineHistory(
         months=months,
         days={line: tuple(sorted(found)) for line, found in days.items()},
         totals=dict(totals),
+        categories=dict(categories),
     )
 
 

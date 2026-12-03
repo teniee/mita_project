@@ -44,6 +44,7 @@ countries (Eurostat copyright notice: data for other countries, e.g. the USA,
 from __future__ import annotations
 
 from dataclasses import dataclass
+from datetime import date
 from decimal import Decimal
 from typing import Dict, Optional, Tuple
 
@@ -160,6 +161,17 @@ HBS_WAVE_COLLECTED: Dict[Tuple[str, int], int] = {
     ("FR", 2020): 2015,
     ("MT", 2020): 2015,
 }
+
+
+def collected_start(spec: Dataset, country: str, period_start: date) -> date:
+    """When a figure was collected, for its age: a budget-survey wave that is
+    an older wave relabelled (``HBS_WAVE_COLLECTED``) is as old as that one —
+    the published period stays what the provider says."""
+    if spec.dataset.startswith("hbs_"):
+        year = HBS_WAVE_COLLECTED.get((country, period_start.year))
+        if year is not None:
+            return date(year, period_start.month, period_start.day)
+    return period_start
 
 
 def quintile_of(series_key: str) -> Optional[int]:

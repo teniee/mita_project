@@ -86,7 +86,16 @@ def regional_context(
         if key is None or (category and key != category):
             continue
         candidates.setdefault((row.indicator, key), []).append(
-            Statistic(row, spec, key, is_stale(spec, row.period_start, day))
+            Statistic(
+                row,
+                spec,
+                key,
+                is_stale(
+                    spec,
+                    catalog.collected_start(spec, row.geo_code, row.period_start),
+                    day,
+                ),
+            )
         )
     chosen: List[Statistic] = []
     for (indicator, _key), items in candidates.items():

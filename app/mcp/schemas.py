@@ -1263,8 +1263,9 @@ class IncomePositionOut(_Out):
         description=(
             "classified: from the country's official income distribution; "
             "provisional: the same with an assumption (see reasons) or from "
-            "MITA's own US thresholds; not_classified: MITA has no evidence for "
-            "a class and uses its generic shares — never say the user has a class."
+            "MITA's own US thresholds (a label: it changes no amount); "
+            "not_classified: MITA has no evidence for a class — never say the "
+            "user has a class."
         )
     )
     tier: Optional[IncomeTierName] = Field(
@@ -1365,8 +1366,9 @@ class AmountBasisOut(_Out):
             "two fully recorded months); "
             "regional_statistics: official figures for their income fifth or "
             "their country's households (reference); mita_default: MITA's "
-            "generic share of the income (the same for every class; MITA's US "
-            "profile: its own share for the class) — not evidence about them."
+            "generic share of the income (the same for every class; for a "
+            "region with its own profile file, such as a US state, that file's "
+            "default table) — not evidence about them."
         )
     )
     requested: Optional[Money] = Field(

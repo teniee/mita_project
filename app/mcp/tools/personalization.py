@@ -31,10 +31,17 @@ FIFTH_WORDS = {1: "bottom", 2: "second", 3: "middle", 4: "fourth", 5: "top"}
 
 NOT_CLASSIFIED_NOTE = (
     "MITA could not place this income in its country's distribution: no "
-    "income class. Its own lines take official national figures where they "
-    "exist (amount_basis regional_statistics), else its generic shares, which "
-    "do not adjust for the currency or local prices. Never tell the user they "
+    "income class. Its own lines take, in this order, the user's stated "
+    "purchases, their own history, official national figures where they "
+    "exist (amount_basis says which), else MITA's generic shares, which do "
+    "not adjust for the currency or local prices. Never tell the user they "
     "have an income class."
+)
+# What sets MITA's lines a statistic did not set (independent review
+# 2026-12-02, F1: lines set by history were called "generic shares").
+OTHER_LINES = (
+    "the other lines the user's history or stated purchases where "
+    "amount_basis says so, else MITA's generic shares (the same for every class)"
 )
 
 
@@ -129,7 +136,7 @@ def position_words(position, statistics_lines=()) -> str:
         if statistics_lines:
             text += (
                 f" Official spending figures set {_lines_words(statistics_lines)};"
-                " MITA's generic shares (the same for every class) the rest."
+                f" {OTHER_LINES}."
             )
         if position.status == position_engine.PROVISIONAL:
             text += (
@@ -150,15 +157,17 @@ def position_words(position, statistics_lines=()) -> str:
     if position.tier is not None:
         return (
             f"Income class: {position.tier.replace('_', ' ')}, provisional — "
-            f"{personalization.PROFILE_REASON}; a label only: MITA's own lines "
-            "use its generic shares, the same for every class."
+            f"{personalization.PROFILE_REASON}; a label only: no class changes an "
+            "amount — MITA's lines take the user's history or stated purchases "
+            "where amount_basis says so, else MITA's default shares for the "
+            "region, the same for every class."
         )
     reason = position.reasons[0] if position.reasons else "no_distribution"
     text = "Not classified: " + position_engine.REASONS.get(reason, reason) + "."
     if statistics_lines:
         text += (
             f" Official national figures for {where} set "
-            f"{_lines_words(statistics_lines)}; MITA's generic shares the rest."
+            f"{_lines_words(statistics_lines)}; {OTHER_LINES}."
         )
     return text + " Never tell the user they have an income class."
 

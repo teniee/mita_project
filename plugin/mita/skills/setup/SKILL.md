@@ -139,7 +139,9 @@ facts the user confirmed are saved.
    suggestions, never purchases or limits.
 10. **Changing how they spend later.** For a change ("I now shop twice a
     month"), preview the month with `spending_patterns`, show the new dates
-    and amounts (the monthly total stays) and save only after a yes — the
+    and amounts (a pattern with the usual amount per purchase also sets the
+    line's monthly total; without one the total stays) and save only after a
+    yes — the
     change is saved with the plan. A pattern or answer saved with
     `save_spending_patterns` or `update_financial_profile` never changes a
     saved plan by itself: preview and save the month to apply it

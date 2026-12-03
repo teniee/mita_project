@@ -427,16 +427,33 @@ Changes for people MITA does not classify (no country, statistics off, a
 non-Eurostat country, a currency that is not the country's): every income
 now gets the generic shares; before, the US-dollar stub put incomes under
 166.67 a month in "low" and over 4,800 in "upper middle"/"high". Between
-those incomes nothing changed (2.10 previews still save). GB keeps its own
-lower-middle shares at every income. The US is unchanged (provisional).
-The US: generic shares instead of the US profile's per-class ones (a US
-"low" income's groceries 90.00 → 78.00). Everyone: a habit in two or more
-fully recorded months, or stated purchases with their usual amount, now set
-MITA's line amounts.
+those incomes the shares did not change, but MITA's lines are now shared to
+the cent when they do not fit, so in a tight month a preview issued before
+this change can be refused as changed (the user previews again; a
+verification run found it in 1,763 of 3,151 random tight months). GB keeps
+its own lower-middle shares at every income. The US: the default shares
+instead of the US profile's per-class ones (a US "low" income's groceries
+90.00 → 78.00); a US state with its own profile file keeps that file's
+lower-middle table (US-CA: 84.00). Everyone: a habit (at least two purchase
+days in each of at least two fully recorded months), or stated purchases
+with their usual amount, now set MITA's line amounts.
+
+A third, read-only review verified the fixes above on `4452e26` (verdict:
+pass with notes; an engine fuzz of 28,587 runs and a scheduler fuzz of
+40,000 months found no money invariant broken) and found, fixed since:
+
+| # | Finding | Fix |
+|---|---|---|
+| F1 | Lines set by the user's history or stated purchases were called "generic shares"; without a class the household's scale (national figures × 2.5 for four people) was used but never said or asked about | `OTHER_LINES` in every such sentence; the household sentence and the children question whenever a statistic set a line |
+| F2 | `recorded_average` counted other currencies and linked bill payments, the history amount did not ("recorded 316.67 vs 216.67 planned") | both read the same expenses: the user's currency, no linked payment (`LineHistory.categories`; the overall average keeps every expense in the user's currency) |
+| F3 | `freed_money`, `not_included.would_suggest` and `not_included_money` came from runs without evidence (clothing "freed" 38.40, MITA would give 11.00) | evidence for every MITA line the user's own lines do not replace; the draft run removes the others before the fit, so its amounts and digest are unchanged |
+| F4 | The US label without a confirmed country (the app's registration stores "US") | the region must belong to the country the user confirmed |
+| F5 | Texts made untrue: "History only adds warnings" (CLAUDE.md), "the monthly total stays" (skill), "They never change the user's budget" (`get_regional_context`), "generic shares like everyone's" for US states | corrected |
+| notes | `get_regional_context` showed Cyprus', France's and Malta's "2020" shares as current; `HISTORY_MONTHS` defined twice | their stale flag counts the collected year (`catalog.collected_start`); one constant |
 
 ## 7. Tests
 
-`tests_mcp/test_economic_personalization.py` (51 tests, 59 cases): the classification
+`tests_mcp/test_economic_personalization.py` (57 tests, 65 cases): the classification
 and the references by hand on the recorded real responses; the scheduler
 (the same envelope with two habits, fuel never daily, reserves never dated,
 history only when it repeats, the cap to the cent, every cent in 28-, 29-,
@@ -450,7 +467,11 @@ unchanged, and the month boundary; and each review finding: the engine
 ignoring client keys, exact cents over 3,000 seeded months, the cap with held
 money, the wording without a class, incomes two years old, a stale price
 index, relabelled survey waves, the US label, fully recorded months and
-habits, the non-buyers caveat, the weekday wording. The tests that fail on the equal-division
+habits, the non-buyers caveat, the weekday wording; and the third review's:
+lines set by history never called generic shares, the household scale said
+and asked without a class, `recorded_average` equal to the history amount,
+comparisons with the evidence the line would get, no US label without a
+confirmed country, relabelled waves stale. The tests that fail on the equal-division
 implementation: every class assertion (the old engine gave €400 and €2,500
 the same 7.8 % groceries share), the household amounts (household size was
 read by nothing), and every suggestion (there were none).

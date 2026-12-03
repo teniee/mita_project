@@ -141,11 +141,26 @@ class CategoryTotal:
 
 
 def totals_by_category(
-    db: Session, ctx: UserContext, start: date, end: date
+    db: Session,
+    ctx: UserContext,
+    start: date,
+    end: date,
+    *,
+    own_currency_only: bool = False,
 ) -> List[CategoryTotal]:
+    """``own_currency_only``: only expenses in the user's currency (or with
+    none: the ledger's default) — for an average MITA compares with a plan,
+    since it converts nothing."""
+    query = _base_query(db, ctx, start, end)
+    if own_currency_only:
+        query = query.filter(
+            or_(
+                Transaction.currency.is_(None),
+                func.upper(Transaction.currency) == ctx.currency,
+            )
+        )
     rows = (
-        _base_query(db, ctx, start, end)
-        .with_entities(
+        query.with_entities(
             Transaction.category,
             func.coalesce(func.sum(Transaction.amount), 0),
             func.count(Transaction.id),
