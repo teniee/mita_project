@@ -160,6 +160,13 @@ dedicated task. The calendar never adds a figure that would hide them.
 
 ## The component
 
+* **MITA's suggestions** (component v6, month payload version 3, 2.11
+  economic personalization — `economic-personalization.md` §10): a dot on
+  each date where MITA suggests spending from a budget (only on the days
+  the user named or their own records show), "Suggested for this date" in
+  the date's detail line by line with why, the budgets with no date folded
+  with their question, and the next two suggestions in the inline card.
+  Never a date's amount, never in a total or the exported image.
 * **Inline card** (ChatGPT's default): the month, the average a day, left to
   spend / spent / savings kept, a compact calendar with each date's amount and a
   bar against its everyday plan, the over days, "Bill reminders" (the first

@@ -97,7 +97,8 @@ GET_DESCRIPTION = (
     "commitments, money set aside, everyday "
     "budget, spent, left, average a day, days left). Use it to answer questions "
     "about particular days ('which days was I over?', 'what is planned for "
-    "Friday?') or before show_financial_calendar. suggestions (from today): "
+    "Friday?') or before show_financial_calendar. suggestions (from today; 'when "
+    "could I buy groceries this week, and how much?'): "
     "how much of each everyday line's remaining money could go on which date, "
     "from how the user spends it — days they named, else their own habit (at "
     "least two purchase days in each of at least two fully recorded months); "
@@ -119,7 +120,10 @@ SHOW_DESCRIPTION = (
     "figure from the signed-in user's own account; the arguments only choose the "
     "month, an optional date to open on and an optional category filter, so never "
     "pass amounts. The user can pick dates, filter categories, move between months "
-    "and save the month as an image. Afterwards, add at most a short comment: the "
+    "and save the month as an image; a date with MITA's suggestions is marked, and "
+    "picking it lists how much of which budget could go on it and why ('show me "
+    "when I could buy groceries this month'). Afterwards, add at most a short "
+    "comment: the "
     "figures are on screen. For the data without the calendar, use "
     "get_calendar_month. " + READ_ONLY_DISCLAIMER
 )

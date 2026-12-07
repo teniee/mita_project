@@ -31,7 +31,7 @@ Dependencies: ``requirements-mcp-render.txt`` (playwright 1.50.0, Pillow) and
 ``playwright install chromium webkit``. MCP CI installs them and sets
 ``MITA_RENDERING_REQUIRED=1``, which turns a missing dependency into a
 failure instead of a skip. ``MITA_CALENDAR_SHOTS`` = a directory keeps
-screenshots (``docs/chatgpt-app/review/calendar-v5/``); ``MITA_AXE`` = an
+screenshots (``docs/chatgpt-app/review/calendar-v6/``); ``MITA_AXE`` = an
 ``axe.min.js`` (axe-core 4.10) adds WCAG 2.2 AA checks; ``MITA_SETTLE_SCALE``
 stretches the harness's fixed waits on a slow machine.
 """
@@ -1218,7 +1218,7 @@ async def test_the_rendered_calendar_keeps_activity_and_guidance_apart(mcp, seed
     result = await asyncio.to_thread(
         bridge.call, "show_financial_calendar", {"year": 2026, "month": 11}
     )
-    assert result["_meta"]["mita/calendar"]["version"] == 2
+    assert result["_meta"]["mita/calendar"]["version"] == 3
     await asyncio.to_thread(_review_with_coffee, harness, bridge, result)
     # the component asked only for MITA's two read tools
     assert set(bridge.calls) <= {
@@ -1359,3 +1359,239 @@ async def test_the_last_day_shows_what_is_left_today(mcp, seed):
         bridge.call, "show_financial_calendar", {"year": 2026, "month": 11}
     )
     await asyncio.to_thread(_review_last_day, harness, bridge, result)
+
+
+# --- component v6: MITA's suggestions (2.11 economic personalization) ---------
+
+SUGGESTED = """() => [...document.querySelectorAll('.grid .cell[data-date]')].map(c => ({
+  date: c.dataset.date, marked: c.dataset.suggested === 'true',
+  dot: !!c.querySelector('.sdot'), label: c.getAttribute('aria-label') || ''}))"""
+DETAIL_ROWS = """() => [...document.querySelectorAll('#day-suggestions > ul.billrows > li')]
+  .map(li => ({name: li.querySelector('.nm').textContent.trim(),
+               amount: li.querySelector('.amtc').textContent.trim(),
+               why: li.querySelector('.sub').textContent.trim()}))"""
+
+
+def euro(value: str) -> str:
+    return f"€{D(value):,.2f}"
+
+
+def _review_suggestions(harness, bridge, result: dict) -> None:
+    month = result["_meta"]["mita/calendar"]["month"]
+    found = month["suggestions"]
+    by_date = {d["date"]: d["items"] for d in found["days"]}
+    assert by_date, "the scenario has suggestions to draw"
+    held = [line for line in found["lines"] if line["held"] != "0.00"]
+    groceries = {
+        date
+        for date, items in by_date.items()
+        if any(i["category"] == "groceries" for i in items)
+    }
+    first_date = sorted(by_date)[0]
+    first = by_date[first_date][0]
+    quiet = next(
+        d["date"]
+        for d in month["days"]
+        if d["day_kind"] != "past" and d["date"] not in by_date
+    )
+    widget = calendar_html()
+    with sync_playwright() as p:
+        chromium = p.chromium.launch()
+        webkit = p.webkit.launch()
+        try:
+            for engine, viewport, phone, theme in (
+                (chromium, DESKTOP, False, "light"),
+                (chromium, DESKTOP, False, "dark"),
+                (webkit, PHONE, True, "light"),
+                (webkit, NARROW, True, "dark"),
+            ):
+                where = f"{'phone' if phone else 'desktop'} {viewport['width']} {theme}"
+                host = harness.HostPage(
+                    engine,
+                    bridge,
+                    widget,
+                    result,
+                    {},
+                    viewport=viewport,
+                    mobile=phone,
+                    theme=theme,
+                )
+                host.wait_for(".inline")
+                host.settle(400)
+                # inline: the next suggestion, and a mark per suggested date
+                nxt = text_of(host, "#next-suggested")
+                assert first["category_label"] in nxt, (where, nxt)
+                assert euro(first["amount"]) in nxt, (where, nxt)
+                marks = host.frame.evaluate(
+                    "() => document.querySelectorAll('.mini .msugg').length"
+                )
+                assert marks == len(by_date), where
+                fit = host.frame.evaluate(harness.NARROW_FIT)
+                assert fit["overflow"] <= 0 and not fit["cut"], (where, fit)
+                keep(host, f"suggestions-inline-{where.replace(' ', '-')}", full=True)
+                host.frame.click("#open-full")
+                host.wait_for(".full")
+                host.settle(400)
+                # a mark exactly on the suggested dates; every suggestion in
+                # the date's label with every cent; never the date's amount
+                drawn = host.frame.evaluate(SUGGESTED)
+                assert {c["date"] for c in drawn if c["marked"]} == set(by_date), where
+                for cell in drawn:
+                    assert cell["dot"] == cell["marked"], (where, cell["date"])
+                    for item in by_date.get(cell["date"], ()):
+                        words = f"{item['category_label']} {euro(item['amount'])}"
+                        assert words in cell["label"], (where, cell["label"])
+                amounts = shown(host)
+                assert not [d for d in by_date if int(d[-2:]) in amounts], where
+                # a suggested date's detail: line by line, exact, with why
+                host.frame.click(f"#day-{first_date}")
+                host.settle(300)
+                rows = host.frame.evaluate(DETAIL_ROWS)
+                assert [(r["name"], r["amount"]) for r in rows] == [
+                    (i["category_label"], euro(i["amount"]))
+                    for i in by_date[first_date]
+                ], where
+                assert all(r["why"] for r in rows), rows
+                keep(host, f"suggestions-{where.replace(' ', '-')}")
+                # a date with none says so; the budgets with no date, folded
+                host.frame.click(f"#day-{quiet}")
+                host.settle(300)
+                detail = text_of(host, "#day-suggestions")
+                assert "No suggestion for this date" in detail, (where, detail)
+                if held:
+                    summary = text_of(host, "#day-suggestions details.held summary")
+                    assert summary.startswith("No date yet:"), (where, summary)
+                    assert f"{len(held)} budget" in summary, (where, summary)
+                    host.frame.click("#day-suggestions details.held summary")
+                    host.settle(150)
+                    opened = text_of(host, "#day-suggestions details.held")
+                    for line in held:
+                        assert line["category_label"] in opened, (where, opened)
+                        assert euro(line["held"]) in opened, (where, opened)
+                        question = line["cadence"].get("question")
+                        if question:
+                            assert question in opened, (where, question)
+                # under a filter, only that budget's dates are marked
+                set_filter(host, "Groceries")
+                marked = {
+                    c["date"] for c in host.frame.evaluate(SUGGESTED) if c["marked"]
+                }
+                assert marked == groceries, where
+                set_filter(host, None)
+                accessible(host, where)
+                fit = host.frame.evaluate(harness.NARROW_FIT)
+                assert fit["overflow"] <= 0 and not fit["cut"], (where, fit)
+                if not phone and theme == "light":
+                    # the exported image shows activity and the average only
+                    texts = [f["t"] for f in export(host)]
+                    assert not [t for t in texts if "uggest" in t], texts
+                no_console_error(host)
+                host.close()
+        finally:
+            chromium.close()
+            webkit.close()
+
+
+async def test_the_calendar_draws_mitas_suggestions_as_marks_and_lists(
+    mcp, seed, connection
+):
+    """Component v6 (2.11 economic personalization, owner brief 2026-12-01
+    §10, after the model's independent reviews): MITA's suggestions —
+    groceries on the user's own Wednesdays and Saturdays, dining out on their
+    Fridays — drawn exactly as MITA sends them: a mark on each suggested date
+    and nowhere else (under a filter, only that budget's), each suggestion in
+    the date's label and its detail with every cent and why, the budgets with
+    no date folded with their question; never a date's amount and never in
+    the exported image. Phone (WebKit 390 and 320 px) and desktop (Chromium),
+    light and dark."""
+    from tests_mcp import test_economic_personalization as ep
+
+    harness = _harness()
+    loop = asyncio.get_running_loop()
+    await ep.store(connection)
+    user, m, token = await ep.person(mcp, seed, income=800)
+    await ep.records_begin(seed, user)
+    await ep.grocery_history(seed, user)
+    await ep.dining_fridays(seed, user)
+    await ep.save(m, token, await ep.call(m, token, "preview_monthly_budget"))
+    bridge = InProcessBridge(loop, m, token)
+    result = await asyncio.to_thread(bridge.call, "show_financial_calendar", {})
+    await asyncio.to_thread(_review_suggestions, harness, bridge, result)
+
+
+def _review_re_paced(harness, bridge, result: dict) -> None:
+    month = result["_meta"]["mita/calendar"]["month"]
+    by_date = {d["date"]: d["items"] for d in month["suggestions"]["days"]}
+    assert [i["amount"] for i in by_date["2026-12-12"]] == ["30.00"]
+    widget = calendar_html()
+    with sync_playwright() as p:
+        webkit = p.webkit.launch()
+        try:
+            host = harness.HostPage(
+                webkit, bridge, widget, result, {}, viewport=PHONE, mobile=True
+            )
+            host.wait_for(".inline")
+            host.frame.click("#open-full")
+            host.wait_for(".full")
+            host.settle(400)
+            # one figure per purchase: the cell holds what the plan now has
+            # on the 12th (the 20.00 over on the 5th came out of it), and the
+            # suggestion is that same money, said to be the reviewed 50.00
+            # re-paced — never 50.00 + 30.00 or 30.00 + 30.00
+            assert shown(host)[12] == "30.00"
+            host.frame.click("#day-2026-12-12")
+            host.settle(300)
+            rows = host.frame.evaluate(DETAIL_ROWS)
+            assert [(r["name"], r["amount"]) for r in rows] == [("Groceries", "€30.00")]
+            assert rows[0]["why"] == (
+                "on the days you named — €50.00 planned, re-paced to what is left"
+            )
+            detail = text_of(host, "#day-detail")
+            assert "€80.00" not in detail and "€60.00" not in detail
+            accessible(host, "phone, a re-paced purchase")
+            no_console_error(host)
+            host.close()
+        finally:
+            webkit.close()
+
+
+async def test_a_re_paced_purchase_says_so_and_is_never_added(mcp, seed, connection):
+    """Groceries "every Saturday, about €50" (December: 4 × 50.00); €70 spent
+    on Saturday the 5th, seen on Monday the 7th. The line settles itself: the
+    20.00 over comes out of the 12th, which now holds 30.00 — the cell's
+    amount AND the date's suggestion (one engine, one figure), said to be
+    the reviewed 50.00 re-paced; never two figures added together."""
+    from datetime import datetime, timezone
+
+    from tests_mcp import test_economic_personalization as ep
+
+    harness = _harness()
+    loop = asyncio.get_running_loop()
+    await ep.store(connection)
+    _user, m, token = await ep.person(mcp, seed, income=800)
+    weekly = {
+        "line": "groceries",
+        "kind": "planned",
+        "frequency": "weekly",
+        "weekdays": ["saturday"],
+        "typical_amount": "50.00",
+    }
+    draft = await ep.call(
+        m, token, "preview_monthly_budget", {"spending_patterns": [weekly]}
+    )
+    await ep.save(m, token, draft)
+    monday = mcp.at(datetime(2026, 12, 7, 10, 0, tzinfo=timezone.utc))
+    await ep.call(
+        monday,
+        token,
+        "add_transaction",
+        {
+            "amount": "70.00",
+            "category": "groceries",
+            "date": "2026-12-05",
+            "idempotency_key": "groceries-2026-12-05-rendered",
+        },
+    )
+    bridge = InProcessBridge(loop, monday, token)
+    result = await asyncio.to_thread(bridge.call, "show_financial_calendar", {})
+    await asyncio.to_thread(_review_re_paced, harness, bridge, result)

@@ -521,7 +521,10 @@ NOTE_MONTH_ENDED = "The month has ended, so there is no daily average for it."
 # (MCP 2.10.0, component v4): ``day_lines`` carry what is scheduled on a date,
 # never a flexible budget's stored share. A component written for another
 # version refuses the payload instead of drawing it with the wrong meaning.
-WIDGET_PAYLOAD_VERSION = 2
+# Version 3 (2.11 economic personalization, component v6): the month carries
+# ``suggestions`` — drawn as a mark on a date and a list in its detail, never
+# as a date's amount.
+WIDGET_PAYLOAD_VERSION = 3
 
 
 def calendar_summary_out(cal: CalendarMonth) -> CalendarSummaryOut:
@@ -886,12 +889,9 @@ def calendar_widget_payload(
             day_lines[day.day.isoformat()] = shown
     return {
         "version": WIDGET_PAYLOAD_VERSION,
-        # The 2.11 suggestions reach the model through get_calendar_month;
-        # component v5 does not draw them, so its payload stays as it was
-        # (the calendar's UI follows the model's review — the brief's order).
-        "month": calendar_month_out(ctx, cal, refs).model_dump(
-            mode="json", exclude={"suggestions"}
-        ),
+        # Version 3: the month as get_calendar_month returns it, suggestions
+        # included (component v6 draws them once the model passed review).
+        "month": calendar_month_out(ctx, cal, refs).model_dump(mode="json"),
         "day_lines": day_lines,
         "bill_lines": [bill.line for bill in cal.bills],
     }

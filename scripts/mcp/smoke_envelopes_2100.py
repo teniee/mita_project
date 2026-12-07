@@ -59,7 +59,7 @@ from _target_guard import ProductionTargetError, assert_writable_target  # noqa:
 from e2e_v2 import PASSED, Session, check, cleanup, connect  # noqa: E402
 
 VERSION = "2.11.0"
-COMPONENT = "ui://mita/financial-calendar-v5.html"
+COMPONENT = "ui://mita/financial-calendar-v6.html"
 COMPONENT_FILE = (
     Path(__file__).resolve().parents[2] / "app/mcp/ui/financial_calendar.html"
 )
@@ -133,7 +133,7 @@ async def run(base: str, database_url: Optional[str]) -> None:
                 'el("span", { class: "guide num"' in html
                 and 'role: "switch"' in html
                 and '"data-amount": guide' not in html
-                and "var PAYLOAD_VERSION = 2;" in html,
+                and "var PAYLOAD_VERSION = 3;" in html,
             )
             description = tools["get_calendar_month"].description or ""
             check(

@@ -52,7 +52,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 from _target_guard import ProductionTargetError, assert_writable_target  # noqa: E402
 from e2e_v2 import PASSED, Session, check, cleanup, connect  # noqa: E402
 
-COMPONENT = "ui://mita/financial-calendar-v5.html"
+COMPONENT = "ui://mita/financial-calendar-v6.html"
 COMPONENT_FILE = (
     Path(__file__).resolve().parents[2] / "app/mcp/ui/financial_calendar.html"
 )

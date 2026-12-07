@@ -201,9 +201,9 @@ Limits that remain, stated wherever the figures appear:
 * **The mobile app is unchanged.** The engine stays one function; only the
   ChatGPT draft passes the new evidence. Wiring the app is a follow-up for
   the owner (the app is legacy, 2026-11-04 brief).
-* **Calendar UI after the model.** This change adds the scheduler's data to
-  the calendar tools; component v5 is untouched until the model passes
-  review (the brief's order).
+* **Calendar UI after the model.** The scheduler's data reached the
+  calendar tools first; once the model passed three independent reviews,
+  component v6 draws the suggestions (§10).
 
 ## 5. The model as built
 
@@ -235,7 +235,7 @@ spending rhythm (spending_rhythm, pure) on the SAME approved lines
    suggestions from today = remaining ÷ occasions ahead (to the cent),
    capped by what is safe to spend (bills and savings first)
         ▼
-get_calendar_month.suggestions (data; component v5 unchanged until the UI phase)
+get_calendar_month.suggestions (data) → component v6: a mark on a date, a list in its detail
 ```
 
 ### 5.1 Income position (`app/regional/income_position.py`, pure)
@@ -345,12 +345,17 @@ groceries 122.79 / 144.41 / 164.09 / 168.24 / 181.97, clothing 3.53 →
   dates of the month; only weekdays, never days of the month or paydays;
   equal amounts per occasion (to the cent); "proposed" dates are MITA's even
   spacing of a frequency the user stated.
-* **No double counting.** For a planned line the suggestions fall on its
-  confirmed purchase dates: each is that purchase re-paced to what is left
-  (€50.00 planned, €43.34 suggested after an overspend), never an extra
-  amount. The calendar's `purchases` / `planned_scheduled` keep the reviewed
-  amounts; `suggestions.total` is never added to them — a view shows one or
-  the other for a date (the UI phase decides which).
+* **No double counting, one figure per purchase.** For a planned line the
+  suggestions fall on its confirmed purchase dates and follow the plan as it
+  is stored now — the line settles itself (R2: an overspend on one purchase
+  comes out of the next), so what is left is split in proportion to the
+  stored amounts on the dates ahead (equal to them when they hold exactly
+  what is left; money left on a past date spreads over the dates ahead).
+  The rendered calendar caught the first version: 30.00 in a date's cell
+  beside an even 43.34 suggestion for the same purchase. `purchases` keeps
+  the reviewed amount (50.00), which the date's detail names ("€50.00
+  planned, re-paced to what is left"); `suggestions.total` is never added to
+  what is scheduled.
 
 ### 5.5 Persona results (real statistics, fictional people, 1 December 2026)
 
@@ -380,7 +385,10 @@ and November are read); a user who says "every Tuesday" gets 4.00 on each of Dec
 Tuesdays (the middle fifth's 20.00). €200 of fuel with nothing said or
 recorded is never 31 × €6.45: it is held, and MITA asks how often. Groceries
 "every Saturday, about €50" are 4 × 50.00; after €70 on the 5th, the 130.00
-left is 43.34 + 43.33 + 43.33 on the Saturdays ahead.
+left is 30.00 + 50.00 + 50.00 on the Saturdays ahead — the plan's own
+settlement (the 20.00 over comes out of the next Saturday), which the
+suggestions follow; after €40 instead, the 160.00 left is 53.34 + 53.33 +
+53.33.
 
 ## 6. Independent review (2026-12-02) and what it changed
 
@@ -502,8 +510,8 @@ household-of-four tests; `test_budget_plan.py::test_recorded_history_sets_mitas_
   stale and the income position is provisional (`prices_old`) until the new
   series is ingested (§9).
 * The averages of 2.11 (`left_per_day`, `flexible_per_day`) are unchanged
-  and still include reserve lines; separating reserves from the "≈" layer is
-  a calendar decision for the UI phase.
+  and still include reserve lines; whether the "≈" layer stays on every date
+  beside the suggestions is an owner decision (§9, G2-P3).
 * A history cadence can ask for more occasions than a month has of that
   weekday (five Mondays a month in the records, four in December): the
   money is split over the dates the month has.
@@ -517,6 +525,20 @@ household-of-four tests; `test_budget_plan.py::test_recorded_history_sets_mitas_
   stated choice, not evidence.
 
 ## 9. Open for the owner
+
+New with the calendar (component v6, §10):
+
+* **The "≈" average on every date.** It stays as approved in 2.11 (with its
+  switch), so a marked Wednesday reads "≈17.49" in its cell and "Groceries
+  €24.08" in its detail — two daily figures of different kinds. Options:
+  keep it; turn it off by default when MITA has suggestions for the month;
+  or show it only on dates without a suggestion.
+* **Text density** (the brief's UX item 3). The date's detail now starts
+  with what MITA suggests for it, but the 2.11 texts that say the average is
+  an average (the owner's brief of 2026-11-16, checked by the acceptance
+  script) stay in full below it. Folding them behind "How is this worked
+  out?" would shorten every date; it changes owner-approved wording, so it
+  waits for a decision.
 
 New from the 2026-12-02 reviews:
 
@@ -551,3 +573,63 @@ From the first version of this document:
    passes no evidence); wiring it is app-wide.
 6. **US income distribution** (Census CPS ASEC, public domain) to replace
    MITA's unverified US thresholds.
+
+## 10. The calendar: component v6
+
+Owner brief §10 ("after the model passes independent review and
+deterministic tests, connect it to the calendar with progressive
+disclosure, readable day details and proper mobile interactions"),
+`ui://mita/financial-calendar-v6.html`, month payload version 3:
+
+* **The same figures as the model.** The payload carries exactly
+  `get_calendar_month.suggestions` (tested equal); the component formats
+  them and computes none.
+* **A mark, never an amount.** A date with a suggestion gets a dot beside
+  its number (inline and fullscreen) and "MITA suggests Groceries €24.08
+  (suggestions, not purchases or limits)" in its label for screen readers.
+  The date's amount stays activity only — recorded and scheduled — and the
+  exported image is unchanged. Under a category filter only that budget's
+  dates are marked.
+* **Day details, line by line.** Picking today or a date ahead opens
+  "Suggested for this date": each budget with its amount to the cent and
+  why (the days the user named, MITA's proposed dates for a stated
+  frequency, or their own records — "about 9 times a month"). On a planned
+  purchase's date whose amount moved, the row names the reviewed amount
+  ("€50.00 planned, re-paced to what is left"). A date without one says so.
+* **Progressive disclosure.** The budgets MITA gives no date are folded —
+  "No date yet: 7 budgets, €260.60" — and open to each budget's held amount
+  and the question that would date it ("How often do you usually spend on
+  fuel (every Saturday, twice a week…), and on which days?"). The inline
+  card adds one line: the next two suggestions.
+* **Mobile.** Tapping a date scrolls its detail into view with the
+  suggestions first; the dot keeps its place at 320 px; no nested scrolling
+  (OpenAI's inline-card rules).
+* **The model sees the selection.** The widget's context for ChatGPT names
+  the selected date's suggestions.
+* Tests: `tests_mcp/test_calendar_rendering.py` —
+  `test_the_calendar_draws_mitas_suggestions_as_marks_and_lists` (Chromium
+  and WebKit, 1280 / 390 / 320 px, light and dark, axe-core WCAG 2.2 AA;
+  every suggestion drawn with every cent on its date and nowhere else, the
+  filter, the folded list with its questions, nothing in the image) and
+  `test_a_re_paced_purchase_says_so_and_is_never_added` (one figure per
+  purchase after an overspend). Screenshots:
+  `docs/chatgpt-app/review/calendar-v6/`.
+
+### 10.1 How the owner can check it in ChatGPT (after an authorised deploy)
+
+A stated pattern gives suggestions at once — no history needed (a fictional
+account, Europe/Sofia, EUR):
+
+1. "I earn €1,500 a month and want to save €200." then "I buy groceries
+   every Saturday, about €50, and eat out on Fridays, about €20." Save the
+   budget MITA previews.
+2. "Show me when I could buy groceries this month." — the calendar opens
+   with a dot on every Saturday and Friday from today; nothing else marked.
+3. Pick a Saturday: "Suggested for this date — Groceries €50.00, on the
+   days you named". Pick a Monday: "No suggestion for this date". Open "No
+   date yet": each other budget with the question MITA would ask.
+4. "I spent €70 on groceries today" (on a Saturday), then open the next
+   Saturday: €30.00 in its cell and in its suggestion, "€50.00 planned,
+   re-paced to what is left" — one figure, never two added together.
+5. "When could I buy groceries this week, and how much?" — ChatGPT answers
+   from the same suggestions, without inventing other days.

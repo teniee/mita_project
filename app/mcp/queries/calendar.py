@@ -912,6 +912,14 @@ def build_calendar(
     suggestions = None
     if plan_generated and position != "past":
         history = history or {}
+        # a planned line's money on each date as the stored plan holds it
+        # (with the line's own settlement), which its suggestions follow
+        held_on: Dict[str, Dict[date, Decimal]] = defaultdict(
+            lambda: defaultdict(lambda: ZERO)
+        )
+        for (day, code), amount in planned.items():
+            if kinds.get(code) == "planned":
+                held_on[line_key(code, buckets)][day] += amount
         items = [
             LineInput(
                 line=line.key,
@@ -926,6 +934,11 @@ def build_calendar(
                 dates_stated=not any(p.proposed for p in line.purchases),
                 history=history.get(line.key, NO_CADENCE),
                 spent_today=spent_on[(today, line.key)] > ZERO,
+                purchase_amounts=(
+                    tuple(sorted(held_on[line.key].items()))
+                    if line.spending_type == "planned"
+                    else ()
+                ),
             )
             for line in lines
             if line.group == GROUP_EVERYDAY and line.planned > ZERO

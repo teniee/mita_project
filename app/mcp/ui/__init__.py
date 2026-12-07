@@ -37,8 +37,12 @@ from app.mcp.config import McpSettings
 # (2.11.0, 2026-11-13): the average left per day back on today and the dates
 # ahead as a labelled layer of its own (never an amount a date holds, never
 # called a recommendation), a switch to hide it, cents kept on a phone (€1.50
-# was drawn as "2").
-CALENDAR_URI = "ui://mita/financial-calendar-v5.html"
+# was drawn as "2"). v6 (2.11 economic personalization, owner brief
+# 2026-12-01, after the model's independent reviews): MITA's suggestions — a
+# mark on each date with one, the date's suggestions line by line in its
+# detail, the budgets with no date folded with their question; reads the
+# version 3 month payload only.
+CALENDAR_URI = "ui://mita/financial-calendar-v6.html"
 CALENDAR_FILE = Path(__file__).with_name("financial_calendar.html")
 DISPLAY_MODES = ("inline", "fullscreen")
 
@@ -50,9 +54,12 @@ CALENDAR_DESCRIPTION = (
     "purchases, saved bills due); on today and the dates ahead, apart from that, the "
     "flexible budgets' average left per day (an average of what is left, not a "
     "recommendation, a purchase or a plan for the date, and never part of what is "
-    "scheduled); the categories and the month's summary. The user can pick a date, "
-    "filter by category, hide the daily average, change month and save an image. "
-    "Do not repeat every figure; answer the user's questions with MITA's tools."
+    "scheduled); a mark on each date with MITA's suggestions — how much of a budget "
+    "could go on it, from the days the user named or their own records, listed in "
+    "the date's detail (suggestions, never purchases or limits); the categories and "
+    "the month's summary. The user can pick a date, filter by category, hide the "
+    "daily average, change month and save an image. Do not repeat every figure; "
+    "answer the user's questions with MITA's tools."
 )
 
 

@@ -7,8 +7,14 @@
 <title>MITA financial calendar</title>
 <!--
   MITA's financial calendar, an MCP Apps component (io.modelcontextprotocol/ui).
-  Served by app/mcp/ui as ui://mita/financial-calendar-v5.html; rules in that
+  Served by app/mcp/ui as ui://mita/financial-calendar-v6.html; rules in that
   module and in docs/chatgpt-app/financial-calendar.md:
+  * MITA's suggestions (v6, month payload version 3): how much of a budget
+    could go on a date from today, only on the days the user named or their
+    own records show — a mark on the date, words in its label, a list in its
+    detail; never a date's amount, never in a total, never a purchase; the
+    budgets with no date are listed folded, with the question that would
+    give them one (docs/chatgpt-app/economic-personalization.md);
   * two layers, never merged (docs/chatgpt-app/calendar-guidance-layer.md).
     Activity: a date's amount is what was recorded on it and what is
     scheduled for it (planned purchases, saved bills due) — nothing else. A
@@ -331,6 +337,18 @@ h1,h2,h3,p,dl,dd,ul{margin:0}
 .billrows .nm>span{overflow-wrap:anywhere}
 .billrows .amtc{font-weight:650;white-space:nowrap;text-align:right}
 .billrows .sub{grid-column:1/-1;display:flex;flex-wrap:wrap;align-items:center;gap:4px 8px;font-size:12.5px;color:var(--color-text-secondary)}
+/* MITA's suggestions: a mark on the date, a list in its detail — never an amount */
+.sdot{display:inline-block;flex:none;width:7px;height:7px;border-radius:50%;background:var(--mita-teal-ink);vertical-align:middle}
+.cell .dn{display:inline-flex;align-items:center;gap:3px}
+.cell.today .sdot{background:var(--mita-navy)}
+.mcell .msugg{position:absolute;right:13px;top:4px;width:6px;height:6px;border-radius:50%;background:var(--mita-teal-ink)}
+.mcell.today .msugg{background:var(--mita-navy)}
+.next{margin-top:10px;font-size:13px;line-height:1.5;color:var(--color-text-primary)}
+.next .sdot{margin:0 7px 1px 0}
+.sugg .note{margin-top:6px}
+.sugg details.held{margin-top:10px;font-size:13px;color:var(--color-text-secondary)}
+.sugg details.held summary{cursor:pointer;padding:7px 0;font-weight:650;color:var(--color-text-primary)}
+.sugg details.held summary::marker{color:var(--color-text-secondary)}
 .split{display:grid;gap:2px;margin-top:8px;font-size:13px;color:var(--color-text-secondary)}
 .split div{display:flex;justify-content:space-between;gap:12px}
 .split div.eq{border-top:1px dashed var(--color-border-primary);padding-top:4px;margin-top:2px;color:var(--color-text-primary);font-weight:650}
@@ -399,7 +417,7 @@ h1,h2,h3,p,dl,dd,ul{margin:0}
   // The month payload this component draws (serializers.WIDGET_PAYLOAD_VERSION):
   // version 2 day_lines are [line, scheduled, spent] — what is scheduled on a
   // date, never a flexible budget's stored share. Any other version is refused.
-  var PAYLOAD_VERSION = 2;
+  var PAYLOAD_VERSION = 3;
   var MODES = ["inline", "fullscreen"];
   var CALENDAR_KEY = "mita/calendar";
   var VIEW_KEY = "mita/view";
@@ -1165,6 +1183,72 @@ h1,h2,h3,p,dl,dd,ul{margin:0}
     return flexibleLines(month).length > 0;
   }
 
+  // ---------------------------------------------------------------------
+  // MITA's suggestions (month payload version 3): how much of a budget could
+  // go on which date from today — only on the days the user named or their
+  // own records show (get_calendar_month.suggestions). A suggestion is never
+  // a date's amount, never added to a total and never a purchase: a mark on
+  // the date, words in its label, a list in its detail.
+  // ---------------------------------------------------------------------
+  function suggestionsOf(month) {
+    return month && month.suggestions ? month.suggestions : null;
+  }
+  function suggestedOn(iso) {
+    var all = suggestionsOf(state.payload.month);
+    if (!all) return [];
+    var day = all.days.filter(function (d) { return d.date === iso; })[0];
+    if (!day) return [];
+    return day.items.filter(function (item) { return !state.filter || item.category === state.filter; });
+  }
+  function suggestionLine(key) {
+    var all = suggestionsOf(state.payload.month);
+    if (!all) return null;
+    return all.lines.filter(function (l) { return l.category === key; })[0] || null;
+  }
+  function heldLines(month) {
+    var all = suggestionsOf(month);
+    if (!all) return [];
+    return all.lines.filter(function (l) { return cents(l.held) > 0 && (!state.filter || l.category === state.filter); });
+  }
+  // Why a date: the user's own words or records, said plainly. On a planned
+  // purchase's own date the suggestion is that purchase re-paced to what is
+  // left — the same money, never added to it — and says so.
+  function suggestionWhy(item, day, cur) {
+    if (item.source === "stated" || item.source === "proposed") {
+      var why = item.source === "stated" ? "on the days you named" : "on MITA’s proposed dates for how often you said";
+      var planned = ((day && day.purchases) || []).filter(function (p) { return p.category === item.category; })[0];
+      if (planned && cents(planned.planned) !== cents(item.amount)) {
+        why += " — " + money(planned.planned, cur) + " planned, re-paced to what is left";
+      }
+      return why;
+    }
+    var line = suggestionLine(item.category);
+    var times = line && line.cadence && line.cadence.occasions_per_month;
+    return "from your own records" + (times ? " (about " + plural(times, "time", "times") + " a month)" : "");
+  }
+  function heldWhy(line) {
+    if (line.held_reason === "reserve") return "kept as a reserve, with no date";
+    if (line.held_reason === "over_safe_to_spend") return "more than is safe to spend now";
+    if (line.held_reason === "no_occasion_left") return "no day of it left this month";
+    return line.cadence && line.cadence.question ? line.cadence.question : "no date until you say how you spend it";
+  }
+  function nextSuggestions(month, count) {
+    var all = suggestionsOf(month);
+    if (!all) return [];
+    var found = [];
+    all.days.forEach(function (day) {
+      day.items.forEach(function (item) {
+        if (found.length < count) found.push({ date: day.date, item: item });
+      });
+    });
+    return found;
+  }
+  function suggestionSpoken(items, cur) {
+    return "MITA suggests " + items.map(function (item) {
+      return item.category_label + " " + money(item.amount, cur);
+    }).join(", ") + " (suggestions, not purchases or limits)";
+  }
+
   function lineGroup(key) {
     var line = lineByKey(key);
     return line ? line.group : "everyday";
@@ -1236,6 +1320,8 @@ h1,h2,h3,p,dl,dd,ul{margin:0}
     windowBills(day.date).forEach(function (bill) {
       parts.push("reminder: " + billName(bill) + " " + money(bill.amount, cur2) + " due in " + plural(daysBetween(day.date, bill.date), "day", "days"));
     });
+    var suggested = day.day_kind === "past" ? [] : suggestedOn(day.date);
+    if (suggested.length) parts.push(suggestionSpoken(suggested, cur2));
     // the average layer, last and in words: never read as part of the date
     var guide = guideFor(day);
     if (guide) parts.push(guideSpoken(guide, cur2));
@@ -1572,11 +1658,21 @@ h1,h2,h3,p,dl,dd,ul{margin:0}
       }
       var due = mostUrgent(billsOn(day.date));
       if (due) cell.appendChild(el("u", { class: "mbill " + billState(due) }));
+      if (day.day_kind !== "past" && suggestedOn(day.date).length) cell.appendChild(el("u", { class: "msugg" }));
       grid.appendChild(cell);
     });
     card.appendChild(grid);
     if (guided) card.appendChild(el("p", { class: "fit-note", id: "mini-guide-note" }, [el("i", { class: "sw guidem", "aria-hidden": "true", text: "≈" }), " " + guideLegendText(month)]));
     card.appendChild(el("p", { class: "vh", text: inlineSummaryText(month) }));
+    var next = nextSuggestions(month, 2);
+    if (next.length) {
+      card.appendChild(el("p", { class: "next", id: "next-suggested" }, [
+        el("span", { class: "sdot", "aria-hidden": "true" }),
+        "Next suggested: " + next.map(function (n) {
+          return dayShort.format(parseDate(n.date)) + " · " + n.item.category_label + " " + money(n.item.amount, cur);
+        }).join("; ")
+      ]));
+    }
 
     var reminders = remindersBlock(month, 2);
     if (reminders) card.appendChild(reminders);
@@ -1980,7 +2076,11 @@ h1,h2,h3,p,dl,dd,ul{margin:0}
     if (activeWindow(day.date)) classes.push("win");
     var selected = state.selected === day.date;
     var number = parseDate(day.date).getUTCDate();
-    var head = el("span", { class: "d" }, [el("span", { text: String(number) }), day.day_kind === "today" ? el("span", { class: "tday", text: "Today" }) : null]);
+    var suggests = day.day_kind !== "past" && suggestedOn(day.date).length > 0;
+    var head = el("span", { class: "d" }, [
+      el("span", { class: "dn" }, [String(number), suggests ? el("span", { class: "sdot", "aria-hidden": "true" }) : null]),
+      day.day_kind === "today" ? el("span", { class: "tday", text: "Today" }) : null
+    ]);
     var amountNode;
     if (model.begun) {
       var shown = state.filter ? model.spent : day.spent;
@@ -2021,6 +2121,7 @@ h1,h2,h3,p,dl,dd,ul{margin:0}
       "data-date": day.date, "aria-selected": selected ? "true" : "false",
       "aria-current": day.day_kind === "today" ? "date" : null,
       "aria-label": dayLabel(day), tabindex: day.date === focusable ? "0" : "-1",
+      "data-suggested": suggests ? "true" : null,
       onclick: function () { selectDay(day.date, true); },
       onkeydown: function (event) { onGridKey(event, day.date); }
     }, [head, amountNode, guideNode, meter, marks]);
@@ -2034,6 +2135,7 @@ h1,h2,h3,p,dl,dd,ul{margin:0}
       el("span", null, [el("i", { class: "sw plan" }), scheduled ? "Scheduled: planned purchases and bills, not a forecast" : "Dates ahead: MITA’s plan, not a forecast"]),
       state.guide && guideOf(month) ? el("span", null, [el("i", { class: "sw guidem", text: "≈" }), "Average left per day: not a plan or a recommendation"]) : null,
       el("span", null, [el("i", { class: "sw overm" }), "Over the everyday plan"]),
+      suggestionsOf(month) && suggestionsOf(month).days.length ? el("span", null, [el("i", { class: "sdot", "aria-hidden": "true" }), "Suggested: when MITA suggests spending from a budget"]) : null,
       el("span", null, [icon("bill"), "Saved bill due"]),
       el("span", null, [el("i", { class: "sw win" }), "Bill due within " + reminderDays(month) + " days"]),
       el("span", null, [el("i", { class: "sw todaym" }), "Today"])
@@ -2107,6 +2209,7 @@ h1,h2,h3,p,dl,dd,ul{margin:0}
     var kindText = day.day_kind === "today" ? "Today" : day.day_kind === "past" ? "Recorded" : "Planned";
     panel.appendChild(el("h2", { text: longDate.format(parseDate(day.date)) }));
     panel.appendChild(el("div", { class: "kind" }, el("span", { class: "chip" + (day.day_kind === "today" ? " chip-today" : ""), text: kindText })));
+    if (day.day_kind !== "past" && suggestionsOf(month)) panel.appendChild(suggestionSection(month, day));
 
     var everyday = el("section");
     if (day.day_kind !== "future") {
@@ -2315,6 +2418,45 @@ h1,h2,h3,p,dl,dd,ul{margin:0}
     return panel;
   }
 
+  // The date's suggestions, line by line, and — folded — the budgets MITA
+  // gives no date (with the question that would give them one).
+  function suggestionSection(month, day) {
+    var cur = month.currency;
+    var items = suggestedOn(day.date);
+    var section = el("section", { class: "sugg", id: "day-suggestions" }, [el("h3", { text: "Suggested for this date" })]);
+    if (items.length) {
+      var list = el("ul", { class: "billrows" });
+      items.forEach(function (item) {
+        list.appendChild(el("li", null, [
+          el("span", { class: "nm" }, [catIcon(item.category), el("span", { text: item.category_label })]),
+          el("span", { class: "amtc num", text: money(item.amount, cur) }),
+          el("span", { class: "sub" }, [el("span", { text: suggestionWhy(item, day, cur) })])
+        ]));
+      });
+      section.appendChild(list);
+      section.appendChild(el("p", { class: "note", text: "Suggestions, not purchases or limits: they change when you record spending." }));
+    } else {
+      section.appendChild(el("p", { class: "note", text: "No suggestion for this date" + (state.filter ? " in " + lineByKey(state.filter).category_label : "") + "." }));
+    }
+    var held = heldLines(month);
+    if (held.length) {
+      var total = held.reduce(function (sum, l) { return sum + cents(l.held); }, 0);
+      var rows = el("ul", { class: "billrows" });
+      held.forEach(function (line) {
+        rows.appendChild(el("li", null, [
+          el("span", { class: "nm" }, [catIcon(line.category), el("span", { text: line.category_label })]),
+          el("span", { class: "amtc num", text: money(line.held, cur) }),
+          el("span", { class: "sub" }, [el("span", { text: heldWhy(line) })])
+        ]));
+      });
+      section.appendChild(el("details", { class: "held" }, [
+        el("summary", { text: "No date yet: " + plural(held.length, "budget", "budgets") + ", " + moneyCents(total, cur) }),
+        rows
+      ]));
+    }
+    return section;
+  }
+
   function transactionsSection(month, day) {
     var section = el("section", null, el("h3", { text: "Expenses" }));
     var entry = state.tx[monthKey(month)];
@@ -2421,6 +2563,14 @@ h1,h2,h3,p,dl,dd,ul{margin:0}
         });
       } else {
         parts.push("Selected " + day.date + ": spent " + day.spent + " " + cur + ", everyday " + day.spent_everyday + (cents(day.planned_scheduled_everyday) > 0 ? ", " + day.planned_scheduled_everyday + " was scheduled" : ", nothing was scheduled") + " (" + day.state + ").");
+      }
+    }
+    if (day && day.day_kind !== "past") {
+      var suggested = suggestedOn(day.date);
+      if (suggested.length) {
+        parts.push("MITA's suggestions for that date (from the user's stated days or own records; suggestions, not purchases or limits): " + suggested.map(function (item) {
+          return item.category_label + " " + item.amount + " " + cur;
+        }).join(", ") + ".");
       }
     }
     if (day) {

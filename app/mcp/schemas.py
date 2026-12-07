@@ -2387,7 +2387,12 @@ class SuggestionLineOut(_Out):
     occasions_left: int = Field(description="Suggested occasions from today.")
     per_occasion: Optional[Money] = Field(
         default=None,
-        description="remaining ÷ occasions_left (each to the cent; they add up exactly).",
+        description=(
+            "The suggestions' average per occasion (remaining ÷ occasions_left); "
+            "each is to the cent and they add up exactly. A planned line's follow "
+            "its plan's own amounts on each date (an overspend on one purchase "
+            "comes out of the next), so they can differ."
+        ),
         pattern=MONEY_PATTERN,
     )
     suggested: Money = money_field("The line's suggestions added up.")

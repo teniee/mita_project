@@ -322,6 +322,11 @@ class LineInput:
     dates_stated: bool = True
     history: Cadence = NO_CADENCE
     spent_today: bool = False
+    # a planned line's money on each of its dates as the plan holds it now
+    # (the stored rows: the reviewed plan with the line's own settlement — an
+    # overspend on one purchase comes out of the next): the suggestions
+    # follow it, so a date never shows two figures for one purchase
+    purchase_amounts: Tuple[Tuple[date, Decimal], ...] = ()
 
 
 def _ahead(dates: Iterable[date], today: date, spent_today: bool) -> List[date]:
@@ -369,17 +374,34 @@ def line_suggestions(
         return replace(base, held=remaining, held_reason=reason)
     if not ahead:
         return replace(base, held=remaining, held_reason=HELD_NO_OCCASION_LEFT)
+    weights = None
+    if item.purchase_dates and item.purchase_amounts:
+        held_on = dict(item.purchase_amounts)
+        weights = [held_on.get(d, ZERO) for d in ahead]
     return replace(
-        base, opportunities=_opportunities(item.line, ahead, remaining, cadence.source)
+        base,
+        opportunities=_opportunities(
+            item.line, ahead, remaining, cadence.source, weights
+        ),
     )
 
 
 def _opportunities(
-    line: str, days: Sequence[date], amount: Decimal, source: str
+    line: str,
+    days: Sequence[date],
+    amount: Decimal,
+    source: str,
+    weights: Optional[Sequence[Decimal]] = None,
 ) -> Tuple[Opportunity, ...]:
-    """``amount`` split exactly over ``days`` — never a zero-cent suggestion:
-    when there are fewer cents than days, only the first days get one."""
-    shares = split_amount_exactly(amount, len(days))
+    """``amount`` split exactly over ``days`` — in proportion to ``weights``
+    (a planned line's stored amounts on those dates: equal to them when they
+    hold exactly what is left) when they hold anything, else evenly. Never a
+    zero-cent suggestion: when there are fewer cents than days, only the
+    first days get one."""
+    if weights is not None and sum(weights, ZERO) > ZERO:
+        shares = _allocate_cents(amount, list(weights))
+    else:
+        shares = split_amount_exactly(amount, len(days))
     return tuple(
         Opportunity(day, line, share.quantize(CENT), source)
         for day, share in zip(days, shares)

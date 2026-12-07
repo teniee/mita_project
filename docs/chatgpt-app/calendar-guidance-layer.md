@@ -9,8 +9,10 @@
 > weighting — no source supports that. It is not §8's item 1 (pacing by the
 > day of the month) and only close to item 3: MITA's rhythm list, not the
 > user's word, keeps a reserve (medical, flights) undated. The "≈" average
-> of this document is unchanged and still an average; the calendar
-> component (v5) does not draw the suggestions yet (the brief's UI phase).
+> of this document is unchanged and still an average; component v6 draws
+> the suggestions as a mark on a date and a list in its detail
+> (`economic-personalization.md` §10) — whether the "≈" stays on every date
+> beside them is an owner decision.
 
 Owner briefs of **2026-11-13** (the owner's acceptance of MCP 2.10.0 in the
 real ChatGPT staging app failed on product grounds) and **2026-11-16** (an

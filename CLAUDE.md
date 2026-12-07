@@ -1652,8 +1652,30 @@ Rules:
     never a zero-cent suggestion; per line suggested + held + withheld =
     remaining; across lines suggested AND held money never more than the
     forecast's `left_to_spend`. Never stored, never an expense, a
-    confirmed purchase or a date's amount; re-derived on every read. Component
-    v5's payload excludes them until the calendar UI phase (tested).
+    confirmed purchase or a date's amount; re-derived on every read.
+  - **The calendar draws them as marks and lists, never as amounts**
+    (component v6, month payload version 3, after the model's independent
+    reviews — the brief's order). The payload carries exactly
+    `get_calendar_month.suggestions` (tested equal). A date with suggestions
+    gets a dot (`data-suggested`, `.sdot`; the inline grid `.msugg`) and the
+    words "MITA suggests …" in its label; its detail starts with "Suggested
+    for this date" line by line (label, every cent, why: the user's named
+    days, MITA's proposed dates, or their own records); a date without one
+    says so; the budgets with no date are folded ("No date yet") with the
+    question that would date them. Under a category filter only that
+    budget's. Never in `data-amount`, a cell's amount, a total or the
+    exported image (tested in Chromium and WebKit, 320–1280 px, light and
+    dark, axe). The "≈" average layer and the 2.11 detail texts are
+    unchanged (owner-approved); whether the average stays on every date
+    beside the suggestions is an owner decision (G2-P3).
+  - **One figure per purchase.** A planned line's suggestions follow its
+    STORED plan on the dates ahead (`LineInput.purchase_amounts`): the line
+    settles itself (R2 — an overspend on one purchase comes out of the
+    next), so what is left is split in proportion to the stored amounts
+    (equal to them when they hold exactly what is left). An even split
+    beside the stored amount showed two figures for one purchase (30.00 in
+    the cell, 43.34 suggested) — the rendered test caught it. The date's
+    detail names the reviewed amount when it moved.
   - Suggestions inherit F-2 (fuel recorded as `gas`, plan line `transport
     gas`): they use the line as the calendar shows it, never a second
     calculation (tested).
@@ -1923,8 +1945,9 @@ Rules:
 - **The financial calendar is an MCP App** (2026-10-24, MCP 2.2.0, 24 tools;
   `docs/chatgpt-app/financial-calendar.md`). `get_calendar_month` (data, no
   template) and `show_financial_calendar` (the ONLY tool with
-  `_meta.ui.resourceUri` → `ui://mita/financial-calendar-v5.html` since
-    2.11.0; v4 from 2.10.0, v3 from 2.7.0); the
+  `_meta.ui.resourceUri` → `ui://mita/financial-calendar-v6.html` since
+    the 2.11 economic personalization; v5 from 2.11.0, v4 from 2.10.0, v3
+    from 2.7.0); the
   render tool recomputes from the account and never takes figures as
   arguments. Rules:
   - **One query, both tools, the sign-in example**: `queries/calendar.py`

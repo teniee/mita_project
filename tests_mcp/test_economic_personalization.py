@@ -515,7 +515,8 @@ def test_fuel_is_never_a_daily_purchase():
         ("2026-12-26", "50.00"),
     ]
     # €70 spent on the 5th; on Monday the 7th the €130 left is re-paced over
-    # the three Saturdays ahead: 43.34 + 43.33 + 43.33 = 130.00.
+    # the three Saturdays ahead — without the plan's own amounts (a pure
+    # split): 43.34 + 43.33 + 43.33 = 130.00.
     after = plan_of(
         rhythm.LineInput(
             "transport gas",
@@ -530,6 +531,51 @@ def test_fuel_is_never_a_daily_purchase():
         ("2026-12-12", "43.34"),
         ("2026-12-19", "43.33"),
         ("2026-12-26", "43.33"),
+    ]
+    # With the plan's own amounts on those dates (what the calendar passes):
+    # the line settled itself — the 20.00 over on the 5th came out of the
+    # 12th — and 30 / 50 / 50 hold exactly the 130.00 left, so the
+    # suggestions ARE those amounts: one figure per purchase.
+    sat = dict(zip((5, 12, 19, 26), saturdays))
+    settled = plan_of(
+        rhythm.LineInput(
+            "transport gas",
+            D("200"),
+            D("70"),
+            rhythm.ROUTINE,
+            purchase_dates=saturdays,
+            purchase_amounts=(
+                (sat[5], D("70")),
+                (sat[12], D("30")),
+                (sat[19], D("50")),
+                (sat[26], D("50")),
+            ),
+        ),
+        today=date(2026, 12, 7),
+    )
+    assert shown(settled) == [
+        ("2026-12-12", "30.00"),
+        ("2026-12-19", "50.00"),
+        ("2026-12-26", "50.00"),
+    ]
+    # €40 spent on the 5th: 10.00 stays on that past date in the plan, so the
+    # 160.00 left follows the plan's 50 / 50 / 50 ahead in proportion, to the
+    # cent: 53.34 + 53.33 + 53.33.
+    under = plan_of(
+        rhythm.LineInput(
+            "transport gas",
+            D("200"),
+            D("40"),
+            rhythm.ROUTINE,
+            purchase_dates=saturdays,
+            purchase_amounts=tuple((day, D("50")) for day in saturdays),
+        ),
+        today=date(2026, 12, 7),
+    )
+    assert shown(under) == [
+        ("2026-12-12", "53.34"),
+        ("2026-12-19", "53.33"),
+        ("2026-12-26", "53.33"),
     ]
 
 
@@ -1268,12 +1314,26 @@ async def test_an_expense_re_paces_what_is_left(mcp, seed, connection):
         "70.00",
     )
     after = await call(monday, token, "get_calendar_month")
-    # 200.00 - 70.00 = 130.00 over the three Saturdays ahead
+    # 200.00 - 70.00 = 130.00 over the three Saturdays ahead, as the plan now
+    # holds it: the line settles itself (R2) — the 20.00 over on the 5th comes
+    # out of the next Saturday — and the suggestions follow the stored plan,
+    # so a date never shows two figures for one purchase (the rendered
+    # calendar caught 30.00 in the cell beside an even 43.34 suggestion)
     assert suggestion_days(after, "groceries") == [
-        ("2026-12-12", "43.34", "stated"),
-        ("2026-12-19", "43.33", "stated"),
-        ("2026-12-26", "43.33", "stated"),
+        ("2026-12-12", "30.00", "stated"),
+        ("2026-12-19", "50.00", "stated"),
+        ("2026-12-26", "50.00", "stated"),
     ]
+    scheduled = {
+        d["date"]: d["planned_scheduled_everyday"]
+        for d in after["days"]
+        if d["date"] in ("2026-12-12", "2026-12-19", "2026-12-26")
+    }
+    assert scheduled == {
+        "2026-12-12": "30.00",
+        "2026-12-19": "50.00",
+        "2026-12-26": "50.00",
+    }
     line = by_line(after)["groceries"]
     assert (line["remaining"], line["suggested"], line["held"]) == (
         "130.00",
@@ -1434,14 +1494,23 @@ async def test_bills_and_savings_come_first(mcp, seed, connection):
     assert month["summary"]["set_aside_planned"] == "200.00"
 
 
-async def test_the_component_payload_is_unchanged(mcp, seed, connection):
+async def test_the_component_gets_the_same_suggestions_as_the_model(
+    mcp, seed, connection
+):
+    """Payload version 3 (component v6): the calendar component is handed the
+    suggestions get_calendar_month gives the model — the same figures, never
+    a second calculation — and still no flexible budget's daily share."""
     await store(connection)
     user, m, token = await person(mcp, seed, income=800)
+    await records_begin(seed, user)
     await grocery_history(seed, user)
     await save(m, token, await call(m, token, "preview_monthly_budget"))
     result = await m.call(token, "show_financial_calendar", {})
     payload = result.meta["mita/calendar"]
-    assert "suggestions" not in payload["month"]  # component v5 does not draw them
+    assert payload["version"] == 3
+    month = await call(m, token, "get_calendar_month")
+    assert payload["month"]["suggestions"] == month["suggestions"]
+    assert suggestion_days(month, "groceries")  # there is something to draw
 
 
 async def test_next_month_across_the_boundary(mcp, seed, connection):

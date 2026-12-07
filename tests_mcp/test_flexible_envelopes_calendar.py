@@ -203,13 +203,13 @@ async def see(m, token, year: int = 2026, month: int = 11) -> Month:
     view_result = await m.call(token, "show_financial_calendar", args)
     data = structured(data_result)
     payload = view_result.meta["mita/calendar"]
-    # Both tools hand the component the same month — apart from the 2.11
-    # spending suggestions, which component v5 does not draw and is never
-    # handed (economic-personalization.md; a date's share of a flexible
-    # budget must never reach a component that could draw it as an amount).
+    # Both tools hand the component the same month the model gets — since
+    # payload version 3 (component v6) the 2.11 suggestions included, which
+    # the component draws as a mark and a list, never as a date's amount
+    # (economic-personalization.md). A flexible budget's daily share is still
+    # never in it.
     assert data_result.meta["mita/calendar"] == payload
-    assert "suggestions" not in payload["month"]
-    assert payload["month"] == {k: v for k, v in data.items() if k != "suggestions"}
+    assert payload["month"] == data
     return Month(data, structured(view_result), payload, view_result.content[0].text)
 
 
@@ -704,7 +704,7 @@ async def test_the_contract_keeps_the_four_kinds_apart(mcp, seed, connection):
 
     # The component's payload: version 2, a date's lines carry what is
     # scheduled — a flexible budget only where something was spent from it.
-    assert seen.payload["version"] == WIDGET_PAYLOAD_VERSION == 2
+    assert seen.payload["version"] == WIDGET_PAYLOAD_VERSION == 3
     for iso, entries in seen.payload["day_lines"].items():
         for line, scheduled, spent in entries:
             if seen.line(line)["spending_type"] == "flexible":
@@ -755,7 +755,7 @@ async def test_the_published_schema_says_what_each_amount_is(mcp, seed):
     # the render tool is bound to the corrected component
     show = tools["show_financial_calendar"].meta
     assert show["ui"]["resourceUri"] == CALENDAR_URI
-    assert CALENDAR_URI == "ui://mita/financial-calendar-v5.html"
+    assert CALENDAR_URI == "ui://mita/financial-calendar-v6.html"
 
 
 # --- M: every month length, to the cent -------------------------------------------------------
@@ -1027,8 +1027,8 @@ def test_the_component_cannot_draw_a_flexible_budget_on_a_date():
     figures, apart from the amount and said to be an average — never from a
     stored share, never called a recommendation."""
     html = calendar_html()
-    assert "ui://mita/financial-calendar-v5.html" in html
-    assert "var PAYLOAD_VERSION = 2;" in html
+    assert "ui://mita/financial-calendar-v6.html" in html
+    assert "var PAYLOAD_VERSION = 3;" in html
     assert "payload.version === PAYLOAD_VERSION" in html
     # day_lines are [line, scheduled, spent]; the stored plan row is gone
     assert "{ key: l[0], scheduled: l[1], spent: l[2] }" in html

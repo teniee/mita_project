@@ -187,7 +187,12 @@ RECORD SPENDING
 BUILD A BUDGET
 - "Build my budget for this month."
 - "I earn €2,500 and want to save €400."
+- "We are four at home: two adults and two kids under 14."
 - "Fuel €200 and cigarettes €200 a month — plan the rest."
+
+WHEN TO SPEND
+- "When could I buy groceries this week, and how much?"
+- "Show me when I could buy groceries this month."
 
 CHECK POSITION
 - "How much can I safely spend today?"
