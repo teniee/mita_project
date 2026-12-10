@@ -4,7 +4,8 @@ For the owner, on staging, with a **fictional** account (never a real
 person's data). Written for **Thursday 10 or Friday 11 December 2026**,
 Europe/Sofia; every figure below was produced by MITA's own tools for those
 dates (`tests_mcp/test_spending_opportunities.py`,
-`tests_mcp/test_category_accounting.py`, and a rehearsal of this script).
+`tests_mcp/test_category_accounting.py`) and by a rehearsal of this script on
+staging on 10 December (54/54 checks, fictional account deleted afterwards).
 Nothing here has passed until the owner runs it in real ChatGPT.
 
 Before starting: ChatGPT → Settings → Apps → developer mode, MITA's staging
@@ -104,7 +105,9 @@ Ask: **"What's held for bills and savings, and is anything unallocated?"**
 Expect: rent €600.00 held until you say which expense paid it; savings
 €200.00 never counted as spendable; money MITA did not allocate stays
 unallocated (never spread over your lines). The calendar's money available =
-plan − savings − rent held − spent.
+plan − savings − rent held − spent. Rehearsed on staging on 10 December with
+these exact answers: plan €1,759.60 (€40.40 unallocated), money available
+**€889.60** after the €70 (1,759.60 − 200 − 600 − 70).
 
 ## I. Reconnect
 

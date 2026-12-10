@@ -1,4 +1,4 @@
-# MITA MCP — staging (observed 2026-10-03, v2 update 2026-10-13, credentials rotated 2026-10-23, MCP 2.4.0 since 2026-10-28, `0af8435` deployed 2026-11-02, MCP 2.5.0 `fad9110` since 2026-11-02 22:39 UTC, MCP 2.6.0 `c5a317c` since 2026-11-03 17:58 UTC; MCP 2.7.0 `2ab2e0f` since 2026-11-04 07:27 UTC; MCP 2.8.0 `601a3d7` since 2026-11-04 23:19 UTC, alembic 0044; MCP 2.8.0 `601a3d7` since 2026-11-04 23:19 UTC; MCP 2.9.0 `789bfb6` since 2026-11-09 18:13 UTC; MCP 2.10.0 `8970756` since 2026-11-12 18:28 UTC; MCP 2.11.0 `65adcd9` since 2026-11-16 17:22 UTC; MCP 2.11.0 with Gate 1 `edb306f` since 2026-11-24 17:57 UTC, alembic 0045; MCP 2.11.0 with the G2-D1 fix `7893eca` since 2026-11-29 17:58 UTC; MCP 2.11.0 with MB-1 / ME-2 / ME-3 `ae95f9c` since 2026-11-30 18:46 UTC)
+# MITA MCP — staging (observed 2026-10-03, v2 update 2026-10-13, credentials rotated 2026-10-23, MCP 2.4.0 since 2026-10-28, `0af8435` deployed 2026-11-02, MCP 2.5.0 `fad9110` since 2026-11-02 22:39 UTC, MCP 2.6.0 `c5a317c` since 2026-11-03 17:58 UTC; MCP 2.7.0 `2ab2e0f` since 2026-11-04 07:27 UTC; MCP 2.8.0 `601a3d7` since 2026-11-04 23:19 UTC, alembic 0044; MCP 2.8.0 `601a3d7` since 2026-11-04 23:19 UTC; MCP 2.9.0 `789bfb6` since 2026-11-09 18:13 UTC; MCP 2.10.0 `8970756` since 2026-11-12 18:28 UTC; MCP 2.11.0 `65adcd9` since 2026-11-16 17:22 UTC; MCP 2.11.0 with Gate 1 `edb306f` since 2026-11-24 17:57 UTC, alembic 0045; MCP 2.11.0 with the G2-D1 fix `7893eca` since 2026-11-29 17:58 UTC; MCP 2.11.0 with MB-1 / ME-2 / ME-3 `ae95f9c` since 2026-11-30 18:46 UTC; the final sprint `38a3e6f` with alembic 0046 since 2026-12-10 16:21 UTC)
 
 ## What exists
 
@@ -111,6 +111,36 @@ Verified on staging (status codes and counts only):
 Every account the checks created was deleted (5 users, as before); the
 temporary proxy was removed and Postgres no longer answers there. Rollback:
 re-pin `73ff153` (per-IP limits then break again, nothing else changes).
+
+## MCP 2.11.0 final sprint — deployed 2026-12-10 16:21 UTC (`38a3e6f`, deployment `f3af946d`, alembic 0046)
+
+Owner brief of 2026-12-09 ("FINAL RELEASE SPRINT"): a STAGING-ONLY deployment
+and the additive migration after green tests, a verified backup and restore
+and a documented preflight (`staging-preflight-2.11.0-final.md`, written before
+any access). Code `38a3e6f5bb389571d14b976db8a054ba395c81c6`: F-2 fixed in the
+ledger, calendar v7, never a budget divided by days; CI green on both runs
+(push 48584890131, pull request 48584953182: Backend, Mobile, MCP).
+
+| Step | Result |
+|---|---|
+| before | Live `ae95f9c` / `f579a497` SUCCESS; no staged change; **no TCP proxy** on either service; no SSH key; `/health` ok 2.11.0. The working directory is linked to production: every command named the staging project, environment and service |
+| access | Temporary ED25519 key `mita-staging-2110c` (`SHA256:eW4TCqZNXfQoAPhJR5HxJC6Lvj+rwmtW+E542wYk48Q`) in a dedicated agent in the scratchpad (`~/.ssh` untouched), registered by its agent comment; private SSH config; `ssh -L 127.0.0.1:15432:localhost:5432` through the staging Postgres container |
+| target | PostgreSQL 18.6, system identifier `7692536193956495422`, alembic `0045`, 47 tables, 30 MB; 23 accounts, 147 expenses (142 live), 5,600 plan rows, 61 saved payments, 80 own lines, 7,047 observations; no transaction open over 60 s |
+| owner's account | Found by its stated facts (income 2,000; saved payments 30/70/270): exactly one; the address kept in a 0600 file, never printed. Fingerprint before: November 180 plan rows, 19 live expenses, 3 saved payments (`chatgpt`), 5 own lines |
+| backup | `pg_dump -Fc` → `/var/lib/postgresql/data/mita-backups/pre-2110-0046-20261210.dump` (553,777 bytes, sha256 `e95c689ab940472f…`, 392 entries, 0600). Restore test into `mita_restore_test_2110c`: restore ok, row counts identical in all 47 tables, money identical (expenses 11,506.19 / live 10,415.20; plan 92,230.86; saved payments 15,295.00; 7,047 observations); dropped |
+| migration | `alembic upgrade 0046` as the owner role through the tunnel, `lock_timeout=5000`, 16:20:46–16:20:53 UTC. Post-check: alembic `0046`; `mcp_user_profiles.children_under_14` smallint NULL with its CHECK; 0 non-NULL; row counts and money identical to the backup; `mita_mcp` may read and update the column (table grant) |
+| deploy | `connect-service-source` → `38a3e6f…`; deployment `f3af946d-da56-42a8-9325-9dbc108a1f09` SUCCESS; `/health` ok 2.11.0. Rollback: re-pin `ae95f9c` (ignores the column) |
+| ingestion | In-region, inside the MCP container, as `mita_regional_ingest` (temporary LOGIN from a locally computed SCRAM verifier; the URL sent on stdin), `--provider eurostat`. Run 1: `ilc_di01` +1,064, `hbs_str_t223` +875, `hbs_exp_t133` +355, `prc_hicp_aind` +768 (CP00/CP111), `prc_hicp_minr` +252 new months and 23 values revised by Eurostat; 0 rejected. Run 2: everything unchanged. Role back to NOLOGIN, password NULL; local secrets deleted |
+| data | 10,361 observations; 0 without an https source, 0 amounts without a currency, 0 Eurostat rows for US/JP/GB. Source periods: `ilc_di01` to 2025 (Bulgaria: 8 cut-offs each for 2025 and 2024), household budget survey 2020, `prc_hicp_aind` to 2025 |
+| checks (public HTTPS, fictional accounts) | `e2e_v2.py` **86/86** (its account deleted) · the owner's script rehearsed (`acceptance-final-2.11.0.md`, A–J) **54/54**: Fuel €200 every Saturday = 4 × 50.00; on 10 Dec the Saturdays ahead 66.67 / 66.67 / 66.66 (the 5th passed unspent), no 6.45 anywhere; the calendar text leads with "Available to spend", no average a day; component v7 served byte for byte, the daily average off by default; €70 recorded as `gas` → Fuel 200.00 / 70.00 / 130.00, no `gas` line, Saturdays 30.00 / 50.00 / 50.00; Entertainment €120 twice a month on Saturdays = 60.00 on 12 and 26; the 12th = Entertainment 60.00 + Fuel 30.00; rent 600.00 held, savings 200.00 kept, plan 1,759.60 (40.40 unallocated, not spread), money available 889.60 = plan − 200 − 600 − 70; status = calendar; a new connection signs in and sees the same; account deleted · `staging_failure_modes.py` **25/25** |
+| logs | Deployment `f3af946d`: 222 lines, 218 info, 4 warnings (3 "oauth register rejected redirect", 1 "refresh token reuse": the fail-closed tests), **no error**; no token, bearer, database URL, e-mail address or amount |
+| owner's account after | **Identical** in every digest and count (alembic 0045 → 0046 only) |
+| revocation | Tunnel closed; key removed (`railway ssh keys list` → "No SSH keys registered with Railway."); agent stopped; key, SSH config, known_hosts, the address file and helpers deleted. No TCP proxy opened. Production, `main` and the PR merge untouched |
+
+Left on staging: 23 accounts (two operator accounts of 29–30 November still
+await a clean-up authorised separately), the dumps of earlier releases and
+`pre-2110-0046-20261210.dump`, the regional data, `mita_regional_ingest`
+NOLOGIN.
 
 ## MCP 2.11.0 MB-1 / ME-2 / ME-3 re-pin — deployed 2026-11-30 18:46 UTC (`ae95f9c`, deployment `f579a497`)
 
