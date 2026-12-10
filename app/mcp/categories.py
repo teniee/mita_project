@@ -1,13 +1,15 @@
 """How MITA categories are shown in ChatGPT: one label per category, everywhere.
 
-MITA stores two category vocabularies and both stay canonical (backend finding
-F-2): the plan buckets the budget engine writes to ``daily_plan``
-(``transport gas``, ``dining out`` … — ``calendar_engine.CATEGORY_BEHAVIOR``)
-and the categories recorded expenses carry (``gas``, ``dining`` … —
-``FinancialConstants.VALID_TRANSACTION_CATEGORIES``). Nothing here changes what
-is stored or how the ledger accrues spending; it only decides the name a
-category is SHOWN under, so every tool result names the same thing the same
-way and ChatGPT has no reason to rename it.
+MITA stores two category vocabularies (backend finding F-2): the plan buckets
+the budget engine writes to ``daily_plan`` (``transport gas``, ``dining out``
+… — ``calendar_engine.CATEGORY_BEHAVIOR``) and the categories recorded
+expenses carry (``gas``, ``dining`` … —
+``FinancialConstants.VALID_TRANSACTION_CATEGORIES``). Which plan line an
+expense counts on is the ledger's rule (``app/services/expense_lines.py``:
+fuel recorded as ``gas`` counts on the Fuel line, MITA's or the user's own);
+nothing here changes what is stored. This module decides the name a category
+is SHOWN under, so every tool result names the same thing the same way and
+ChatGPT has no reason to rename it.
 
 Where an expense category plainly spends from one plan bucket, the two share a
 label ("Fuel" for ``gas`` and ``transport gas``), and budget status and the
@@ -31,6 +33,7 @@ from app.services.core.engine.user_budget_lines import (
     is_user_line,
     label_of,
 )
+from app.services.expense_lines import PAIRED_PLAN_LINE
 from app.services.obligation_lines import is_bill_key
 
 UNCATEGORIZED = "uncategorized"
@@ -102,16 +105,12 @@ EXPENSE_LABELS: Dict[str, str] = {
     "utilities": "Utilities",
 }
 
-# Expense category -> the one plan bucket it is shown with. Each pair is in
-# category_aliases.CATEGORY_ALIASES (tested). Same-name categories (groceries,
-# clothing, rent, mortgage, utilities) already share a line.
-PRIMARY_PLAN_BUCKET: Dict[str, str] = {
-    "dining": "dining out",
-    "entertainment": "entertainment events",
-    "gas": "transport gas",
-    "healthcare": "out of pocket medical",
-    "public_transport": "transport public",
-}
+# Expense category -> the one plan bucket it is shown with — the ledger's own
+# table (``expense_lines.PAIRED_PLAN_LINE``: since F-2 the ledger counts the
+# expense on that line too). Each pair is in category_aliases.CATEGORY_ALIASES
+# (tested). Same-name categories (groceries, clothing, rent, mortgage,
+# utilities) already share a line.
+PRIMARY_PLAN_BUCKET: Dict[str, str] = PAIRED_PLAN_LINE
 
 GOAL_LABELS: Dict[str, str] = {
     "debt_payoff": "Debt payoff",
@@ -209,6 +208,7 @@ def group_lines(
     planned: Mapping[str, Decimal],
     spent: Mapping[str, Decimal],
     names: Optional[Mapping[str, str]] = None,
+    sources: Optional[Mapping[str, Iterable[str]]] = None,
 ) -> List[Tuple[str, str, List[str], Decimal, Decimal]]:
     """Combine per-category plan and spend into display lines.
 
@@ -216,12 +216,19 @@ def group_lines(
     sums of the stored ones; nothing is estimated or moved. If two different
     lines would still carry the same label (only possible with uncommon stored
     names), the code is appended to keep them apart. Saved payments named
-    alike are told apart by ``obligations.obligation_names``.
+    alike are told apart by ``obligations.obligation_names``. ``sources``:
+    per line, the expense categories the ledger counted on it
+    (``ledger.SpendByLine.sources``) — named among its codes, never summed
+    again (their spending is already the line's).
     """
     buckets = set(planned)
     members: Dict[str, Set[str]] = defaultdict(set)
     for code in set(planned) | set(spent):
         members[line_key(code, buckets)].add(code)
+    named: Dict[str, Set[str]] = defaultdict(set)
+    for line, codes in (sources or {}).items():
+        if line in members:
+            named[line].update(c for c in codes if c not in members)
     by_label: Dict[str, List[str]] = defaultdict(list)
     for key in members:
         by_label[label(key, names)].append(key)
@@ -234,7 +241,7 @@ def group_lines(
             (
                 key,
                 name,
-                sorted(codes),
+                sorted(codes | named.get(key, set())),
                 sum((planned.get(c, Decimal("0")) for c in codes), Decimal("0")),
                 sum((spent.get(c, Decimal("0")) for c in codes), Decimal("0")),
             )

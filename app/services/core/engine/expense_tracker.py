@@ -19,6 +19,7 @@ from app.services.core.engine.realtime_rebalancer import (
     consume_realtime_adjustment,
 )
 from app.services.core.engine.spending_schedule import SELF_SETTLING, line_kinds_of
+from app.services.expense_lines import month_line_map
 from app.services.obligation_lines import (
     MonthCommitments,
     links_for_transactions,
@@ -216,6 +217,19 @@ def month_bill_categories(
     return month_bill_lines(db, user_id, month_start, rows).lines
 
 
+class RebuildResults(dict):
+    """``{(local day, line): RebalancePlan}`` of one month rebuild, plus the
+    plan line each expense was counted on (``lines``: ``{transaction id:
+    line}``, ``expense_lines``) — a fuel expense recorded as ``gas`` counts on
+    the Fuel line, so its rebalance (and its audit record) is that line's.
+    Post-commit alerts still look the date's row up by the expense's own
+    category, as before (best effort; no alert reads a moved line)."""
+
+    def __init__(self) -> None:
+        super().__init__()
+        self.lines: Dict[UUID, str] = {}
+
+
 def rebuild_month_plan(
     db: Session,
     user_id: UUID,
@@ -223,7 +237,7 @@ def rebuild_month_plan(
     *,
     tz: Optional[str] = None,
     commit: bool = True,
-) -> Dict[Tuple[date, str], RebalancePlan]:
+) -> "RebuildResults":
     """Rebuild one month from its base allocations and active ledger.
 
     Real-time redistribution writes a signed adjustment into each affected
@@ -283,9 +297,20 @@ def rebuild_month_plan(
 
     # Each expense counts on its plan line: an expense the user linked to a
     # saved payment counts on that obligation's own line (a legacy month
-    # holds it under the category); every other expense on its category.
+    # holds it under the category); every other expense on the month's line
+    # for its category (``expense_lines``: fuel recorded as ``gas`` on the
+    # Fuel line — MITA's ``transport gas`` or the user's own line replacing
+    # it — never as spending with no plan behind it, F-2).
     links = links_for_transactions(db, user_id, [txn.id for txn in transactions])
     keyed = month_is_keyed(row.category for row in rows)
+    # the month's budget lines: real allocations (``monthly_plan_service.
+    # budget_rows``), the same set the ChatGPT reads key spend by
+    lines = month_line_map(
+        db,
+        user_id,
+        (line for line, amount in _base_by_line(rows).items() if amount != 0),
+    )
+    results = RebuildResults()
     due_amounts = obligation_amounts(
         db, user_id, (link.obligation_id for link in links.values())
     )
@@ -299,7 +324,8 @@ def rebuild_month_plan(
         if txn.category:
             day = local_day_of(txn.spent_at, tz)
             link = links.get(txn.id)
-            line = plan_line_of(txn.category, link, keyed)
+            line = plan_line_of(txn.category, link, keyed, lines)
+            results.lines[txn.id] = line
             amount = Decimal(txn.amount or 0)
             totals[(day, line)] += amount
             if link is not None and (link.due_date.year, link.due_date.month) == (
@@ -360,7 +386,7 @@ def rebuild_month_plan(
         | frozenset(c for c in bills if c.startswith("bill:")),
     )
 
-    rebalance_results = {}
+    rebalance_results = results
     for day, category in sorted(totals):
         # rows_by_key already holds every plan row in this month, loaded FOR
         # UPDATE under the advisory lock. Handing it to the rebalancer keeps
@@ -545,13 +571,14 @@ def apply_transaction_to_plan(
         tz=tz,
         commit=False,
     )
-    rebalance_result = results.get((txn_day, txn.category))
+    line = results.lines.get(txn.id, txn.category)
+    rebalance_result = results.get((txn_day, line))
     if rebalance_result is not None:
         after_allocations = _month_allocation_totals(db, txn.user_id, txn_day)
         _record_creation_redistribution(
             db,
             txn.user_id,
-            txn.category,
+            line,
             before_allocations,
             after_allocations,
             rebalance_result,

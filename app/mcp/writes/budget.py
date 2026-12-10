@@ -117,6 +117,17 @@ def save(
         and kinds_saved
     ):
         return SaveOutcome("already_saved", draft)
+    # Which of MITA's lines each user line replaces, BEFORE the month is
+    # rebuilt: the rebuild counts an expense recorded under such a line's
+    # category (fuel as ``gas``) on the user's line (``expense_lines``, F-2).
+    for key in draft.user_lines:
+        replaces = list(draft.replaces.get(key, ()))
+        row = db.get(McpBudgetLine, (ctx.user_id, key))
+        if row is None:
+            db.add(McpBudgetLine(user_id=ctx.user_id, line_key=key, replaces=replaces))
+        elif list(row.replaces or []) != replaces:
+            row.replaces = replaces
+    db.flush()
     replace_month_plan(
         db,
         ctx.user_id,
@@ -127,13 +138,6 @@ def save(
     )
     for line, pattern in draft.request.patterns:
         save_pattern(db, ctx.user_id, line, pattern, now)
-    for key in draft.user_lines:
-        replaces = list(draft.replaces.get(key, ()))
-        row = db.get(McpBudgetLine, (ctx.user_id, key))
-        if row is None:
-            db.add(McpBudgetLine(user_id=ctx.user_id, line_key=key, replaces=replaces))
-        elif list(row.replaces or []) != replaces:
-            row.replaces = replaces
     user = db.get(User, ctx.user_id)
     if not user.has_onboarded:
         # The app's onboarding sets this once income and a plan are saved; a

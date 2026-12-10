@@ -478,7 +478,9 @@ async def test_show_returns_a_short_view_for_the_model_and_the_month_for_the_com
         "Plan 1655.00, spent 970.00, left 685.00 (300.00 set aside for savings "
         "and 210.00 held for bills not paid yet)." in text
     )
-    assert "On average 14.58 a day for the 12 days left" in text
+    # the money available leads; no average a day (owner brief 2026-12-09)
+    assert "Available to spend: 175.00 (after savings and bills not paid yet)." in text
+    assert "On average" not in text and "a day on average" not in text
     assert "1 day went over the everyday plan." in text
     assert "Next saved bill: 30.00 on 2026-10-27." in text
     assert "Filtered to Groceries." in text

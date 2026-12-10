@@ -31,6 +31,7 @@ from app.services.core.engine.budget_forecast_engine import (
 )
 from app.services.core.engine.realtime_rebalancer import REALTIME_ADJUSTMENT_KEY
 from app.services.core.engine.spending_schedule import line_kinds_of
+from app.services.expense_lines import NO_LINES, LineMap, month_line_map
 from app.services.monthly_plan_service import (
     base_planned_amount,
     budget_rows,
@@ -59,6 +60,8 @@ class MonthPlan:
     # money MITA's in-month redistribution moved INTO lines (the positive
     # ``_mita_realtime_adjustment_v1`` amounts)
     redistributed: Decimal
+    # which line an expense counts on (``expense_lines``): the ledger's rule
+    lines: LineMap = NO_LINES
 
     @property
     def keyed(self) -> bool:
@@ -72,33 +75,40 @@ class MonthPlan:
 
 
 def month_plan(db: Session, ctx: UserContext, year: int, month: int) -> MonthPlan:
-    """The month's plan rows, read once (an indexed range scan)."""
+    """The month's plan rows, read once (an indexed range scan). ``planned``
+    is keyed by the line each row belongs to under the ledger's rule
+    (``expense_lines``): a real budget row is its own line; a row the ledger
+    generated for spending under an expense category before that rule (a
+    ``gas`` row covered from other lines) is shown on the line the spending
+    now counts on — never as a line of its own — until the month's next
+    write re-derives it."""
     rows = month_plan_rows(db, ctx.user_id, year, month)
-    planned: Dict[Tuple[date, str], Decimal] = defaultdict(lambda: ZERO)
-    moved = ZERO
-    for row in rows:
-        # daily_plan.date is midnight UTC of the user's LOCAL day; its UTC
-        # date is that local day (monthly_plan_service invariant).
-        day = row.date.date() if hasattr(row.date, "date") else row.date
-        planned[(day, row.category or "uncategorized")] += Decimal(
-            str(row.planned_amount or 0)
-        )
-        meta = row.plan_json if isinstance(row.plan_json, dict) else {}
-        adjustment = Decimal(str(meta.get(REALTIME_ADJUSTMENT_KEY) or 0))
-        if adjustment > ZERO:
-            moved += adjustment
     real = budget_rows(rows)
     base: Dict[Tuple[date, str], Decimal] = {}
     for row in real:
         day = row.date.date() if hasattr(row.date, "date") else row.date
         key = (day, row.category or "")
         base[key] = base.get(key, ZERO) + base_planned_amount(row)
+    lines = month_line_map(db, ctx.user_id, {line for _, line in base})
+    planned: Dict[Tuple[date, str], Decimal] = defaultdict(lambda: ZERO)
+    moved = ZERO
+    for row in rows:
+        # daily_plan.date is midnight UTC of the user's LOCAL day; its UTC
+        # date is that local day (monthly_plan_service invariant).
+        day = row.date.date() if hasattr(row.date, "date") else row.date
+        line = lines.line_of(row.category or "uncategorized")
+        planned[(day, line)] += Decimal(str(row.planned_amount or 0))
+        meta = row.plan_json if isinstance(row.plan_json, dict) else {}
+        adjustment = Decimal(str(meta.get(REALTIME_ADJUSTMENT_KEY) or 0))
+        if adjustment > ZERO:
+            moved += adjustment
     return MonthPlan(
         planned=dict(planned),
         base=base,
         kinds=line_kinds_of(r for r in rows if r.goal_id is None),
         generated=bool(real),
         redistributed=moved,
+        lines=lines,
     )
 
 
@@ -161,9 +171,12 @@ def month_spent(
     db: Session, ctx: UserContext, year: int, month: int, view: MonthPlan
 ) -> Dict[Tuple[date, str], Decimal]:
     """The month's spend keyed by plan line exactly as the ledger rebuild
-    keys it (a linked payment on its obligation's line in a keyed month)."""
+    keys it (a linked payment on its obligation's line in a keyed month; fuel
+    recorded as ``gas`` on the Fuel line, ``expense_lines``)."""
     first, last = month_days(year, month)
-    return ledger.spend_by_day_and_category(db, ctx, first, last, keyed=view.keyed)
+    return ledger.spend_by_day_and_category(
+        db, ctx, first, last, keyed=view.keyed, lines=view.lines
+    )
 
 
 def budget_status(
@@ -198,7 +211,10 @@ def budget_status(
                 source=line_source(codes, line_planned),
             )
             for key, name, codes, line_planned, line_spent in group_lines(
-                planned_by_cat, spent_by_cat, names
+                planned_by_cat,
+                spent_by_cat,
+                names,
+                getattr(spent, "sources", None),
             )
         ),
         key=lambda item: (-item.planned, -item.spent, item.category),

@@ -59,7 +59,7 @@ from _target_guard import ProductionTargetError, assert_writable_target  # noqa:
 from e2e_v2 import PASSED, Session, check, cleanup, connect  # noqa: E402
 
 VERSION = "2.11.0"
-COMPONENT = "ui://mita/financial-calendar-v6.html"
+COMPONENT = "ui://mita/financial-calendar-v7.html"
 COMPONENT_FILE = (
     Path(__file__).resolve().parents[2] / "app/mcp/ui/financial_calendar.html"
 )

@@ -588,8 +588,11 @@ def register(server: MCPServer, runtime: McpRuntime) -> None:
                     )
                     notes.append(
                         f"The user has their own budget lines: {names}. An expense "
-                        "that belongs to one counts there only when recorded with "
-                        "budget_line; correct it with update_transaction if needed."
+                        "counts on one when recorded with budget_line, or when its "
+                        "category is the MITA line that user line replaces (fuel "
+                        "recorded as gas on a line replacing Fuel); for anything "
+                        "else the user says belongs there, move it with "
+                        "update_transaction."
                     )
             total = sum((Decimal(str(r.amount)) for r in rows), Decimal("0.00"))
             return TransactionsRecordedOut(

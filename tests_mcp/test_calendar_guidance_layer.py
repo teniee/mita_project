@@ -49,12 +49,19 @@ from tests_mcp.test_flexible_envelopes_calendar import (
 D = Decimal
 ZERO = D("0.00")
 FLEXIBLE = (GROCERIES, CAR, FUN, RESTAURANTS)
-CAPPED_WORDS = "(limited to the safe average a day)"
+# Since component v7 (owner brief 2026-12-09) the daily average is off until
+# the user turns it on, and the calendar's text for ChatGPT gives no average a
+# day at all: what to spend on a date comes from MITA's suggestions.
 LAYER_WORDS = (
-    "The calendar shows that average on today and each date ahead, apart from "
-    "what is scheduled — it is not a purchase or a plan for any date."
+    "never an amount a day. The calendar shows an average left per day only "
+    "when the user turns on its daily average (off by default)."
 )
-AVERAGE_WORDS = "— what is left ÷ the days left, an average, not a recommendation."
+
+
+def no_average_a_day(text: str) -> bool:
+    """The model's text names no daily average (the figures stay in the
+    data, for a user who asks)."""
+    return "a day on average" not in text and "On average" not in text
 
 
 def per_day(amount: Decimal, days: int) -> Decimal:
@@ -148,11 +155,11 @@ async def test_the_daily_guide_is_mitas_figure_for_the_money_with_no_dates(mcp, 
         for line, _scheduled, _spent in entries
     )
 
-    # what the model reads: an average, said to be one, and where it is drawn
-    assert "about 35.79 a day on average " + AVERAGE_WORDS in seen.text
+    # what the model reads: the budgets' money for the month, never an
+    # amount a day (v7); the average stays in the data and behind the switch
+    assert "monthly limits with no dates: 680.00 left this month" in seen.text
     assert LAYER_WORDS in seen.text
-    assert CAPPED_WORDS not in seen.text
-    assert "monthly limits with no dates" in seen.text
+    assert no_average_a_day(seen.text) and "35.79" not in seen.text
 
 
 async def test_capped_says_when_the_guide_is_the_safe_average(mcp, seed):
@@ -186,7 +193,7 @@ async def test_capped_says_when_the_guide_is_the_safe_average(mcp, seed):
     assert seen.summary["average_per_day"] == "16.61"
     assert seen.summary["flexible_per_day"] == "16.61"
     assert seen.summary["flexible_per_day_capped"] is True
-    assert "about 16.61 a day on average " + CAPPED_WORDS in seen.text
+    assert no_average_a_day(seen.text) and "16.61" not in seen.text
 
     # €1,500 more: nothing is safe to spend; the guide is 0, never negative.
     await call(
@@ -253,21 +260,26 @@ async def test_a_month_ahead_gets_its_whole_budget_as_guidance_never_as_dates(
 
 def test_the_published_words_name_the_guide_as_a_layer_apart():
     assert MCP_SERVER_VERSION == "2.11.0"
-    assert CALENDAR_URI == "ui://mita/financial-calendar-v6.html"
+    assert CALENDAR_URI == "ui://mita/financial-calendar-v7.html"
     assert "separate, labelled layer" in CALENDAR_METHOD
     assert (
         "never added to planned_scheduled or scheduled_after_today and never taken "
         "from left_to_spend" in CALENDAR_METHOD
     )
     assert (
-        "the calendar shows that average on today and each date ahead, apart from "
-        "what is scheduled, and it is never added to planned_scheduled"
+        "the calendar shows that average on today and each date ahead only when "
+        "the user turns on its daily average (off by default), apart from what is "
+        "scheduled, and it is never added to planned_scheduled"
         in " ".join(GET_DESCRIPTION.split())
     )
     assert "not personalized recommendations" in GET_DESCRIPTION
     assert "not a personalized recommendation" in CALENDAR_METHOD
-    assert "hide the daily average" in CALENDAR_DESCRIPTION
-    assert "never part of what is scheduled" in CALENDAR_DESCRIPTION
+    assert "off by default" in CALENDAR_METHOD
+    assert "is off unless the user turns it on" in CALENDAR_DESCRIPTION
+    assert "never a recommendation" in CALENDAR_DESCRIPTION
+    # how ChatGPT answers "what can I spend on Saturday": the suggestions,
+    # never a budget divided by days (owner brief 2026-12-09)
+    assert "Never divide a line's money by days" in GET_DESCRIPTION
 
 
 # --- an average, not a recommendation: the same for any income or country ---------------
@@ -299,7 +311,7 @@ async def test_the_daily_figure_is_an_average_the_same_for_any_income_or_country
     ):
         assert a.summary[field] == b.summary[field], field
     assert guides_of(a) == guides_of(b)
-    assert "a day on average" in a.text and "not a recommendation" in a.text
+    assert no_average_a_day(a.text) and no_average_a_day(b.text)
 
     # What differs between people is what they did: 100.00 of groceries
     # lowers that budget's average and the aggregate, nobody else's.

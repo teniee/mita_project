@@ -976,9 +976,14 @@ async def test_f8_review_month(mcp, seed, connection):
     bill each (95.00, 180.00 — they were 190.00 and 231.04) and the internet
     bill keeps its 30.00 (it was cut to 9.17). The plan for 25-31 Oct is
     282.25 before the month's expenses (299.95 with the old layout) and 61.53
-    after them (12.16): what still drains it is everyday spending recorded
+    after them (12.16): what still drained it was everyday spending recorded
     under the API's names (F-2) and groceries' pace — the per-date rule for
-    everyday lines, kept by the owner."""
+    everyday lines, kept by the owner.
+
+    F-2 fixed (owner brief 2026-12-09, ``app/services/expense_lines.py``):
+    dining, fuel, entertainment, healthcare and public transport count on
+    their own lines, which settle within themselves (R2); only spending
+    beyond a line's month and spending with no line of its own moves money."""
     m = mcp.at(REVIEW_NOW)
     user = await seed.user(income="0", onboarded=False, name=None, country="ZZ")
     token = m.token(user)
@@ -1100,9 +1105,15 @@ async def test_f8_review_month(mcp, seed, connection):
         "average_per_day",
         "commitments_reserved",
     ) == ("3160.84", "1869.09", "823.91", "117.70", "30.00")
-    # 25-31 Oct: 383.81 planned before the month's expenses, 79.54 after
-    # them (61.53 under the per-date rule of 2.5.0, 12.16 before F-8).
-    assert seen.summary["planned_after_today"] == "79.54"
+    # 25-31 Oct: 383.81 planned before the month's expenses, 173.94 after
+    # them (79.54 before F-2 was fixed, 61.53 under the per-date rule of
+    # 2.5.0, 12.16 before F-8). By line, 25-31 Oct after the expenses: the
+    # internet bill 30.00, insurance medical 30.31 and public transport 75.84
+    # untouched (never donors / protected), out-of-pocket medical 17.21,
+    # fuel 9.66, clothing 7.28, entertainment 2.10, hobbies 0.91, dining out
+    # 0.63, groceries 0.00 (its own spending beyond its first 24 days took
+    # its 56.35, the rest is over) — 173.94.
+    assert seen.summary["planned_after_today"] == "173.94"
     lines = {
         x["category_label"]: (x["spending_type"], x["planned"], x["spent"])
         for x in seen.cal["categories"]
@@ -1118,10 +1129,12 @@ async def test_f8_review_month(mcp, seed, connection):
         if x["spending_type"] == "obligation"
     }
     assert all(a == 0 for (_d, c), (_p, _s, a) in seen.rows.items() if c in bills)
-    # What still moves between lines: expenses recorded under the API's
-    # names (F-2: dining, gas, entertainment, healthcare, public transport,
-    # shopping — 317.99 with no plan line of their own) and groceries beyond
-    # their month's amount. Groceries' large shops within the month no
-    # longer drain other lines (R2): 490.02 moved, from 656.19 (2.5.0).
+    # What still moves between lines: only spending beyond a line's month —
+    # groceries 426.10 against 249.60, 176.50 — and spending with no line of
+    # its own (shopping 29.99): 206.49. Before F-2 was fixed, dining, gas,
+    # entertainment, healthcare and public transport (288.00 of spending,
+    # all within their own lines' months) had no line of their own and were
+    # covered from other lines as far as the dates ahead allowed: 490.02
+    # moved (656.19 in 2.5.0).
     moved = sum((a for _p, _s, a in seen.rows.values() if a > 0), D("0"))
-    assert moved == D("490.02")
+    assert moved == D("206.49") == D("176.50") + D("29.99")

@@ -76,13 +76,19 @@ class PaymentLink:
     due_date: date
 
 
-def plan_line_of(category: str, link: Optional[PaymentLink], keyed: bool) -> str:
+def plan_line_of(
+    category: str, link: Optional[PaymentLink], keyed: bool, lines=None
+) -> str:
     """The plan line an expense counts on: its obligation's own line when it
-    paid one and the month keeps obligations on their own lines, otherwise
-    its category (a legacy month holds an obligation's money under it)."""
+    paid one and the month keeps obligations on their own lines; its category
+    when it paid one in a legacy month (which holds an obligation's money
+    under it); otherwise the line ``lines`` (``expense_lines.LineMap`` of the
+    month: ``gas`` on the Fuel line, F-2) gives, else its category."""
     if link is not None and keyed:
         return bill_key(link.obligation_id)
-    return category
+    if link is not None or lines is None:
+        return category
+    return lines.line_of(category)
 
 
 def links_for_transactions(

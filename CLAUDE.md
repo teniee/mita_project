@@ -1536,8 +1536,10 @@ Rules:
   - **Two divisors, both named.** The safe average divides by the days after
     today (forecast engine, app-wide), the per-day average by the days left
     with today (2.7.0). Unifying them is an owner decision.
-  - **The user can hide it** (switch "Daily average", `role="switch"`, kept in
-    widget state); off is exactly the 2.10.0 drawing. Default on.
+  - **The user can turn it on** (switch "Daily average", `role="switch"`,
+    kept in widget state); off is exactly the 2.10.0 drawing. **Default OFF
+    since component v7** (owner brief 2026-12-09: an average is an optional
+    reference, never the default view of a date, never a recommendation).
   - **Every cent.** A phone drops ".00" and sets cents smaller; `fitText`
     shrinks twice, then only an amount of 100 or more may lose its cents
     (said under the grid). Never round an amount under 100. The ≈ pill may
@@ -1665,9 +1667,18 @@ Rules:
     question that would date them. Under a category filter only that
     budget's. Never in `data-amount`, a cell's amount, a total or the
     exported image (tested in Chromium and WebKit, 320–1280 px, light and
-    dark, axe). The "≈" average layer and the 2.11 detail texts are
-    unchanged (owner-approved); whether the average stays on every date
-    beside the suggestions is an owner decision (G2-P3).
+    dark, axe).
+  - **Component v7** (final release sprint, owner brief 2026-12-09;
+    `ui://mita/financial-calendar-v7.html`, same payload version 3): the
+    money available (`summary.left_to_spend`) first, then "Today" (today's
+    suggestions, the next ones, the budgets with no date yet), the bills
+    coming up, the calendar; the "≈" average off by default everywhere
+    (cells, summary, detail, filter banner, categories, image); every date of
+    the inline card can be picked (its day at once, "Open this day" brings
+    the full detail into view on a phone); the day's detail lists what is
+    left in each budget; the method is folded under "How is this worked
+    out?". The component formats MITA's figures; beyond sums and signs of
+    MITA's own cents (a held total, bills due on a date) it computes none.
   - **One figure per purchase.** A planned line's suggestions follow its
     STORED plan on the dates ahead (`LineInput.purchase_amounts`): the line
     settles itself (R2 — an overspend on one purchase comes out of the
@@ -1676,9 +1687,17 @@ Rules:
     beside the stored amount showed two figures for one purchase (30.00 in
     the cell, 43.34 suggested) — the rendered test caught it. The date's
     detail names the reviewed amount when it moved.
-  - Suggestions inherit F-2 (fuel recorded as `gas`, plan line `transport
-    gas`): they use the line as the calendar shows it, never a second
-    calculation (tested).
+  - Suggestions use the line as the calendar shows it, never a second
+    calculation (tested); since F-2 was fixed a fuel expense recorded as
+    `gas` counts on the Fuel line, so €70 on a €200 weekly line re-paces the
+    Saturdays ahead to 30.00 / 50.00 / 50.00.
+  - **Never a budget divided by days as advice** (owner brief 2026-12-09):
+    a line with no stated days and no habit in the user's records has no
+    date — its money is held and ChatGPT asks `cadence.question` (the save
+    lists such lines; at most four questions, one message). The calendar
+    text and `get_calendar_month`'s description say what to spend on a date
+    comes only from the suggestions; `tests_mcp/test_spending_opportunities.py`
+    fails if 200 ÷ 31 = 6.45 and the like come back.
   - Data: three Eurostat datasets join `regional_observations` (no schema
     change; `quintile_of` reads the fifth from the series key; PPS only as a
     ratio). Recorded real responses in `tests_mcp/fixtures/regional`.
@@ -1688,9 +1707,25 @@ Rules:
   carries `category_label`; budget status and the forecast put an expense
   category on its paired plan bucket's line ("Fuel" = `transport gas` +
   `gas`) when that bucket is in the month's plan. Pairs must be declared in
-  `app/config/category_aliases.py` (tested) — never invent one. Presentation
-  only: stored rows, the ledger and the app are unchanged (F-2 stays open in
-  the backend). New plan buckets or expense categories need a label (tested).
+  `app/config/category_aliases.py` (tested) — never invent one. New plan
+  buckets or expense categories need a label (tested).
+- **An expense counts on the line it belongs to (F-2 fixed 2026-12-09,
+  release blocker; `app/services/expense_lines.py`).** ONE rule for the
+  shared ledger (`rebuild_month_plan`, so the app's rows and forecast too)
+  and every MCP read (`ledger.spend_by_day_and_category` via
+  `plan.MonthPlan.lines`, history, suggestions): a linked bill payment
+  first (`obligation_lines.plan_line_of`); then the user's own / a saved
+  payment's line it was recorded on; its own category when that is a line of
+  the month; its paired MITA line (`PAIRED_PLAN_LINE`, the table
+  `categories.PRIMARY_PLAN_BUCKET` is) — the user's OWN line replacing it when
+  exactly one does (`mcp_budget_lines.replaces`), else the MITA line when the
+  month has it; else its own category. Categories that could be several
+  lines (transportation, food, shopping…) are never guessed. Nothing stored
+  is rewritten by a read; `category_codes` still names the expense category
+  (`SpendByLine.sources`). The save writes `mcp_budget_lines` BEFORE
+  `replace_month_plan`. A legacy month keeps its per-date rule (owner
+  decision 2026-11-03). Tests: `tests_mcp/test_category_accounting.py`,
+  `app/tests/test_expense_lines_ledger.py`.
 - **Only this account, worded so.** A name in `list_transactions(merchant=…)`
   matches only this user's own expenses; the description, a result note and
   the server instructions say MITA cannot see another account.
@@ -1945,9 +1980,9 @@ Rules:
 - **The financial calendar is an MCP App** (2026-10-24, MCP 2.2.0, 24 tools;
   `docs/chatgpt-app/financial-calendar.md`). `get_calendar_month` (data, no
   template) and `show_financial_calendar` (the ONLY tool with
-  `_meta.ui.resourceUri` → `ui://mita/financial-calendar-v6.html` since
-    the 2.11 economic personalization; v5 from 2.11.0, v4 from 2.10.0, v3
-    from 2.7.0); the
+  `_meta.ui.resourceUri` → `ui://mita/financial-calendar-v7.html` since
+    the final release sprint of 2026-12-09; v6 from the 2.11 economic
+    personalization, v5 from 2.11.0, v4 from 2.10.0, v3 from 2.7.0); the
   render tool recomputes from the account and never takes figures as
   arguments. Rules:
   - **One query, both tools, the sign-in example**: `queries/calendar.py`
@@ -1986,8 +2021,8 @@ Rules:
   - Known model gaps the calendar shows and does not hide: in LEGACY months
     (no line kinds) everyday overspending still drains later dates per date;
     months laid out since 2.7.0 settle planned and flexible lines within the
-    line first (R2, owner brief 2026-11-03). F-2 remains. Do not change
-    the rebalancing of legacy months without a new owner decision.
+    line first (R2, owner brief 2026-11-03). F-2 is fixed (2026-12-09). Do
+    not change the rebalancing of legacy months without a new owner decision.
     Behaviour is pinned with hand-checkable figures in
     `tests_mcp/test_money_consistency.py` (the review month, the bill cases)
     and `tests_mcp/test_bill_due_dates.py` (the owner's November); a model

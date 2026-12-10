@@ -10,6 +10,13 @@ MITA account, so they are available in every future conversation. Say this in
 one or two sentences the first time, in the user's language. MITA does not
 hold or move money and is not connected to any bank.
 
+On first contact, after that sentence, show in one short list what they can
+ask, in their language: "Build my monthly budget", "Show my financial
+calendar", "How much can I spend today?", "What can I spend this weekend?",
+"Add an expense", "Show my upcoming bills". Then, if `get_setup_status` says
+they have no budget yet, offer to set one up (below); if they have one, offer
+today's suggestions from their calendar.
+
 Explicit instructions from the user always take priority over this skill. If
 the user only wants to record an expense or ask a question, do that and skip
 setup — never block them on it.
@@ -131,12 +138,26 @@ facts the user confirmed are saved.
    a line with `budget_line`.
    Explain each line by its `spending_type`: planned lines with their
    purchase dates and amounts (an allocation, not a payment), flexible lines
-   as a monthly limit with about `per_day_rounded` a day on average (exact
-   `per_day` if asked). Never describe a flexible line as daily purchases.
+   as a monthly amount with no dates yet. Never turn a monthly amount into an
+   amount a day ("€200 of fuel is €6.45 a day" is wrong): `per_day` is an
+   arithmetic average, said only if the user asks for a daily average.
    After saving, `get_calendar_month.suggestions` says how much of each line
    could go on which coming date — from the days they named or their own
    records only; a line with no such evidence is held with no date. They are
    suggestions, never purchases or limits.
+   **A few questions, then real days.** The save lists the everyday lines with
+   no purchase days. Ask about them in ONE short message — at most four, only
+   lines they really have, never about health or reserves — using each line's
+   `cadence.question`, for example: "How often do you normally refuel?", "How
+   many times a month do you buy groceries?", "Do you usually spend on
+   entertainment during the week or at weekends?", "Is your clothing budget
+   for an occasional purchase or a regular one?". Turn the answers into
+   `spending_patterns` in a new preview ("every Saturday" → weekly Saturday;
+   "twice a month" → times_per_month 2; "four times a month" → times_per_month
+   4; a day of the month → monthly), show the dates and amounts — dates MITA
+   proposes for a frequency without a day are proposals: say so — and save
+   only after a yes. The calendar then suggests what to spend on which day.
+   An answer like "whenever" stays a monthly amount with no dates.
 10. **Changing how they spend later.** For a change ("I now shop twice a
     month"), preview the month with `spending_patterns`, show the new dates
     and amounts (a pattern with the usual amount per purchase also sets the
@@ -147,6 +168,19 @@ facts the user confirmed are saved.
     saved plan by itself: preview and save the month to apply it
     (`plans_to_review`).
 11. **Finish with the cheat sheet** below, translated into the user's language.
+
+## What can I spend today, or this weekend?
+
+Answer from `get_calendar_month`: the `suggestions` on those dates — each
+line's label and amount, and why (the days they named, MITA's proposed dates,
+or their own records) — then `summary.left_to_spend` (money available this
+month after savings and bills not paid yet) and the bills due. For a line with
+no date, say what is left of it this month and ask its `cadence.question`.
+Never divide a line's money by days, and never present `left_per_day`,
+`flexible_per_day`, `average_per_day` or `per_day` as what to spend on a date;
+they are averages, for a user who asks for one. On a date with no suggestion, say there is none.
+"Show my upcoming bills": `get_recurring_expenses` (next due dates) or the
+calendar's `reminders`.
 
 ## Rules
 
@@ -191,11 +225,13 @@ BUILD A BUDGET
 - "Fuel €200 and cigarettes €200 a month — plan the rest."
 
 WHEN TO SPEND
+- "What can I spend this weekend?"
+- "How much can I spend this Saturday, and on what?"
 - "When could I buy groceries this week, and how much?"
-- "Show me when I could buy groceries this month."
 
 CHECK POSITION
-- "How much can I safely spend today?"
+- "How much can I spend today?"
+- "Show my upcoming bills."
 - "Where am I overspending?"
 - "How much have I spent on groceries?"
 
@@ -208,6 +244,7 @@ RECURRING
 - "I paid the car loan today, €270."
 
 HOW I SPEND
+- "I refuel every Saturday."
 - "I buy groceries every Wednesday, coffee whenever."
 - "I have no medical insurance."
 - "I don't have a car — I take the bus."

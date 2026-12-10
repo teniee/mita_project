@@ -57,6 +57,7 @@ from app.services.core.engine.spending_schedule import (
     SpendingPattern,
     purchase_dates,
 )
+from app.services.expense_lines import LineMap
 
 CENT = Decimal("0.01")
 ZERO = Decimal("0.00")
@@ -244,13 +245,15 @@ def line_history(
     year: int,
     month: int,
     first_recorded: object = READ_FIRST,
+    lines: Optional[LineMap] = None,
 ) -> LineHistory:
     """The complete months among the three before ``(year, month)`` — the
     preview's own window (``budget_draft.history_before``) — none before the
-    first recorded expense: each expense on its plan line (``line_key`` with
-    ``buckets``); a payment linked to a saved bill on that bill's own line,
-    never on an everyday one. ``first_recorded``: the first recorded
-    expense's local day when the caller already read it."""
+    first recorded expense: each expense on its plan line (``lines``, the
+    ledger's rule, ``expense_lines``; without it ``line_key`` with
+    ``buckets``); a payment linked to a saved bill never counts on an
+    everyday line. ``first_recorded``: the first recorded expense's local
+    day when the caller already read it."""
     if first_recorded is READ_FIRST:
         first_recorded = ledger.first_expense_day(db, ctx)
     months = tuple(
@@ -268,7 +271,7 @@ def line_history(
     for (day, code), amount in spend.items():
         if amount <= ZERO:
             continue
-        line = line_key(code, buckets)
+        line = lines.line_of(code) if lines is not None else line_key(code, buckets)
         days[line].add(day)
         totals[line] += amount
         categories[code] += amount
@@ -422,17 +425,22 @@ def evidence(
     buckets: Iterable[str],
     first_recorded: object = READ_FIRST,
     bill_categories: Iterable[str] = (),
+    line_map: Optional[LineMap] = None,
 ) -> Evidence:
     """Everything the reviewed budget needs to choose MITA's lines' amounts.
     ``lines``: MITA's own lines still in the plan; ``buckets``: the lines
-    expenses are matched to (``line_key``); ``bill_categories``: the expense
+    expenses are matched to (``line_key``) unless ``line_map`` (the ledger's
+    rule, ``expense_lines``) is given; ``bill_categories``: the expense
     categories of the user's saved bills this month."""
     rows = evidence_rows(db, ctx)
     position = position_of(ctx, rows)
     by_class, by_country = statistics(rows, ctx, position)
-    history = line_history(db, ctx, buckets, year, month, first_recorded)
+    history = line_history(db, ctx, buckets, year, month, first_recorded, line_map)
     buckets = set(buckets)
-    bill_lines = frozenset(line_key(code, buckets) for code in bill_categories)
+    bill_lines = frozenset(
+        line_map.line_of(code) if line_map is not None else line_key(code, buckets)
+        for code in bill_categories
+    )
     found = {
         line: line_evidence(
             line,

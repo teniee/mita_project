@@ -487,11 +487,12 @@ CALENDAR_METHOD = (
     "user's stated pattern puts on it — bills and planned purchases are what is "
     "scheduled for the date (planned_scheduled) — and nothing else. A flexible "
     "budget is a monthly limit with no dates: its amount, spending, remainder and "
-    "daily guidance are on its line in categories, and the share of it the plan "
-    "rows keep on a date (planned_flexible) is bookkeeping, never a plan, a "
-    "purchase or a limit for that date. The calendar shows the flexible budgets' "
-    "average left per day (summary.flexible_per_day; a flexible line's "
-    "left_per_day when filtered to it) on today and each date ahead as a "
+    "average left per day are on its line in categories, and the share of it the "
+    "plan rows keep on a date (planned_flexible) is bookkeeping, never a plan, a "
+    "purchase or a limit for that date. When the user turns on the calendar's "
+    "daily average (off by default), it shows the flexible budgets' average left "
+    "per day (summary.flexible_per_day; a flexible line's left_per_day when "
+    "filtered to it) on today and each date ahead as a "
     "separate, labelled layer: an arithmetic average of what is left, not a "
     "personalized recommendation, never added to planned_scheduled or "
     "scheduled_after_today and never taken from left_to_spend. Plan lines are "
@@ -739,18 +740,18 @@ def cadence_of(cadence, line: str, rhythm: str) -> CadenceOut:
     """A line's cadence as the tools say it, from the scheduler's."""
     label = category_label(line).lower()
     if cadence.source in (rhythm_engine.STATED, rhythm_engine.PROPOSED):
+        count = cadence.occasions_per_month
+        purchases = f"{count} purchase{'' if count == 1 else 's'} this month"
         return CadenceOut(
             rhythm=rhythm,
             source=cadence.source,
-            occasions_per_month=cadence.occasions_per_month,
+            occasions_per_month=count,
             weekdays=[WEEKDAY_NAMES[w] for w in cadence.weekdays],
             detail=(
-                f"{cadence.occasions_per_month} purchases this month on the days "
-                "the user named"
+                f"{purchases} on the days the user named"
                 if cadence.source == rhythm_engine.STATED
-                else f"{cadence.occasions_per_month} purchases this month on dates "
-                "MITA proposed from the frequency the user gave (say they are "
-                "proposed)"
+                else f"{purchases} on dates MITA proposed from the frequency the "
+                "user gave (say they are proposed)"
             ),
         )
     if cadence.source == rhythm_engine.HISTORY:

@@ -143,21 +143,27 @@ async def test_fuel_is_one_line_with_one_name_in_every_tool(m, ana, connection):
         {"u": ana.id},
     )
     planned = {category: amount for category, amount in stored.all()}
-    # Presentation only: both stored rows are still there, untouched.
-    assert {"transport gas", "gas", "dining out", "dining"} <= set(planned)
+    # F-2 fixed (2026-12-09, app/services/expense_lines.py): the ledger counts
+    # fuel recorded as 'gas' on the Fuel line and dinners recorded as
+    # 'dining' on Dining out — no row with no plan behind it.
+    assert {"transport gas", "dining out"} <= set(planned)
+    assert not {"gas", "dining"} & set(planned)
 
     fuel = lines["Fuel"]
     assert fuel["category"] == "transport gas"
+    # still named: the line adds up the plan and the expenses recorded as gas
     assert fuel["category_codes"] == ["gas", "transport gas"]
-    assert Decimal(fuel["planned"]) == planned["transport gas"] + planned["gas"]
+    assert Decimal(fuel["planned"]) == planned["transport gas"]
     assert fuel["spent"] == "55.00"
     dining = lines["Dining out"]
     assert dining["category_codes"] == ["dining", "dining out"]
-    assert Decimal(dining["planned"]) == planned["dining out"] + planned["dining"]
+    assert Decimal(dining["planned"]) == planned["dining out"]
     assert dining["spent"] == "8.00"
     assert status["total_planned"] == "2325.00" and status["total_spent"] == "99.80"
-    # MITA's redistribution moved money to cover today's spending: say so.
-    assert any("automatic redistribution moved" in n for n in status["notes"])
+    # Every expense counted on its own line, within that line's month: MITA
+    # moved nothing between lines (before F-2 was fixed, the 'gas' and
+    # 'dining' spending was covered from other lines and a note said so).
+    assert not any("automatic redistribution moved" in n for n in status["notes"])
 
     forecast = structured(await m.call(token, "get_budget_forecast", {}))
     risky = {c["category"] for c in forecast["categories_at_risk"]}

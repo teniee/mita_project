@@ -1477,13 +1477,17 @@ class AllocationOut(_Out):
     per_day: Optional[Money] = Field(
         description=(
             "For flexible lines: the monthly amount ÷ the days of the month, exact — "
-            "an even split of the month, not a purchase, a plan for a date or a "
-            "personalized recommendation."
+            "an arithmetic even split, not a purchase, a plan for a date or a "
+            "personalized recommendation. Never present it as what the user can "
+            "spend on a day ('€200 of fuel is €6.45 a day' is wrong): say it only "
+            "when the user asks for a daily average, as an average; what to spend "
+            "on which day comes from get_calendar_month's suggestions, or from "
+            "asking how often they spend on the line."
         ),
         pattern=MONEY_PATTERN,
     )
     per_day_rounded: Optional[str] = Field(
-        description="per_day to whole currency units, for a short summary ('about €7 a day').",
+        description="per_day in whole currency units — the same average, with the same rule: only when the user asks for a daily average, never as what to spend on a day.",
         pattern=r"^\d+$",
     )
     typical_amount: Optional[Money] = Field(
@@ -1773,7 +1777,8 @@ class BudgetPreviewOut(_Out):
         "Everything the saved plan lays out over the month's days."
     )
     daily_flexible_average: Money = money_field(
-        "flexible_total plus user_set_total, divided by the days in the month."
+        "flexible_total plus user_set_total, divided by the days in the month: "
+        "arithmetic, never what to spend on a day."
     )
     changes: List[PlanChangeOut] = Field(
         description=(

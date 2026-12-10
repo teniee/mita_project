@@ -498,10 +498,11 @@ household-of-four tests; `test_budget_plan.py::test_recorded_history_sets_mitas_
   equivalent within the country, not by the same cut-offs.
 * **Participation**: a fifth's average includes households that spend
   nothing on the category (eating out especially).
-* **F-2 (open)**: fuel is recorded as `gas` while the plan line is
-  `transport gas`; the rebalancer covers `gas` spending from other lines,
-  so the Fuel line can hold more than its own amount. Suggestions use the
-  line exactly as the calendar shows it (tested), so they inherit this.
+* **F-2 (fixed 2026-12-09)**: fuel recorded as `gas` now counts on the Fuel
+  line — MITA's `transport gas` or the user's own line replacing it — in the
+  ledger and every read (`app/services/expense_lines.py`; backend-findings
+  F-2). €70 of fuel on a €200 line leaves 130.00, re-paced 30.00 / 50.00 /
+  50.00 on the Saturdays ahead. A legacy month keeps its per-date rule.
 * **MITA's generic shares** on lines without evidence are still MITA's own
   numbers (public transport 10.5 % of income at every income) and exceed the
   official averages for whole categories many times over (§4).
@@ -510,8 +511,8 @@ household-of-four tests; `test_budget_plan.py::test_recorded_history_sets_mitas_
   stale and the income position is provisional (`prices_old`) until the new
   series is ingested (§9).
 * The averages of 2.11 (`left_per_day`, `flexible_per_day`) are unchanged
-  and still include reserve lines; whether the "≈" layer stays on every date
-  beside the suggestions is an owner decision (§9, G2-P3).
+  and still include reserve lines; since component v7 (owner brief
+  2026-12-09) the "≈" layer is off unless the user turns it on (§11).
 * A history cadence can ask for more occasions than a month has of that
   weekday (five Mondays a month in the records, four in December): the
   money is split over the dates the month has.
@@ -526,19 +527,10 @@ household-of-four tests; `test_budget_plan.py::test_recorded_history_sets_mitas_
 
 ## 9. Open for the owner
 
-New with the calendar (component v6, §10):
-
-* **The "≈" average on every date.** It stays as approved in 2.11 (with its
-  switch), so a marked Wednesday reads "≈17.49" in its cell and "Groceries
-  €24.08" in its detail — two daily figures of different kinds. Options:
-  keep it; turn it off by default when MITA has suggestions for the month;
-  or show it only on dates without a suggestion.
-* **Text density** (the brief's UX item 3). The date's detail now starts
-  with what MITA suggests for it, but the 2.11 texts that say the average is
-  an average (the owner's brief of 2026-11-16, checked by the acceptance
-  script) stay in full below it. Folding them behind "How is this worked
-  out?" would shorten every date; it changes owner-approved wording, so it
-  waits for a decision.
+Decided by the owner's final release sprint brief (2026-12-09), done in
+component v7 (§11): the "≈" average is OFF by default (an optional reference,
+never a date's default view), and the method texts are folded behind "How is
+this worked out?".
 
 New from the 2026-12-02 reviews:
 
@@ -633,3 +625,40 @@ account, Europe/Sofia, EUR):
    re-paced to what is left" — one figure, never two added together.
 5. "When could I buy groceries this week, and how much?" — ChatGPT answers
    from the same suggestions, without inventing other days.
+
+## 11. The final release sprint: component v7 (owner brief 2026-12-09)
+
+`ui://mita/financial-calendar-v7.html`, the same month payload (version 3):
+
+* **First screen, in the owner's order**: the money available this month
+  (`summary.left_to_spend`: after savings and bills not paid yet), then
+  "Today" — today's suggestions by category with why, else "Nothing
+  suggested for today", the next suggested days, and the budgets with no
+  date yet ("tell MITA how often you spend on them") — then the bills coming
+  up, then the calendar.
+* **The daily average is off by default** (cells, summary, detail, filter
+  banner, categories, image): an optional reference behind the "Daily
+  average" switch, kept as the user's choice. With it on, everything of
+  2.11 is as before (tested).
+* **Every date can be picked.** In the inline card a tap shows the day at
+  once under the grid (its suggestions, spending, planned purchases and
+  bills — one figure per purchase) with "Open this day"; fullscreen opens on
+  it and, on a phone, scrolls its detail into view; on a wide screen the
+  detail is beside the grid. The day's detail adds "Left in your budgets this
+  month" (every everyday budget's remaining, MITA's figures).
+* **The method is folded**: the calculation and the method text are under
+  "How is this worked out?"; the long notes under the grid appear only with
+  the daily average on.
+* **ChatGPT reads the same**: the calendar's text leads with the money
+  available, today's suggestions, the next ones and the budgets with no
+  date, and says never to divide a budget by days; the save names the lines
+  with no purchase days and tells ChatGPT to ask (at most four, one message);
+  the skill gives the first-contact examples and the questions.
+* Tests: `tests_mcp/test_spending_opportunities.py` (the owner's examples:
+  fuel weekly 4 × 50.00, twice a month 2 × 100.00 proposed, unknown → held
+  with a question; entertainment twice a month on Saturdays 2 × 60.00;
+  clothes once 100.00; groceries four times 4 × 80.00; each fails if 200 ÷ 31
+  = 6.45 and the like come back), `tests_mcp/test_calendar_rendering.py::
+  test_every_date_can_be_picked_and_shows_its_day_at_once` (Chromium and
+  WebKit at 320 / 390 / 430 / 1280 px, axe) and the 2.11 rendered tests with
+  the average explicitly off by default, then on.

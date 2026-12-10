@@ -743,7 +743,9 @@ def build_calendar(
     )
 
     keyed = month_is_keyed(buckets)
-    grouped = group_lines(planned_by_cat, spent_by_cat, names)
+    grouped = group_lines(
+        planned_by_cat, spent_by_cat, names, getattr(spent, "sources", None)
+    )
     # The forecast's bills: the month's commitments — the rule
     # ``get_budget_status.today`` uses too (``plan.bill_line_keys``).
     codes_in_month = [code for _, _, codes, _, _ in grouped for code in codes]
@@ -1059,7 +1061,7 @@ def calendar_month(
     buckets = {code for (_, code) in planned}
     # suggestions are for a month not ended: an ended month reads no history
     history = (
-        personalization.line_history(db, ctx, buckets, year, month)
+        personalization.line_history(db, ctx, buckets, year, month, lines=view.lines)
         if generated and (year, month) >= (ctx.today.year, ctx.today.month)
         else None
     )

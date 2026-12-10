@@ -91,6 +91,14 @@ DESKTOP = {"width": 1280, "height": 900}
 GUIDE_INK = "#3d44b0"  # the image's guide colour (canvas reports lowercase hex)
 SCHEDULED_INK = "#55544f"  # the image's colour for what is scheduled ahead
 ROUNDED_NOTE = "Amounts of 100 or more are shown without cents"
+# Since component v7 (owner brief 2026-12-09) the daily average is OFF until
+# the user turns it on; a host restores that choice from its widget state, so
+# a scenario about the average layer opens with it on, as the user left it.
+GUIDE_ON = (
+    "window.openai = {widgetState: {privateContent: {guide: true}},"
+    " setWidgetState: function (s) { (window.__saved = window.__saved"
+    " || []).push(s); }};"
+)
 # How a date's label says the average left per day (never as advice).
 ALL_LABEL = (
     "average left per day for your flexible budgets about €{v}, what is left "
@@ -309,9 +317,46 @@ def _review_with_coffee(harness, bridge, result: dict) -> None:
         chromium = p.chromium.launch()
         webkit = p.webkit.launch()
         try:
-            # --- desktop, inline then fullscreen, light ---------------------
+            # --- v7: by default the daily average is OFF --------------------
+            # No "≈" on any date, inline or fullscreen, and no average in the
+            # summary; the money available leads; the switch reads Off.
             host = harness.HostPage(
                 chromium, bridge, widget, result, {}, viewport=DESKTOP, theme="light"
+            )
+            host.wait_for(".inline")
+            host.settle(300)
+            assert [c["guide"] for c in host.frame.evaluate(MINI)] == [""] * 30
+            assert host.frame.query_selector("#mini-guide-note") is None
+            assert host.frame.query_selector("#flex-guidance") is None
+            assert host.frame.query_selector("#hero-average") is None
+            assert text_of(host, "#money-available") == "€722.00"
+            host.frame.click("#open-full")
+            host.wait_for(".full")
+            host.settle(400)
+            assert guides(host) == {}
+            assert host.frame.get_attribute("#guide-toggle", "aria-checked") == "false"
+            assert host.frame.query_selector("#flex-note") is None
+            assert text_of(host, "#money-available") == "€722.00"
+            host.frame.click("#day-2026-11-15")
+            host.settle(250)
+            assert host.frame.query_selector("#day-guide") is None
+            budgets = text_of(host, "#flex-budgets")
+            assert "€320.00 left of €320.00 this month" in budgets  # Groceries
+            assert "a day" not in budgets
+            visible = page_text(host).lower()
+            assert "≈" not in visible
+            host.close()
+
+            # --- desktop, inline then fullscreen, light; the layer ON -------
+            host = harness.HostPage(
+                chromium,
+                bridge,
+                widget,
+                result,
+                {},
+                viewport=DESKTOP,
+                theme="light",
+                init_script=GUIDE_ON,
             )
             host.wait_for(".inline")
             mini = host.frame.evaluate(MINI)
@@ -510,9 +555,10 @@ def _review_with_coffee(harness, bridge, result: dict) -> None:
             assert "not a recommendation" in day_guide
             assert "not part of the €1.50 scheduled for this date" in day_guide
             assert "nothing is taken from your balance" in day_guide
+            # v7: every everyday budget's remaining balance this month, the
+            # same on every date — never an amount for this date
             budgets = text_of(host, "#flex-budgets")
-            assert "FLEXIBLE BUDGETS · THIS MONTH" in budgets.upper()
-            assert "nothing here is planned for this date" in budgets
+            assert "LEFT IN YOUR BUDGETS THIS MONTH" in budgets.upper()
             assert "€60.00 left of €100.00 this month" in budgets
             assert "≈ €3.16 a day" in budgets and "≈ €16.84 a day" in budgets
             assert "To spend on flexible budgets" not in detail
@@ -560,7 +606,7 @@ def _review_with_coffee(harness, bridge, result: dict) -> None:
             assert "monthly limits on no date" in context
             assert "daily share" not in context
             assert (
-                "The calendar shows the average left per day (about 35.79 EUR a day)"
+                "The user turned on the daily average: the calendar shows the average left per day (about 35.79 EUR a day)"
                 in context
             )
             assert "never part of a date's amount" in context
@@ -595,7 +641,8 @@ def _review_with_coffee(harness, bridge, result: dict) -> None:
             switch_guide(host, False)
             assert guides(host) == {}
             assert shown(host) == everything
-            assert "The daily average is hidden." in text_of(host, "#grid-caption")
+            # off is the default (v7): the caption no longer mentions it
+            assert "≈" not in text_of(host, "#grid-caption")
             assert "Average left per day:" not in text_of(host, ".legend")
             host.frame.click("#day-2026-11-20")
             host.settle(300)
@@ -603,7 +650,7 @@ def _review_with_coffee(harness, bridge, result: dict) -> None:
             assert "€60.00 left" in text_of(host, "#flex-budgets")
             assert "≈" not in text_of(host, "#day-detail")
             context = host.log()["context"][-1]["content"][0]["text"]
-            assert "The user hid the daily average" in context
+            assert "The daily average is off (the default)" in context
             fills = export(host)
             assert not [f for f in fills if f["t"].startswith("≈")]
             assert "271.50" in [f["t"] for f in fills]
@@ -637,6 +684,7 @@ def _review_with_coffee(harness, bridge, result: dict) -> None:
                     viewport=PHONE,
                     theme=theme,
                     mobile=True,
+                    init_script=GUIDE_ON,
                 )
                 host.wait_for(".inline")
                 host.settle(500)
@@ -729,6 +777,7 @@ def _review_with_coffee(harness, bridge, result: dict) -> None:
                 viewport=NARROW,
                 theme="light",
                 mobile=True,
+                init_script=GUIDE_ON,
             )
             host.wait_for(".inline")
             host.settle(400)
@@ -785,7 +834,14 @@ def _review_empty_month(harness, bridge, result: dict) -> None:
         chromium = p.chromium.launch()
         try:
             host = harness.HostPage(
-                chromium, bridge, widget, result, {}, viewport=DESKTOP, theme="light"
+                chromium,
+                bridge,
+                widget,
+                result,
+                {},
+                viewport=DESKTOP,
+                theme="light",
+                init_script=GUIDE_ON,
             )
             host.wait_for(".inline")
             mini = host.frame.evaluate(MINI)
@@ -806,7 +862,10 @@ def _review_empty_month(harness, bridge, result: dict) -> None:
             detail = text_of(host, "#day-detail")
             assert "Nothing scheduled" in detail
             assert "No purchase or bill is planned for this date." in detail
-            assert "Your flexible budgets are monthly limits" in detail
+            # v7: no invented purchase on it; the budgets with no date yet are
+            # listed with the question that would date them
+            assert "No suggestion for this date." in detail
+            assert "No date yet: 5 budgets, €765.00" in detail
             day_guide = text_of(host, "#day-guide")
             assert (
                 "≈ €26.38" in day_guide and "nothing is scheduled for it" in day_guide
@@ -853,7 +912,14 @@ def _review_empty_month(harness, bridge, result: dict) -> None:
             assert summary["flexible_per_day"] == "16.61"
             assert summary["flexible_per_day_capped"] is True
             host = harness.HostPage(
-                chromium, bridge, widget, capped, {}, viewport=DESKTOP, theme="light"
+                chromium,
+                bridge,
+                widget,
+                capped,
+                {},
+                viewport=DESKTOP,
+                theme="light",
+                init_script=GUIDE_ON,
             )
             host.wait_for(".inline")
             host.frame.click("#open-full")
@@ -1070,6 +1136,7 @@ def _review_large_average(harness, bridge, result: dict, digits: int) -> None:
                     viewport={"width": width, "height": 740 if phone else 900},
                     theme=theme,
                     mobile=phone,
+                    init_script=GUIDE_ON,
                 )
                 host.wait_for(".inline")
                 host.settle(400)
@@ -1263,7 +1330,14 @@ def _review_last_day(harness, bridge, result: dict) -> None:
             ):
                 where = "phone" if phone else "desktop"
                 host = harness.HostPage(
-                    engine, bridge, widget, result, {}, viewport=viewport, mobile=phone
+                    engine,
+                    bridge,
+                    widget,
+                    result,
+                    {},
+                    viewport=viewport,
+                    mobile=phone,
+                    init_script=GUIDE_ON,
                 )
                 host.wait_for(".inline")
                 host.settle(400)
@@ -1595,3 +1669,198 @@ async def test_a_re_paced_purchase_says_so_and_is_never_added(mcp, seed, connect
     bridge = InProcessBridge(loop, monday, token)
     result = await asyncio.to_thread(bridge.call, "show_financial_calendar", {})
     await asyncio.to_thread(_review_re_paced, harness, bridge, result)
+
+
+# --- component v7: the final release sprint (owner brief 2026-12-09) ---------
+
+DETAIL_IN_VIEW = """() => {
+  const n = document.getElementById('day-detail');
+  if (!n) return null;
+  const r = n.getBoundingClientRect();
+  return {top: r.top, bottom: r.bottom, height: window.innerHeight};
+}"""
+# what the owner called unacceptable, for this scenario's budgets: €200 of
+# fuel and €120 of entertainment divided by December's 31 days
+EQUAL_DAILY = re.compile(r"€?\b(6\.45|3\.87)\b")
+CLICK_VIEWS = (
+    ("chromium", 320),
+    ("chromium", 390),
+    ("chromium", 430),
+    ("chromium", 1280),
+    ("webkit", 320),
+    ("webkit", 390),
+    ("webkit", 430),
+    ("webkit", 1280),
+)
+
+
+def _review_clicks(harness, bridge, result: dict) -> None:
+    month = result["_meta"]["mita/calendar"]["month"]
+    assert month["today"] == "2026-12-07"
+    left = month["summary"]["left_to_spend"]
+    by_date = {d["date"]: d["items"] for d in month["suggestions"]["days"]}
+    assert [(i["category_label"], i["amount"]) for i in by_date["2026-12-12"]] == [
+        ("Fuel", "30.00")
+    ]
+    widget = calendar_html()
+    with sync_playwright() as p:
+        engines = {"chromium": p.chromium.launch(), "webkit": p.webkit.launch()}
+        try:
+            for name, width in CLICK_VIEWS:
+                phone = width < 560
+                where = f"{name} {width}"
+                host = harness.HostPage(
+                    engines[name],
+                    bridge,
+                    widget,
+                    result,
+                    {},
+                    viewport={"width": width, "height": 740 if phone else 900},
+                    mobile=phone,
+                )
+                host.wait_for(".inline")
+                host.settle(400)
+                # 1. the money available for the month comes first
+                assert text_of(host, "#money-available") == euro(left), where
+                order = host.frame.evaluate(
+                    "() => ['money-available', 'today-suggestions', 'mday-2026-12-12']"
+                    ".map(id => document.getElementById(id).getBoundingClientRect().top)"
+                )
+                assert order == sorted(order), (where, order)
+                # 2. today (Monday the 7th): nothing suggested, and the next
+                today = text_of(host, "#today-suggestions")
+                assert "Nothing suggested for today." in today, (where, today)
+                # engines format dates their own way: "Sat 12 Dec", "Sat, 12 Dec"
+                assert re.search(r"Sat,? 12 Dec · Fuel €30\.00", today), (where, today)
+                undated = text_of(host, "#no-date-yet")
+                assert undated.startswith("No date yet for "), (where, undated)
+                assert "Entertainment" in undated and "Fuel" not in undated, where
+                # never an equal daily split, never an average by default
+                inline = page_text(host)
+                assert not EQUAL_DAILY.search(inline), (where, inline)
+                assert "≈" not in inline, where
+                # 3. pick a date in the inline card: its day, at once
+                host.frame.click("#mday-2026-12-12")
+                host.settle(300)
+                assert (
+                    host.frame.get_attribute("#mday-2026-12-12", "aria-selected")
+                    == "true"
+                )
+                picked = text_of(host, "#inline-day")
+                assert re.search(r"Saturday,? 12 December", picked), (where, picked)
+                assert "Fuel" in picked and "€30.00" in picked, (where, picked)
+                # one figure per purchase: the suggestion IS the planned
+                # purchase, re-paced after the 5th (never €50.00 beside €30.00)
+                assert "€50.00 planned, re-paced to what is left" in picked, where
+                assert "Planned purchase" not in picked, (where, picked)
+                fit = host.frame.evaluate(harness.NARROW_FIT)
+                assert fit["overflow"] <= 0 and not fit["cut"], (where, fit)
+                if width in (320, 1280):
+                    keep(host, f"v7-inline-picked-{name}-{width}", full=True)
+                    accessible(host, where + ", inline with a date picked")
+                # 4. open that day: the full calendar, its detail in view
+                host.frame.click("#open-day")
+                host.wait_for(".full")
+                host.settle(500)
+                detail = text_of(host, "#day-detail")
+                assert re.match(r"Saturday,? 12 December", detail), (where, detail)
+                rows = host.frame.evaluate(DETAIL_ROWS)
+                assert [(r["name"], r["amount"]) for r in rows] == [
+                    ("Fuel", "€30.00")
+                ], where
+                box = host.frame.evaluate(DETAIL_IN_VIEW)
+                assert box["top"] < box["height"] and box["bottom"] > 0, (where, box)
+                assert "€130.00 left of €200.00 this month" in text_of(
+                    host, "#flex-budgets"
+                ), where
+                # 5. any date ahead, the whole cell: the detail follows
+                host.frame.click("#day-2026-12-09")
+                host.settle(300)
+                detail = text_of(host, "#day-detail")
+                assert re.match(r"Wednesday,? 9 December", detail), (where, detail)
+                assert "No suggestion for this date." in detail, where
+                assert "No date yet: " in detail, where  # folded, with questions
+                box = host.frame.evaluate(DETAIL_IN_VIEW)
+                assert box["top"] < box["height"] and box["bottom"] > 0, (where, box)
+                # a date before today: what was recorded, nothing suggested
+                host.frame.click("#day-2026-12-05")
+                host.settle(300)
+                detail = text_of(host, "#day-detail")
+                assert re.match(r"Saturday,? 5 December", detail), (where, detail)
+                assert "€70.00" in detail and "SUGGESTED" not in detail.upper(), where
+                full = page_text(host)
+                assert not EQUAL_DAILY.search(full), where
+                assert host.frame.get_attribute("#guide-toggle", "aria-checked") in (
+                    None,
+                    "false",
+                )
+                fit = host.frame.evaluate(harness.NARROW_FIT)
+                assert fit["overflow"] <= 0 and not fit["cut"], (where, fit)
+                if width in (320, 1280):
+                    keep(host, f"v7-full-day-{name}-{width}")
+                    accessible(host, where + ", fullscreen with a date picked")
+                no_console_error(host)
+                host.close()
+        finally:
+            for engine in engines.values():
+                engine.close()
+
+
+async def test_every_date_can_be_picked_and_shows_its_day_at_once(
+    mcp, seed, connection
+):
+    """Component v7 (owner brief 2026-12-09, priority 4): the money available
+    first, then today's suggestions, then the calendar; a date picked in the
+    inline card shows its day at once, and "Open this day" brings its full
+    detail into view — Chromium and WebKit, 320 / 390 / 430 / 1280 px. €200
+    of fuel every Saturday (the user's own line), €120 of entertainment with
+    no frequency, €70 of fuel recorded as 'gas' on Saturday the 5th, seen on
+    Monday the 7th: the 12th suggests Fuel 30.00 (the 20.00 over came out of
+    it, F-2 fixed), entertainment has no date and a question, and no page
+    ever shows 200 ÷ 31 = 6.45 or 120 ÷ 31 = 3.87."""
+    from datetime import datetime, timezone
+
+    from tests_mcp import test_economic_personalization as ep
+
+    harness = _harness()
+    loop = asyncio.get_running_loop()
+    _user, m, token = await ep.person(mcp, seed, income=1500)
+    draft = await ep.call(
+        m,
+        token,
+        "preview_monthly_budget",
+        {
+            "budget_lines": [
+                {"label": "Fuel", "amount": "200.00", "replaces": ["transport gas"]},
+                {
+                    "label": "Entertainment",
+                    "amount": "120.00",
+                    "replaces": ["entertainment events"],
+                },
+            ],
+            "spending_patterns": [
+                {
+                    "line": "Fuel",
+                    "kind": "planned",
+                    "frequency": "weekly",
+                    "weekdays": ["saturday"],
+                }
+            ],
+        },
+    )
+    await ep.save(m, token, draft)
+    monday = mcp.at(datetime(2026, 12, 7, 10, 0, tzinfo=timezone.utc))
+    await ep.call(
+        monday,
+        token,
+        "add_transaction",
+        {
+            "amount": "70.00",
+            "category": "gas",
+            "date": "2026-12-05",
+            "idempotency_key": "fuel-2026-12-05",
+        },
+    )
+    bridge = InProcessBridge(loop, monday, token)
+    result = await asyncio.to_thread(bridge.call, "show_financial_calendar", {})
+    await asyncio.to_thread(_review_clicks, harness, bridge, result)

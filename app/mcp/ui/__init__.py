@@ -41,8 +41,14 @@ from app.mcp.config import McpSettings
 # 2026-12-01, after the model's independent reviews): MITA's suggestions — a
 # mark on each date with one, the date's suggestions line by line in its
 # detail, the budgets with no date folded with their question; reads the
-# version 3 month payload only.
-CALENDAR_URI = "ui://mita/financial-calendar-v6.html"
+# version 3 month payload only. v7 (final release sprint, owner brief
+# 2026-12-09): the money available first, then today's suggestions, the bills
+# coming up and the calendar; the daily average OFF by default (an optional
+# reference, never the default view of a date); the method folded under "How
+# is this worked out?"; every date of the inline card can be picked and shows
+# its day at once; the day's detail lists what is left in each budget. The
+# same version 3 payload — a new cache key so no host keeps v6's defaults.
+CALENDAR_URI = "ui://mita/financial-calendar-v7.html"
 CALENDAR_FILE = Path(__file__).with_name("financial_calendar.html")
 DISPLAY_MODES = ("inline", "fullscreen")
 
@@ -50,16 +56,18 @@ DISPLAY_MODES = ("inline", "fullscreen")
 # already on screen.
 CALENDAR_DESCRIPTION = (
     "MITA's financial calendar for one month of the signed-in user's own account is "
-    "on screen: on each date what was recorded and what is scheduled (planned "
-    "purchases, saved bills due); on today and the dates ahead, apart from that, the "
-    "flexible budgets' average left per day (an average of what is left, not a "
-    "recommendation, a purchase or a plan for the date, and never part of what is "
-    "scheduled); a mark on each date with MITA's suggestions — how much of a budget "
-    "could go on it, from the days the user named or their own records, listed in "
-    "the date's detail (suggestions, never purchases or limits); the categories and "
-    "the month's summary. The user can pick a date, filter by category, hide the "
-    "daily average, change month and save an image. Do not repeat every figure; "
-    "answer the user's questions with MITA's tools."
+    "on screen: first the money left to spend this month (after bills not paid yet "
+    "and savings), then today's suggestions — how much of a budget could go on "
+    "today, from the days the user named or their own records — and the bills "
+    "coming up, then the month: on each date what was recorded and what is "
+    "scheduled (planned purchases, saved bills due), and a mark on each date with "
+    "MITA's suggestions, listed in the date's detail (suggestions, never purchases "
+    "or limits) with what is left in each budget. Budgets with no date yet are "
+    "listed with the question that would date them. The daily average (an "
+    "arithmetic average of what is left, never a recommendation) is off unless "
+    "the user turns it on. The user can pick a date, filter by category, change "
+    "month and save an image. Do not repeat every figure; answer the user's "
+    "questions with MITA's tools."
 )
 
 

@@ -346,19 +346,35 @@ def test_skill_names_only_published_tools():
         "income_position",  # a field of preview_monthly_budget's result
         "amount_basis",  # a field of a preview line
         "not_classified",  # an income_position status
+        # final release sprint (2026-12-09)
+        "suggestions",  # a field of get_calendar_month's result
+        "reminders",  # a field of get_calendar_month's result
+        "left_per_day",  # a field of a calendar line (an average)
+        "average_per_day",  # a field of the calendar's summary (an average)
+        "flexible_per_day",  # a field of the calendar's summary (an average)
     }
     assert named and named <= set(PUBLISHED_TOOLS), named - set(PUBLISHED_TOOLS)
 
 
 def test_starter_prompts_are_the_planned_three():
-    """Set up, record, see: the calendar replaced "How am I doing financially
-    this month?" (owner, 2026-10-25) — it answers that question on screen."""
+    """Set up, spend, see. OpenAI allows three starter prompts (submission
+    page, re-read 2026-12-09). The calendar replaced "How am I doing
+    financially this month?" (owner, 2026-10-25); the final release sprint
+    (owner brief 2026-12-09) asks for MITA's spending opportunities to be
+    discoverable from the first contact, so "What can I spend this weekend?"
+    takes the second place — recording an expense is in the onboarding
+    skill's first message and the cheat sheet."""
     plugin, _ = _docs()
     assert plugin["extensions"]["com.openai"]["interface"]["defaultPrompt"] == [
-        "Set up my monthly budget from scratch.",
-        "Record an expense I just made.",
+        "Build my monthly budget.",
+        "What can I spend this weekend?",
         "Show my financial calendar for this month.",
     ]
+    golden = json.loads((ROOT / "tests_mcp" / "golden_prompts.json").read_text())
+    weekend = next(
+        g for g in golden["prompts"] if g["prompt"] == "What can I spend this weekend?"
+    )
+    assert weekend["expected_tools"] == ["get_calendar_month"]
 
 
 def test_the_calendar_starter_prompt_opens_the_interactive_calendar():

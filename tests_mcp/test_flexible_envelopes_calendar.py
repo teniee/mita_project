@@ -712,9 +712,9 @@ async def test_the_contract_keeps_the_four_kinds_apart(mcp, seed, connection):
             assert D(scheduled) > 0 or D(spent) > 0
     # What the model reads says so in words, and names no per-date share.
     assert "monthly limits with no dates" in seen.text
-    # an average, said to be one (owner brief 2026-11-16: what is left ÷ the
-    # days left is arithmetic, never presented as a recommendation)
-    assert "a day on average" in seen.text and "not a recommendation" in seen.text
+    # no average a day in what the model reads (owner briefs 2026-11-16 and
+    # 2026-12-09: arithmetic, never a recommendation, off by default)
+    assert "a day on average" not in seen.text and "never an amount a day" in seen.text
     assert "each date also has its own plan" not in seen.text
     assert seen.view["summary"] == summary
 
@@ -755,7 +755,7 @@ async def test_the_published_schema_says_what_each_amount_is(mcp, seed):
     # the render tool is bound to the corrected component
     show = tools["show_financial_calendar"].meta
     assert show["ui"]["resourceUri"] == CALENDAR_URI
-    assert CALENDAR_URI == "ui://mita/financial-calendar-v6.html"
+    assert CALENDAR_URI == "ui://mita/financial-calendar-v7.html"
 
 
 # --- M: every month length, to the cent -------------------------------------------------------
@@ -1027,7 +1027,7 @@ def test_the_component_cannot_draw_a_flexible_budget_on_a_date():
     figures, apart from the amount and said to be an average — never from a
     stored share, never called a recommendation."""
     html = calendar_html()
-    assert "ui://mita/financial-calendar-v6.html" in html
+    assert "ui://mita/financial-calendar-v7.html" in html
     assert "var PAYLOAD_VERSION = 3;" in html
     assert "payload.version === PAYLOAD_VERSION" in html
     # day_lines are [line, scheduled, spent]; the stored plan row is gone
@@ -1058,4 +1058,4 @@ def test_the_component_cannot_draw_a_flexible_budget_on_a_date():
     assert "an average, not a recommendation or a daily limit" in html
     assert "as guidance" not in html and "Daily guide" not in html
     assert not re.search(r"\brecommended\b", html)
-    assert "Monthly limits with no purchase dates" in html
+    assert "Flexible budgets are monthly limits with no purchase dates" in html

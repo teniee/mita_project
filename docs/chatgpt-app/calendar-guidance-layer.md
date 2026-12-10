@@ -138,9 +138,12 @@ drawn only in the second layer, called an average, never a date's amount.
   label ends "average left per day for your flexible budgets about €35.79,
   what is left divided by the days left, not a plan or a recommendation".
 * **Switch "Daily average"** above the grid (`role="switch"`, state in
-  words), on by default, kept in ChatGPT's widget state. Off = activity
-  alone (the 2.10.0 drawing) in the grid, the inline card, the date's detail
-  and the image.
+  words), kept in ChatGPT's widget state. **Off by default since component
+  v7** (owner brief 2026-12-09: the average is an optional reference, never
+  the default view of a date; MITA's suggestions and the money available
+  come first — `economic-personalization.md` §11). Off = activity alone (the
+  2.10.0 drawing) in the grid, the inline card, the date's detail, the
+  summary, the categories and the image.
 * **Every cent.** A phone drops ".00" and sets cents a little smaller; two
   smaller sizes come first; only then an amount of **100 or more** may lose
   its cents, said under the grid. An amount under 100 is never rounded. The

@@ -82,6 +82,7 @@ from app.services.core.engine.user_budget_lines import (
     PlanDoesNotFit,
     is_user_line,
 )
+from app.services.expense_lines import line_map
 from app.services.monthly_obligations import due_dates_in_month
 from app.services.monthly_plan_service import (
     ProfileAllocation,
@@ -718,6 +719,9 @@ def build_draft(
         buckets=ENGINE_BUCKETS | set(lines),
         first_recorded=first_recorded,
         bill_categories={item.category for item in obligations},
+        # the ledger's rule over this draft's lines: fuel recorded as ``gas``
+        # is the user's own Fuel line's history when it replaces MITA's
+        line_map=line_map(mita_lines | set(lines), replaces),
     )
     engine_inputs = dict(
         monthly_income=income,

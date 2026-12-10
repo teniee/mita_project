@@ -67,8 +67,9 @@ TERMS = (
     "left — not personalized recommendations (an average weighs no day by the "
     "user's habits, income level, country or pay days) and never a "
     "purchase, a bill or a limit for a date; the calendar shows that average on "
-    "today and each date ahead, apart from what is scheduled, and it is never "
-    "added to planned_scheduled. planned and "
+    "today and each date ahead only when the user turns on its daily average "
+    "(off by default), apart from what is scheduled, and it is never added to "
+    "planned_scheduled. planned and "
     "planned_everyday are what the stored plan rows hold on a date and include "
     "planned_flexible, the share of the flexible budgets' money kept there: "
     "bookkeeping, never to be presented as planned or due on that date. A day's "
@@ -98,7 +99,8 @@ GET_DESCRIPTION = (
     "budget, spent, left, average a day, days left). Use it to answer questions "
     "about particular days ('which days was I over?', 'what is planned for "
     "Friday?') or before show_financial_calendar. suggestions (from today; 'when "
-    "could I buy groceries this week, and how much?'): "
+    "could I buy groceries this week, and how much?', 'what can I spend this "
+    "weekend?'): "
     "how much of each everyday line's remaining money could go on which date, "
     "from how the user spends it — days they named, else their own habit (at "
     "least two purchase days in each of at least two fully recorded months); "
@@ -106,7 +108,13 @@ GET_DESCRIPTION = (
     "They are suggestions: never purchases, never saved, never part of a "
     "date's amount; they change as soon as an expense is recorded. A line with "
     "no such evidence has no date: its money is held and its cadence.question "
-    "says what to ask — never invent a day. "
+    "says what to ask — never invent a day. To answer 'how much can I spend "
+    "this Saturday, and on what?': the suggestions on those dates (each "
+    "line's label and amount), summary.left_to_spend for the month and the "
+    "bills due; for a line with no date, what is left of it this month and its "
+    "cadence.question. Never divide a line's money by days and never present "
+    "left_per_day, flexible_per_day or average_per_day as what to spend on a "
+    "date. "
     + TERMS
     + " Months follow the user's timezone; default is the current month; a month "
     "MITA has no plan for has plan_status 'not_generated' and no plan figures. "
@@ -183,6 +191,58 @@ def _reminder_text(bill) -> str:
     return f"{name} {money(o.amount)} {status}{part}"
 
 
+def _suggestion_sentences(cal) -> List[str]:
+    """Today's suggestions, the next ones and the budgets with no date yet,
+    as the model reads them: what the user could spend on which day comes
+    from these (``spending_rhythm``), never from a budget divided by days."""
+    found = cal.suggestions
+    if found is None:
+        return []
+    labels = {line.key: line.label for line in cal.lines}
+    out: List[str] = []
+    if cal.position == "current":
+        today = found.on(cal.today)
+        out.append(
+            "MITA suggests for today: "
+            + ", ".join(
+                f"{labels.get(o.line, o.line)} {money(o.amount)}" for o in today
+            )
+            + "."
+            if today
+            else "MITA suggests nothing for today."
+        )
+    ahead = [
+        o
+        for day, items in found.days.items()
+        if cal.position != "current" or day > cal.today
+        for o in items
+    ][:3]
+    if ahead:
+        out.append(
+            "Next suggested: "
+            + "; ".join(
+                f"{o.day.isoformat()} {labels.get(o.line, o.line)} {money(o.amount)}"
+                for o in ahead
+            )
+            + "."
+        )
+    undated = [
+        labels.get(line.line, line.line)
+        for line in found.lines
+        if line.held > Decimal("0") and line.held_reason == "no_cadence"
+    ]
+    if undated:
+        out.append(
+            "No date yet for " + ", ".join(undated) + ": ask how often the user "
+            "spends on them (each line's cadence.question in get_calendar_month)."
+        )
+    out.append(
+        "Say what the user could spend on a date only from these suggestions and "
+        "what is left — never a budget divided by days."
+    )
+    return out
+
+
 def _shown_text(ctx: UserContext, cal, line) -> str:
     """The sentence the model reads (and a client without UI shows)."""
     name = _month_name(cal.year, cal.month)
@@ -201,6 +261,12 @@ def _shown_text(ctx: UserContext, cal, line) -> str:
             f"Plan {money(cal.total_planned)}, spent {money(cal.total_spent)}, "
             f"left {money(left)}" + (f" ({' and '.join(held)})" if held else "") + "."
         )
+        if cal.position != "past" and cal.forecast.left_to_spend is not None:
+            parts.append(
+                f"Available to spend: {money(cal.forecast.left_to_spend)} "
+                "(after savings and bills not paid yet)."
+            )
+        parts.extend(_suggestion_sentences(cal))
         remaining = sum(1 for d in cal.days if d.kind == "future")
         if cal.position == "current" and not remaining:
             parts.append(
@@ -208,11 +274,11 @@ def _shown_text(ctx: UserContext, cal, line) -> str:
                 f"{money(cal.forecast.left_to_spend)} left today; with no day "
                 "after today there is no average a day."
             )
+        # No average a day here (owner brief 2026-12-09): what the user could
+        # spend on a date comes from the suggestions above; the averages stay
+        # in the data (get_budget_forecast, get_calendar_month) for a user who
+        # asks for one, and behind the calendar's Daily average switch.
         if cal.position != "past" and remaining:
-            parts.append(
-                f"On average {money(cal.forecast.safe_daily_limit)} a day for the "
-                f"{remaining} days left — an average, not a plan for any date."
-            )
             if cal.scheduled_after_today > Decimal("0"):
                 parts.append(
                     f"Scheduled on the dates ahead: "
@@ -224,27 +290,12 @@ def _shown_text(ctx: UserContext, cal, line) -> str:
             parts.append(
                 f"{over} day{'s' if over != 1 else ''} went over the everyday plan."
             )
-        per_day = cal.flexible_per_day if cal.position != "past" else None
-        if per_day is not None:
-            last_day = cal.position == "current" and not any(
-                d.kind == "future" for d in cal.days
-            )
-            capped = (
-                (
-                    " (limited to what is left today)"
-                    if last_day
-                    else " (limited to the safe average a day)"
-                )
-                if cal.flexible_per_day_capped
-                else ""
-            )
+        if cal.position != "past" and cal.flexible_per_day is not None:
             parts.append(
                 f"Flexible budgets are monthly limits with no dates: "
-                f"{money(cal.flexible_left)} left, about {money(per_day)} a day on "
-                f"average{capped} — what is left ÷ the days left, an average, not a "
-                "recommendation. The calendar shows that average on today and each "
-                "date ahead, apart from what is scheduled — it is not a purchase or a "
-                "plan for any date."
+                f"{money(cal.flexible_left)} left this month — never an amount a "
+                "day. The calendar shows an average left per day only when the "
+                "user turns on its daily average (off by default)."
             )
         fast = [
             line.label

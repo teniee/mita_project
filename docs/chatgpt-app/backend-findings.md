@@ -49,10 +49,53 @@ declared in `app/config/category_aliases.py` (`gas`→`transport gas`,
 `dining`→`dining out`, `public_transport`→`transport public`,
 `entertainment`→`entertainment events`, `healthcare`→`out of pocket medical`).
 Figures stay sums of stored rows, so the redistribution's effect is still
-visible (a note says when it moved money). **Still open, backend:** the ledger
-does not accrue `gas` spending to `transport gas`, so the rebalancer covers it
-from other categories and the app shows both rows; fixing that changes the
-mobile app and the rebalancer and needs its own change and review.
+visible (a note says when it moved money).
+
+**Fixed in the shared ledger (2026-12-09, final release sprint, release
+blocker; `app/services/expense_lines.py`).** One rule, used by
+`rebuild_month_plan` (so the app's rows and forecast too) and by every MCP read
+(status, forecast, calendar, suggestions, history): an expense not linked to a
+saved payment counts on (1) the user's own line or a saved payment's line it
+was recorded on, else (2) its own category when that is a line of the month's
+plan, else (3) its paired MITA line — the user's OWN line replacing it when
+there is exactly one (`mcp_budget_lines.replaces`), else the MITA line when the
+month's plan has it — else (4) its own category, as before. Reproduced through
+the MCP tools before the fix (owner's example: €200 of fuel every Saturday,
+€70 recorded as `gas` on Saturday 5 December): Fuel planned 270.00 / spent
+70.00 / left 200.00, Entertainment 90.00 → 52.30, Hobbies 48.00 → 40.78,
+Dining out 60.00 → 34.92, suggestions 66.67 + 66.67 + 66.66; with the user's
+own "Fuel" line a separate "Fuel (gas)" line. After: Fuel 200.00 / 70.00 /
+130.00, no other line changed, suggestions 30.00 + 50.00 + 50.00 — the same as
+recording on the user's line by name. `category_codes` still names `gas`
+beside the line (the expenses stay `gas`; nothing stored is rewritten by a
+read). The save writes the user's line replacements before rebuilding the
+month, so fuel recorded before a "Fuel" line existed moves onto it at the
+save. A month accrued under the old rule is corrected at its next write (the
+rebuild backs every adjustment out). **Limit, kept by the owner's 2026-11-03
+decision:** a LEGACY month (no line kinds: the app's onboarding months, or
+ChatGPT months saved before 2.7.0) keeps the per-date rule — spending on a
+date beyond that date's allocation of the line is covered from other lines;
+months saved in ChatGPT since 2.7.0 settle within the line (R2). Tests:
+`tests_mcp/test_category_accounting.py`, `app/tests/test_expense_lines_ledger.py`;
+`tests_mcp/test_money_consistency.py::test_f8_review_month` re-derived (moved
+490.02 → 206.49 = groceries beyond their month 176.50 + shopping 29.99).
+
+Independent review (2026-12-10, read-only, no blocker), fixed with tests:
+a MITA line present in a month wins over a user line that replaces it in
+another month (`mcp_budget_lines.replaces` is kept per user, not per month:
+saving December must never re-key November); a month accrued under the old
+rule shows its old figures on the line the spending now counts on — never a
+separate "Fuel (gas)" line — until its next write re-derives it (no staging
+re-derivation was run: every write in a month does it); the preview's
+`recorded_average` and its warnings use the same rule; ChatGPT is no longer
+handed the per-day average by default (calendar text, the component's
+context while the switch is off), and the preview's `per_day` says never to
+present it as what to spend on a day. Left as stated notes: `entertainment` →
+Entertainment and `healthcare` → Healthcare are the declared pairs (labels
+alike), so hobby spending recorded as `entertainment` uses the Entertainment
+line (owner may decide otherwise); there is no reverse rule (an expense on a
+user line in a month without that line stays unplanned); legacy months keep
+the per-date rule.
 
 ## F-3 (P2) Route-level issues in budget/AI endpoints
 

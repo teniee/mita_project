@@ -13,7 +13,7 @@ from collections import defaultdict
 from dataclasses import dataclass
 from datetime import date, datetime
 from decimal import Decimal
-from typing import Dict, List, Optional, Tuple
+from typing import Dict, List, Optional, Set, Tuple
 from uuid import UUID
 
 from sqlalchemy import Date, and_, cast, func, or_
@@ -22,6 +22,7 @@ from sqlalchemy.orm import Session
 from app.db.models import ObligationPayment, Transaction
 from app.mcp.queries.periods import UserContext, utc_window
 from app.services.core.engine.expense_tracker import _safe_zone, local_day_of
+from app.services.expense_lines import LineMap
 from app.services.obligation_lines import PaymentLink, plan_line_of
 
 ZERO = Decimal("0.00")
@@ -175,6 +176,16 @@ def totals_by_category(
     return sorted(totals, key=lambda item: (-item.total, item.category))
 
 
+class SpendByLine(dict):
+    """``{(local day, line): amount}`` plus, per line, the expense categories
+    counted on it (``sources``: Fuel ← ``gas``) — what ``category_codes``
+    names, since the spending is keyed by its line (``expense_lines``)."""
+
+    def __init__(self) -> None:
+        super().__init__()
+        self.sources: Dict[str, Set[str]] = defaultdict(set)
+
+
 def spend_by_day_and_category(
     db: Session,
     ctx: UserContext,
@@ -182,11 +193,14 @@ def spend_by_day_and_category(
     end: date,
     *,
     keyed: bool = False,
+    lines: Optional[LineMap] = None,
 ) -> Dict[Tuple[date, str], Decimal]:
     """Ledger spend keyed exactly as ``rebuild_month_plan`` keys plan rows
     (``obligation_lines.plan_line_of``): an expense the user linked to a
     saved payment counts on that payment's own line when the month keeps
-    one (``keyed``), every other expense on its category."""
+    one (``keyed``), every other expense on the month's line for its
+    category (``lines``: ``expense_lines.LineMap`` — fuel recorded as
+    ``gas`` on the Fuel line), else its category."""
     rows = (
         _base_query(db, ctx, start, end)
         .outerjoin(
@@ -205,15 +219,15 @@ def spend_by_day_and_category(
         )
         .all()
     )
-    totals: Dict[Tuple[date, str], Decimal] = defaultdict(lambda: ZERO)
+    totals = SpendByLine()
     for spent_at, category, amount, obligation_id, due in rows:
         if category:
             link = PaymentLink(obligation_id, due) if obligation_id else None
-            line = plan_line_of(category, link, keyed)
-            totals[(local_day_of(spent_at, ctx.timezone), line)] += Decimal(
-                str(amount or 0)
-            )
-    return dict(totals)
+            line = plan_line_of(category, link, keyed, lines)
+            key = (local_day_of(spent_at, ctx.timezone), line)
+            totals[key] = totals.get(key, ZERO) + Decimal(str(amount or 0))
+            totals.sources[line].add(category)
+    return totals
 
 
 def unlinked_daily_totals(

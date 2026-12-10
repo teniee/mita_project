@@ -12,7 +12,7 @@ from app.mcp import analytics
 from app.mcp.auth.scopes import FINANCE_READ, FINANCE_WRITE
 from app.mcp.categories import CALCULATED_BY_MITA, PLAN_LABELS, SET_BY_YOU
 from app.mcp.categories import label as category_label
-from app.mcp.categories import line_key, source_of
+from app.mcp.categories import source_of
 from app.mcp.countries import country_name
 from app.mcp.crypto import MAX_DRAFT_TOKEN_CHARS
 from app.mcp.queries import budget_draft, ledger, personalization, plan, regional
@@ -67,8 +67,10 @@ from app.mcp.writes import budget as budget_writes
 from app.regional import catalog
 from app.regional import income_position as position_engine
 from app.regional import reference as reference_engine
+from app.services.core.engine.spending_rhythm import RESERVE, rhythm_of
 from app.services.core.engine.spending_schedule import dates_are_stated, describe
 from app.services.core.engine.user_budget_lines import ENGINE_BUCKETS, MAX_LABEL_CHARS
+from app.services.expense_lines import line_map
 
 Year = Annotated[
     Optional[int],
@@ -178,7 +180,10 @@ PREVIEW_DESCRIPTION = (
     "never a city or shop price and never the user's cost; MITA has no "
     "verified local prices (recommendations.verified_local_prices). To change "
     "a line the user sets their own amount (budget_lines) or says how they buy "
-    "(spending_patterns), and you show the new preview. Show the figures to the "
+    "(spending_patterns: 'I refuel every Saturday', 'groceries four times a "
+    "month' — MITA proposes the dates when no day is named), and you show the "
+    "new preview; the calendar suggests days only from such answers or the "
+    "user's own records. Show the figures to the "
     "user; if "
     "they confirm, call save_monthly_budget with the draft_token. Never present a "
     "preview as saved, never call an amount the user's unless its source is "
@@ -246,6 +251,37 @@ SAVE_DESCRIPTION = (
     "month with the recorded expenses. Only call it after the user said yes to "
     "the shown plan. " + NO_MONEY_MOVEMENT
 )
+
+
+# After a save: the everyday lines with no purchase days, which the calendar
+# dates only from the user's words or their own records (owner brief
+# 2026-12-09: ask a few short questions, never invent a schedule).
+UNDATED_NOTE = (
+    "No purchase days are known for: {lines}. Unless the user's own records "
+    "show a habit, the calendar suggests no day for them and holds their money "
+    "— never present one of them as an amount a day. Ask, in one short message "
+    "and only about lines the user has (at most four), how often and on which "
+    "days they usually spend on them (get_calendar_month "
+    "suggestions.lines[].cadence.question); with the answers, preview again with "
+    "spending_patterns and save after a yes — the calendar then suggests what "
+    "to spend on which day."
+)
+MAX_UNDATED_IN_NOTE = 6
+
+
+def undated_lines(draft: budget_draft.BudgetDraft) -> List[str]:
+    """Labels of the saved plan's everyday lines with no purchase days (a
+    flexible line), largest first, reserves (medical, flights) left out."""
+    amounts = draft.allocation.allocations
+    found = [
+        line
+        for line, kind in draft.line_kinds.items()
+        if kind == "flexible"
+        and amounts.get(line, ZERO_MONEY) > ZERO_MONEY
+        and rhythm_of(line, draft.replaces.get(line, ())) != RESERVE
+    ]
+    found.sort(key=lambda line: (-amounts.get(line, ZERO_MONEY), line))
+    return [category_label(line) for line in found[:MAX_UNDATED_IN_NOTE]]
 
 
 def variable_income_out(ctx, draft: budget_draft.BudgetDraft):
@@ -566,6 +602,14 @@ def preview_out(
             f"fit after fixed obligations; MITA's rules set aside {money(alloc.savings)}."
         )
     history = draft.history
+    # The user's own recorded spending per line, by the ledger's rule
+    # (``expense_lines``: fuel recorded as ``gas`` on the Fuel line — MITA's
+    # or the user's own line replacing it): a fact to compare.
+    lines_rule = line_map(set(alloc.allocations), draft.replaces)
+    recorded: dict = {}
+    for code, average in history.category_averages.items():
+        key = lines_rule.line_of(code)
+        recorded[key] = recorded.get(key, Decimal("0.00")) + average
     spendable = draft.plan_total - alloc.savings + alloc.unallocated
     if (
         history.average_monthly_spending is not None
@@ -576,11 +620,11 @@ def preview_out(
             f"average of {money(history.average_monthly_spending)} a month in expenses, "
             f"more than the {money(spendable)} this plan leaves for spending."
         )
-    for category, average in sorted(history.category_averages.items()):
-        planned = alloc.allocations.get(category)
+    for line, average in sorted(recorded.items()):
+        planned = alloc.allocations.get(line)
         if planned is not None and average > planned:
             warnings.append(
-                f"{category_label(category)}: recorded average {money(average)} a "
+                f"{category_label(line)}: recorded average {money(average)} a "
                 f"month vs {money(planned)} planned."
             )
     unfunded = sorted(
@@ -644,13 +688,6 @@ def preview_out(
         return (-item[1], item[0])
 
     entries = draft.calendar_entries()
-    # The user's own recorded spending per line (expense categories on their
-    # paired plan line, as get_budget_status shows them): a fact to compare.
-    buckets = set(alloc.allocations)
-    recorded: dict = {}
-    for code, average in history.category_averages.items():
-        key = line_key(code, buckets)
-        recorded[key] = recorded.get(key, Decimal("0.00")) + average
     comparisons = (
         regional.inflation_by_category(regional_ctx)
         if regional_ctx is not None and regional_ctx.status == regional.STATUS_AVAILABLE
@@ -1133,6 +1170,9 @@ def register(server: MCPServer, runtime: McpRuntime) -> None:
                         "redistribution, as in the app; never into or out of the "
                         "user's own lines). The saved base plan is the one reviewed."
                     )
+                undated = undated_lines(draft)
+                if undated:
+                    notes.append(UNDATED_NOTE.format(lines=", ".join(undated)))
                 after = setup_queries.setup_state(
                     s, load_user_context(s, user_ctx.user_id, now=call.now)
                 )
