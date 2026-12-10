@@ -139,7 +139,9 @@ class TestNoData:
         assert result.days_in_month == 28  # Feb 2026
         assert result.days_elapsed == 28  # fully elapsed
         assert result.days_remaining == 0
-        assert result.safe_daily_limit == Decimal("0")
+        # No day after today: not applicable (ME-2, 2026-11-29), never 0.00
+        assert result.safe_daily_limit is None
+        assert result.left_to_spend == Decimal("0")  # 500 planned - 500 spent
 
     def test_to_dict_produces_serializable_floats(self):
         result = compute_forecast(

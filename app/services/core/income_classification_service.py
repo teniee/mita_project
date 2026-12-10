@@ -16,7 +16,7 @@ import logging
 from enum import Enum
 from typing import Dict, Optional, Tuple
 
-from app.config.country_profiles_loader import get_profile
+from app.config.country_profiles_loader import get_profile, has_own_profile
 
 logger = logging.getLogger(__name__)
 
@@ -239,13 +239,17 @@ class IncomeClassificationService:
         Returns:
             Dict with category allocation percentages
         """
-        profile = get_profile(region)
-        tier_classes = profile.get("classes", {})
-
-        # Use tier-specific allocations from country profile
-        tier_key = tier.value
-        if tier_key in tier_classes:
-            return tier_classes[tier_key]
+        # Tier-specific allocations from the region's OWN profile only. A
+        # region without one falls back to DEFAULT.yaml, whose single
+        # "middle" class is not a tier table: before 2.11 that class was
+        # unreachable (the DEFAULT stub thresholds skipped MIDDLE), and a
+        # household classified from evidence must get the same consistent
+        # five-tier table as every other tier (economic-personalization.md).
+        if has_own_profile(region):
+            tier_classes = get_profile(region).get("classes", {})
+            tier_key = tier.value
+            if tier_key in tier_classes:
+                return tier_classes[tier_key]
 
         # Fallback to economically sound defaults
         defaults = {

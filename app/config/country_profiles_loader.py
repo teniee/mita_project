@@ -64,6 +64,38 @@ def get_profile(country_code: str) -> dict:
     return data
 
 
+def has_own_profile(country_code: str) -> bool:
+    """True when ``country_code`` has a profile file of its own; False for
+    DEFAULT itself and for every code that falls back to it."""
+    code = (country_code or "").strip().upper()
+    if not code or code == "DEFAULT":
+        return False
+    if not all(c.isalnum() or c == "-" for c in code):
+        return False
+    return (CONFIG_DIR / f"{code}.yaml").is_file()
+
+
+@lru_cache(maxsize=32)
+def _own_profile_data(code: str) -> dict:
+    """The region's own profile exactly as written (no fallback defaults)."""
+    if not has_own_profile(code):
+        return {}
+    return _load_yaml(CONFIG_DIR / f"{code.strip().upper()}.yaml")
+
+
+def has_own_thresholds(country_code: str) -> bool:
+    """True when the region's own profile states income thresholds (the US
+    and its four states); False when they would come from the fallback stub
+    (DEFAULT, GB), which states none."""
+    return "class_thresholds" in _own_profile_data((country_code or "").upper())
+
+
+def profile_currency(country_code: str) -> "str | None":
+    """The currency the region's own profile states its figures in."""
+    currency = _own_profile_data((country_code or "").upper()).get("currency")
+    return str(currency).upper() if currency else None
+
+
 def current_season(date: datetime.date = None) -> str:
     d = date or datetime.date.today()
     if d.month in (12, 1, 2):
