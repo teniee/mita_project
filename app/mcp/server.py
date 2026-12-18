@@ -10,7 +10,7 @@ from __future__ import annotations
 import hmac
 import logging
 from dataclasses import dataclass
-from typing import Optional
+from typing import Any, Dict, Optional
 from urllib.parse import urlparse
 
 from mcp.server.auth.handlers.token import TokenHandler
@@ -45,6 +45,7 @@ from app.mcp.auth.provider import (
 )
 from app.mcp.auth.scopes import SUPPORTED_SCOPES
 from app.mcp.auth.tokens import JwtTokenVerifier
+from app.mcp.build_info import build_info
 from app.mcp.config import McpSettings
 from app.mcp.db import (
     SessionScope,
@@ -55,6 +56,7 @@ from app.mcp.db import (
 from app.mcp.observability import RequestLogMiddleware, metrics
 from app.mcp.ratelimit import OAuthEndpointRateLimit, SlidingWindowLimiter
 from app.mcp.runtime import McpRuntime
+from app.mcp.serializers import WIDGET_PAYLOAD_VERSION
 from app.mcp.tools import register_tools
 from app.mcp.ui import apps_extension
 
@@ -243,12 +245,36 @@ def build_service(
 
     # --- public endpoints (no auth) ------------------------------------------
 
+    # What exactly runs (owner brief 2026-12-18, §2): the build's fingerprint,
+    # computed once — the tool list does not change after registration.
+    fingerprint: Dict[str, Any] = {}
+
+    async def build_fingerprint() -> Dict[str, Any]:
+        if not fingerprint:
+            fingerprint.update(
+                build_info(
+                    environment=settings.environment,
+                    tools=await server.list_tools(),
+                    instructions=INSTRUCTIONS,
+                    payload_version=WIDGET_PAYLOAD_VERSION,
+                )
+            )
+        return fingerprint
+
     @server.custom_route("/health", methods=["GET"], include_in_schema=False)
     async def health(request: Request) -> Response:
+        build = await build_fingerprint()
         if readiness_check is not None and not await readiness_check():
-            return JSONResponse({"status": "unavailable"}, status_code=503)
+            return JSONResponse(
+                {"status": "unavailable", "build": build}, status_code=503
+            )
         return JSONResponse(
-            {"status": "ok", "service": "mita-mcp", "version": MCP_SERVER_VERSION}
+            {
+                "status": "ok",
+                "service": "mita-mcp",
+                "version": MCP_SERVER_VERSION,
+                "build": build,
+            }
         )
 
     @server.custom_route(

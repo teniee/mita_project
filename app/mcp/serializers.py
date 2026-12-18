@@ -246,16 +246,24 @@ def _category_state(planned: Decimal, spent: Decimal) -> str:
 
 
 def budget_status_out(ctx: UserContext, status: BudgetStatus) -> BudgetStatusOut:
+    # Without a saved plan MITA knows what was spent, never what is left of a
+    # budget it does not have: no planned or remaining figure is a zero (the
+    # brief of 2026-12-18, C5 — "-360.00" read like an overspend).
+    has_plan = status.plan_generated
+
+    def planned_money(value: Decimal) -> Optional[str]:
+        return money(value) if has_plan else None
+
     today = None
     if status.today is not None:
         today = DayBudgetOut(
             date=status.today.day,
-            planned=money(status.today.planned),
+            planned=planned_money(status.today.planned),
             spent=money(status.today.spent),
-            remaining=money(status.today.planned - status.today.spent),
-            everyday_planned=money(status.today.everyday_planned),
+            remaining=planned_money(status.today.planned - status.today.spent),
+            everyday_planned=planned_money(status.today.everyday_planned),
             everyday_spent=money(status.today.everyday_spent),
-            everyday_remaining=money(
+            everyday_remaining=planned_money(
                 status.today.everyday_planned - status.today.everyday_spent
             ),
         )
@@ -264,18 +272,18 @@ def budget_status_out(ctx: UserContext, status: BudgetStatus) -> BudgetStatusOut
         month=status.month,
         month_position=status.position,  # type: ignore[arg-type]
         currency=ctx.currency,
-        plan_status="generated" if status.plan_generated else "not_generated",
-        total_planned=money(status.total_planned),
+        plan_status="generated" if has_plan else "not_generated",
+        total_planned=planned_money(status.total_planned),
         total_spent=money(status.total_spent),
-        total_remaining=money(status.total_planned - status.total_spent),
+        total_remaining=planned_money(status.total_planned - status.total_spent),
         categories=[
             CategoryBudgetOut(
                 category=c.category,
                 category_label=c.label or category_label(c.category),
                 category_codes=list(c.codes) or [c.category],
-                planned=money(c.planned),
+                planned=planned_money(c.planned),
                 spent=money(c.spent),
-                remaining=money(c.remaining),
+                remaining=planned_money(c.remaining),
                 percent_used=percent(c.spent, c.planned) if c.planned > 0 else None,
                 state=_category_state(c.planned, c.spent),  # type: ignore[arg-type]
                 source=c.source,  # type: ignore[arg-type]
@@ -300,7 +308,10 @@ FORECAST_METHOD = (
     "the plan sets aside for savings, goals or investments (savings_set_aside) or the "
     "money the month's bills still need (commitments_reserved: each commitment line's "
     "reviewed plan, or its saved regular payments due this month when more, minus what "
-    "is recorded on it). A bill counts as paid once it is recorded as an expense."
+    "the expenses linked to that saved payment paid). A saved payment is paid only by "
+    "an expense linked to it (obligation_ref): spending in the same category never "
+    "pays it. A rent, mortgage or utilities line with no saved payment behind it is "
+    "settled by what is recorded on it."
 )
 
 
@@ -323,6 +334,8 @@ def forecast_out(
             **common,
             plan_status="not_generated",
             status=None,
+            # what was spent is a fact with or without a plan (C5)
+            total_spent=optional_money(forecast.spent_total),
             days_elapsed=elapsed,
             # Same convention as compute_forecast: today counts as elapsed.
             days_remaining=last.day - elapsed,

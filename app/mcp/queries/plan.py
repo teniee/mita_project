@@ -277,6 +277,8 @@ class MonthForecast:
     position: str
     plan_generated: bool
     result: Optional[ForecastResult]
+    # without a plan: what was recorded in the month (a fact, never a balance)
+    spent_total: Optional[Decimal] = None
 
 
 def month_forecast(
@@ -290,7 +292,10 @@ def month_forecast(
     position = month_position(ctx, year, month)
     view = month_plan(db, ctx, year, month)
     if not view.generated:
-        return MonthForecast(year, month, position, False, None)
+        spent = month_spent(db, ctx, year, month, view)
+        return MonthForecast(
+            year, month, position, False, None, sum(spent.values(), ZERO)
+        )
 
     spent = month_spent(db, ctx, year, month, view)
     commitments, paid = by_display_line(

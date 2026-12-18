@@ -11,7 +11,7 @@ country, how their income arrives — and their answers to setup questions
 from __future__ import annotations
 
 from decimal import Decimal
-from typing import Annotated, Dict, List, Literal, Optional
+from typing import Annotated, Dict, List, Literal, Optional, Sequence
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from mcp.server.mcpserver import Context, MCPServer
@@ -35,6 +35,9 @@ from app.mcp.schemas import (
     OnboardingOut,
     ProfileUpdateOut,
     RegionOut,
+    SetupConflictOut,
+    SetupQuestionOut,
+    SetupStateOut,
     SetupStatusOut,
     SetupTopicOut,
     SpendingLineOut,
@@ -72,9 +75,10 @@ UPDATE_DESCRIPTION = (
     "Save facts the user states about their finances to their MITA profile: monthly "
     "net income, currency (ISO code such as EUR), timezone (IANA name such as "
     "Europe/Sofia), household size, and how much they want to save each month. "
-    "Example: 'I earn €2,500 net, there are two of us and I want to save €400' → "
-    "monthly_net_income 2500, household_size 2, monthly_savings_target 400 (and "
-    "currency EUR if not yet set). Optional, only when the user says so: the "
+    "Example phrasing (never values to save): 'I earn <income> net, there are two "
+    "of us and I want to save <amount>' → monthly_net_income <income>, "
+    "household_size 2, monthly_savings_target <amount> (and currency if not yet "
+    "set). Optional, only when the user says so: the "
     "country where they usually live and spend money (ISO code, after they "
     "confirm it — ChatGPT's approximate location alone is not enough), whether "
     "their income is regular or varies, how often and on which days of the "
@@ -259,6 +263,84 @@ def onboarding_out(state: setup_queries.SetupState) -> OnboardingOut:
     )
 
 
+# One short question per topic, in the order the conversation asks (owner
+# brief 2026-12-18, §5: two or three short steps, at most three related
+# questions at a time). ChatGPT asks them in the user's language.
+TOPIC_QUESTIONS: Dict[str, str] = {
+    setup_queries.TOPIC_PROFILE: (
+        "How much do you receive a month after tax, in which currency, and how "
+        "many people does this budget cover?"
+    ),
+    setup_queries.TOPIC_REGION: (
+        "Where do you usually live and spend money — the country (for the US, "
+        "the state)?"
+    ),
+    setup_queries.TOPIC_INCOME_SCHEDULE: (
+        "How often does your income arrive, on which days, and is it the same "
+        "every month?"
+    ),
+    setup_queries.TOPIC_REGULAR_PAYMENTS: (
+        "Which regular payments do you have — rent, utilities, loans, "
+        "subscriptions — with amounts and due days? Or none?"
+    ),
+    setup_queries.TOPIC_EVERYDAY_SPENDING: (
+        "What do you spend on in a normal month — groceries, getting around, "
+        "eating out, anything else — roughly how much, and is that everything?"
+    ),
+    setup_queries.TOPIC_IRREGULAR_EXPENSES: (
+        "Any irregular costs ahead — yearly bills, repairs, gifts, travel?"
+    ),
+}
+MAX_QUESTIONS = 3
+
+
+def setup_state_out(
+    state: setup_queries.SetupState, conflicts: Sequence[SetupConflictOut] = ()
+) -> SetupStateOut:
+    """The one setup answer (owner brief 2026-12-18, §5): plan, profile,
+    readiness, what is answered, conflicts, the next action and at most three
+    questions — derived from what is stored on every call."""
+    next_questions, _optional = state.open_topics()
+    answered, unknown = [], []
+    for topic in setup_queries.QUESTION_ORDER:
+        if state.topic_state(topic) in (
+            setup_queries.STATE_UNKNOWN,
+            setup_queries.STATE_PARTIAL,
+        ):
+            unknown.append(topic)
+        else:
+            answered.append(topic)
+    next_action = state.suggested_next_step
+    stop_reason = None
+    if not state.profile_complete:
+        stop_reason = "profile_incomplete"
+    elif conflicts:
+        stop_reason = "obligations_to_confirm"
+        if next_action in (
+            "ask_about_obligations",
+            "build_budget",
+            "describe_spending",
+        ):
+            next_action = "review_obligations"
+    elif not state.monthly_plan_exists and state.needs_answers:
+        stop_reason = "needs_answers"
+    questions = [
+        SetupQuestionOut(topic=topic, question=TOPIC_QUESTIONS[topic])
+        for topic in next_questions
+    ][:MAX_QUESTIONS]
+    return SetupStateOut(
+        plan=state.plan_state,
+        profile="complete" if state.profile_complete else "incomplete",
+        readiness=state.budget_readiness,
+        answered_topics=answered,
+        unknown_topics=unknown,
+        conflicts=list(conflicts),
+        next_action=next_action,
+        questions=questions,
+        stop_reason=stop_reason,
+    )
+
+
 def spending_out(profile) -> SpendingProfileOut:
     return SpendingProfileOut(
         lines=[
@@ -292,7 +374,10 @@ def spending_out(profile) -> SpendingProfileOut:
 
 
 def setup_status_out(
-    state: setup_queries.SetupState, ctx, profile=None
+    state: setup_queries.SetupState,
+    ctx,
+    profile=None,
+    conflicts: Sequence[SetupConflictOut] = (),
 ) -> SetupStatusOut:
     notes: List[str] = []
     if state.transaction_count == 0:
@@ -320,9 +405,22 @@ def setup_status_out(
             "and save only their answer (country), or setup_answers region skipped."
         )
     if state.stage == setup_queries.STAGE_ESTABLISHED:
+        if state.suggested_next_step == "refine_plan":
+            notes.append(
+                "A returning user whose plan for this month was built on MITA's "
+                "suggestions: do not repeat setup. Offer once to refine the plan, "
+                "asking only state.questions; never block anything on it."
+            )
+        else:
+            notes.append(
+                "A returning user: do not repeat setup. optional_questions are "
+                "only for when the user wants to update how MITA plans."
+            )
+    elif state.plan_state == setup_queries.PLAN_PAST_ONLY:
         notes.append(
-            "A returning user: do not repeat setup. optional_questions are only "
-            "for when the user wants to update how MITA plans."
+            "An earlier month has a saved plan, this month has none: an old plan "
+            "is no finished setup — ask only state.questions (never what 'known' "
+            "holds), then preview this month."
         )
     return SetupStatusOut(
         profile_complete=state.profile_complete,
@@ -348,6 +446,7 @@ def setup_status_out(
             )
         ),
         onboarding=onboarding_out(state),
+        state=setup_state_out(state, conflicts),
         region=region,
         notes=notes,
     )
@@ -852,6 +951,7 @@ def register(server: MCPServer, runtime: McpRuntime) -> None:
                     missing_fields=after.missing_fields,
                     suggested_next_step=after.suggested_next_step,
                     onboarding=onboarding_out(after),
+                    state=setup_state_out(after),
                     region=region_out(after_ctx),
                     notes=notes,
                 )

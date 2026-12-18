@@ -37,6 +37,12 @@ def money_field(description: str) -> object:
     return Field(description=description, pattern=MONEY_PATTERN)
 
 
+NO_PLAN_NULL = (
+    " Null when the month has no saved plan (plan_status not_generated): MITA "
+    "then knows what was spent, never what is left of a budget it does not have."
+)
+
+
 CATEGORY_LABEL_DESCRIPTION = (
     "MITA's display name for this category (app/mcp/categories.py). Show it "
     "exactly as given, translated consistently if you answer in another "
@@ -229,9 +235,15 @@ class CategoryBudgetOut(_Out):
             "and expenses recorded as 'gas' are one line, 'Fuel'."
         )
     )
-    planned: Money = money_field("Budget allocated to this category for the month.")
+    planned: Optional[Money] = Field(
+        description="Budget allocated to this category for the month." + NO_PLAN_NULL,
+        pattern=MONEY_PATTERN,
+    )
     spent: Money = money_field("Recorded spending in this category this month.")
-    remaining: Money = money_field("planned minus spent; negative means over budget.")
+    remaining: Optional[Money] = Field(
+        description="planned minus spent; negative means over budget." + NO_PLAN_NULL,
+        pattern=MONEY_PATTERN,
+    )
     percent_used: Optional[str] = Field(
         description="spent / planned × 100, one decimal place. Null when nothing was planned.",
         pattern=r"^\d+\.\d$",
@@ -244,7 +256,7 @@ class CategoryBudgetOut(_Out):
 
 class DayBudgetOut(_Out):
     date: dt.date
-    planned: Money = money_field(
+    planned: Optional[Money] = money_field(
         "Sum of today's spending allocations. Money set aside for savings, goals "
         "or investments is not included: it is not for spending. Bills planned "
         "for today (rent, mortgage, utilities, saved regular payments) are "
@@ -254,14 +266,16 @@ class DayBudgetOut(_Out):
         "today and not a limit for today (a flexible budget has no dates)."
     )
     spent: Money = money_field("Recorded spending today.")
-    remaining: Money = money_field("planned minus spent for today.")
-    everyday_planned: Money = money_field(
+    remaining: Optional[Money] = money_field(
+        "planned minus spent for today." + NO_PLAN_NULL
+    )
+    everyday_planned: Optional[Money] = money_field(
         "Today's plan without bills and money set aside: the everyday part, as "
         "get_calendar_month has it for today (planned_everyday) — the flexible "
         "budgets' share kept on today included, which is not a limit for today."
     )
     everyday_spent: Money = money_field("Recorded spending today outside bills.")
-    everyday_remaining: Money = money_field(
+    everyday_remaining: Optional[Money] = money_field(
         "everyday_planned minus everyday_spent: what today's plan leaves for "
         "everyday spending. The average a day for the rest of the month is "
         "get_budget_forecast.safe_daily_limit."
@@ -274,9 +288,17 @@ class BudgetStatusOut(_Out):
     month_position: MonthPosition
     currency: str
     plan_status: PlanStatus
-    total_planned: Money = money_field("Total allocation for the month.")
-    total_spent: Money = money_field("Total recorded spending in the month.")
-    total_remaining: Money = money_field("total_planned minus total_spent.")
+    total_planned: Optional[Money] = Field(
+        description="Total allocation for the month." + NO_PLAN_NULL,
+        pattern=MONEY_PATTERN,
+    )
+    total_spent: Money = money_field(
+        "Total recorded spending in the month (a fact, with or without a plan)."
+    )
+    total_remaining: Optional[Money] = Field(
+        description="total_planned minus total_spent." + NO_PLAN_NULL,
+        pattern=MONEY_PATTERN,
+    )
     categories: List[CategoryBudgetOut]
     today: Optional[DayBudgetOut] = Field(description="Only for the current month.")
     notes: List[str]
@@ -571,9 +593,11 @@ class KnownProfileOut(_Out):
 
 NextStep = Literal[
     "complete_profile",
+    "review_obligations",
     "ask_about_obligations",
     "describe_spending",
     "build_budget",
+    "refine_plan",
     "record_expenses",
     "ready",
 ]
@@ -585,8 +609,12 @@ NEXT_STEP_DESCRIPTION = (
     "before a first budget, ask in one short message what they spend on each month "
     "(their own amounts) and how often they buy (groceries every Wednesday, coffee "
     "whenever); save it with save_spending_patterns — optional, never mandatory. "
-    "build_budget: offer preview_monthly_budget. record_expenses / ready: nothing "
-    "to set up."
+    "build_budget: offer preview_monthly_budget. review_obligations: a saved "
+    "regular payment nobody confirmed is listed in state.conflicts — ask whether it "
+    "is still current before budgeting (review_recurring_expense). refine_plan: "
+    "this month's plan was built on MITA's suggestions with questions never asked — "
+    "offer to refine it, asking only state.questions; never mandatory. "
+    "record_expenses / ready: nothing to set up."
 )
 
 
@@ -748,6 +776,82 @@ class SpendingProfileOut(_Out):
     )
 
 
+class SetupQuestionOut(_Out):
+    topic: SetupTopic
+    question: str = Field(
+        description=(
+            "A short question for this topic, in English: ask it in the user's "
+            "language, combined with the others into one message."
+        )
+    )
+
+
+class SetupConflictOut(_Out):
+    kind: Literal["unconfirmed_obligation"] = Field(
+        description=(
+            "unconfirmed_obligation: a saved regular payment the user never "
+            "confirmed in a review (saved before MITA kept who confirmed what, "
+            "or with an unknown source). Ask whether it is still current."
+        )
+    )
+    obligation_ref: str = Field(description="Its obligation_ref.")
+    name: str
+    category_label: str = category_label_field()
+    amount: Money = money_field("Amount due each time, as saved.")
+    currency: str
+    question: str = Field(
+        description=(
+            "In English, to ask in the user's language with three answers: yes "
+            "(still current), change it, not mine — e.g. 'MITA has a saved rent "
+            "payment of 700.00 EUR. Is it still current?' Never say it is owed."
+        )
+    )
+
+
+class SetupStateOut(_Out):
+    """One server-side answer to "where is this user's setup", re-derived on
+    every call (owner brief 2026-12-18, §5)."""
+
+    plan: Literal["none", "past_only", "current"] = Field(
+        description=(
+            "current: this month has a saved plan; past_only: only an earlier "
+            "month has one (an old plan is no finished setup); none: no plan yet."
+        )
+    )
+    profile: Literal["incomplete", "complete"] = Field(
+        description="complete when income, currency and timezone are known."
+    )
+    readiness: BudgetReadiness = Field(description=READINESS_DESCRIPTION)
+    answered_topics: List[SetupTopic] = Field(
+        description="Topics the user answered, described or chose to skip."
+    )
+    unknown_topics: List[SetupTopic] = Field(
+        description="Topics nobody answered: unknown, never none or zero."
+    )
+    conflicts: List[SetupConflictOut] = Field(
+        description="Saved facts to confirm before relying on them."
+    )
+    next_action: NextStep = Field(description=NEXT_STEP_DESCRIPTION)
+    questions: List[SetupQuestionOut] = Field(
+        max_length=3,
+        description=(
+            "At most three short questions for now, in order; empty when nothing "
+            "is to be asked. Never ask what answered_topics or 'known' hold."
+        ),
+    )
+    stop_reason: Optional[
+        Literal["profile_incomplete", "obligations_to_confirm", "needs_answers"]
+    ] = Field(
+        description=(
+            "Why MITA would not build a full budget now: profile_incomplete "
+            "(income, currency or timezone missing), obligations_to_confirm "
+            "(see conflicts), needs_answers (regular payments and everyday "
+            "spending both unknown — a preview then says needs_input unless the "
+            "user chooses a preliminary plan). Null when nothing stops it."
+        )
+    )
+
+
 class SetupStatusOut(_Out):
     profile_complete: bool = Field(
         description="True when income, currency and timezone are known — enough to build a budget."
@@ -783,6 +887,12 @@ class SetupStatusOut(_Out):
         )
     )
     onboarding: OnboardingOut
+    state: SetupStateOut = Field(
+        description=(
+            "The one setup answer: plan, profile, readiness, what is answered, "
+            "conflicts, the next action and at most three questions."
+        )
+    )
     region: RegionOut
     notes: List[str]
 
@@ -822,6 +932,12 @@ class ProfileUpdateOut(_Out):
     missing_fields: List[ProfileField]
     suggested_next_step: NextStep = Field(description=NEXT_STEP_DESCRIPTION)
     onboarding: OnboardingOut
+    state: SetupStateOut = Field(
+        description=(
+            "The one setup answer: plan, profile, readiness, what is answered, "
+            "conflicts, the next action and at most three questions."
+        )
+    )
     region: RegionOut
     notes: List[str]
 

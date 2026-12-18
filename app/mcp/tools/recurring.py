@@ -42,8 +42,10 @@ DESCRIPTION = (
 )
 
 ADD_DESCRIPTION = (
-    "Save a repeating obligation the user tells you about, e.g. 'My rent is €700 "
-    "every month on the first' or 'Gym €25 every Monday'. MITA stores it in the "
+    "Save a repeating obligation the user tells you about in this conversation, "
+    "e.g. 'My rent is <amount> every month on the first' or 'Gym <amount> every "
+    "Monday' (example phrasings: never save an obligation, an amount or a day the "
+    "user did not state). MITA stores it in the "
     "user's account (shown in get_recurring_expenses and used in budget previews) "
     "with the next due date computed from what the user said: day_of_month for "
     "monthly, weekday for weekly, or first_date when the user gives the next due "

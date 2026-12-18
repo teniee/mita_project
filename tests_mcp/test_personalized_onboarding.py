@@ -709,9 +709,17 @@ async def test_an_existing_user_is_not_sent_back_through_setup(mcp, seed, connec
 
     status = await call(m, token, "get_setup_status", meta=SOFIA_HINT)
     assert status["onboarding"]["stage"] == "established"
-    assert status["onboarding"]["next_questions"] == []
-    assert "everyday_spending" in status["onboarding"]["optional_questions"]
-    assert status["suggested_next_step"] in ("record_expenses", "ready")
+    # Owner brief 2026-12-18 (§5) replaces "a returning user is never asked
+    # again": a plan built on MITA's suggestions offers a short "refine my
+    # plan" with ONLY what it was built without — here everyday spending
+    # (the saved payments answer regular payments). Never the whole setup:
+    # region, income schedule and irregular costs stay optional.
+    assert status["onboarding"]["next_questions"] == ["everyday_spending"]
+    assert "everyday_spending" not in status["onboarding"]["optional_questions"]
+    assert "region" in status["onboarding"]["optional_questions"]
+    assert status["suggested_next_step"] == "refine_plan"
+    assert status["state"]["plan"] == "current"
+    assert [q["topic"] for q in status["state"]["questions"]] == ["everyday_spending"]
     assert not any("approximate location" in n for n in status["notes"])
     assert any("returning user" in n for n in status["notes"])
 

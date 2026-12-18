@@ -154,8 +154,9 @@ BREAKDOWN_DESCRIPTION = (
 )
 
 ADD_DESCRIPTION = (
-    "Record ONE expense the user made, e.g. 'Spent €36.80 at Lidl on groceries "
-    "today'. Saves it in the user's MITA account (it is part of every future "
+    "Record ONE expense the user made, e.g. 'Spent <amount> at <shop> on "
+    "groceries today' (an example phrasing — never an amount to record). Saves it "
+    "in the user's MITA account (it is part of every future "
     "conversation) and updates this month's budget plan. Use the "
     "amount exactly as stated, in the user's MITA currency. If the amount or the "
     "category is unclear, ask before recording; never invent a merchant. For "
@@ -171,8 +172,8 @@ ADD_DESCRIPTION = (
 )
 
 ADD_MANY_DESCRIPTION = (
-    "Record SEVERAL expenses in one step (up to 25), e.g. 'Today: €8 coffee, €55 fuel "
-    "and €74 at Lidl', or the lines of a receipt photo the user attached. All are "
+    "Record SEVERAL expenses in one step (up to 25), e.g. 'Today: <amount> coffee, "
+    "<amount> fuel and <amount> at <shop>', or the lines of a receipt photo the user attached. All are "
     "saved together or none is: if any item is invalid, nothing is recorded and the "
     "error names the item. Same rules per item as add_transaction (amounts as "
     "stated, ask when a category or total is unclear). Every item has its own "

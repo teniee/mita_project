@@ -147,7 +147,7 @@ PREVIEW_DESCRIPTION = (
     "least two fully recorded months), then official "
     "figures for their national income fifth (income_position), then MITA's "
     "generic share. When the user states their own monthly "
-    "amount for something ('fuel €200', 'cigarettes €200', 'cat food €60'), pass "
+    "amount for something ('fuel <amount>', 'cigarettes <amount>'), pass "
     "it in budget_lines with the user's own name for it as label: MITA keeps it "
     "exactly as a line of the user's (source set_by_you, category 'my:<label>') "
     "and allocates only the money left to its own lines. If it is the same "

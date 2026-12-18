@@ -101,6 +101,10 @@ STAGE_PERSONALIZED = "ready_for_personalized_budget"
 STAGE_SKIPPED = "optional_questions_skipped"
 STAGE_ESTABLISHED = "established"
 
+PLAN_NONE = "none"
+PLAN_PAST_ONLY = "past_only"
+PLAN_CURRENT = "current"
+
 READINESS_NOT_READY = "not_ready"
 READINESS_PRELIMINARY = "preliminary"
 READINESS_PERSONALIZED = "personalized"
@@ -214,9 +218,40 @@ class SetupState:
         return READINESS_PRELIMINARY
 
     @property
+    def plan_state(self) -> str:
+        """``current``: this month has a saved plan; ``past_only``: only an
+        earlier month has one; ``none``: no month has one."""
+        if self.monthly_plan_exists:
+            return PLAN_CURRENT
+        return PLAN_PAST_ONLY if self.any_plan_saved else PLAN_NONE
+
+    @property
+    def unknown_required_topics(self) -> List[str]:
+        """The topics a personalized budget needs that nobody answered (never
+        asked, or only partly known): what "Refine my plan" asks."""
+        return [
+            topic
+            for topic in PERSONALIZED_REQUIRES
+            if self.topic_state(topic) in (STATE_UNKNOWN, STATE_PARTIAL)
+        ]
+
+    @property
+    def needs_answers(self) -> bool:
+        """Nothing is known about the user's money beyond the profile: regular
+        payments AND everyday spending both unknown. A budget then rests on
+        assumptions only — the preview asks first (``needs_input``) unless the
+        user chooses a preliminary plan."""
+        return all(
+            self.topic_state(topic) == STATE_UNKNOWN for topic in PERSONALIZED_REQUIRES
+        )
+
+    @property
     def stage(self) -> str:
-        if self.monthly_plan_exists or self.any_plan_saved:
-            return STAGE_ESTABLISHED  # a returning user: nothing is required
+        # Only THIS month's plan makes a returning user established. An
+        # earlier month's plan is no finished setup (owner brief 2026-12-18,
+        # §5): December still needs what November was built without.
+        if self.monthly_plan_exists:
+            return STAGE_ESTABLISHED
         anything = self._anything_stated or any(
             (
                 self.transaction_count,
@@ -245,15 +280,24 @@ class SetupState:
 
     def open_topics(self) -> Tuple[List[str], List[str]]:
         """``(next_questions, optional_questions)``: topics nobody answered,
-        in the order the conversation asks. A returning user (a saved plan)
-        is never asked again — every open topic is optional for them."""
+        in the order the conversation asks. With this month's plan saved,
+        only what a preliminary plan was built without is asked again (the
+        short "refine my plan": regular payments, everyday spending) — never
+        a topic the user answered or skipped; the rest is optional. Without
+        this month's plan every unanswered topic is asked, whatever earlier
+        months had (owner brief 2026-12-18)."""
         unanswered = [
             topic
             for topic in QUESTION_ORDER
             if self.topic_state(topic) in (STATE_UNKNOWN, STATE_PARTIAL)
         ]
         if self.stage == STAGE_ESTABLISHED:
-            return [], unanswered
+            refine = (
+                self.unknown_required_topics
+                if self.budget_readiness == READINESS_PRELIMINARY
+                else []
+            )
+            return refine, [t for t in unanswered if t not in refine]
         return unanswered, []
 
     @property
@@ -286,6 +330,14 @@ class SetupState:
                 # without it plans every line as a flexible budget.
                 return "describe_spending"
             return "build_budget"
+        if (
+            self.budget_readiness == READINESS_PRELIMINARY
+            and self.unknown_required_topics
+        ):
+            # A plan built on MITA's suggestions with questions never asked
+            # is not "ready": offer to refine it — only what is missing,
+            # never mandatory (owner brief 2026-12-18, §5).
+            return "refine_plan"
         if self.transaction_count == 0:
             return "record_expenses"
         return "ready"

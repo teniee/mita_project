@@ -32,22 +32,26 @@ async def test_new_account_has_no_invented_figures(mcp, seed):
     status = structured(await m.call(token, "get_budget_status"))
     assert status["plan_status"] == "not_generated"
     assert status["categories"] == []
-    assert status["total_planned"] == "0.00" and status["total_spent"] == "0.00"
+    # No plan: what is left of a budget MITA does not have is unknown, never
+    # 0.00 (owner brief 2026-12-18, C5); what was spent is a fact.
+    assert status["total_planned"] is None and status["total_spent"] == "0.00"
+    assert status["total_remaining"] is None
     assert status["today"] == {
         "date": "2026-03-15",
-        "planned": "0.00",
+        "planned": None,
         "spent": "0.00",
-        "remaining": "0.00",
-        "everyday_planned": "0.00",
+        "remaining": None,
+        "everyday_planned": None,
         "everyday_spent": "0.00",
-        "everyday_remaining": "0.00",
+        "everyday_remaining": None,
     }
 
     forecast = structured(await m.call(token, "get_budget_forecast"))
     assert forecast["plan_status"] == "not_generated" and forecast["status"] is None
+    # what was spent is a fact with or without a plan (C5): nothing yet
+    assert forecast["total_spent"] == "0.00"
     for key in (
         "total_planned",
-        "total_spent",
         "remaining_budget",
         "current_daily_pace",
         "safe_daily_limit",
@@ -86,7 +90,9 @@ async def test_onboarded_user_without_this_months_plan(mcp, seed):
     await seed.txn(user, "25.00", "food", datetime(2026, 3, 3, tzinfo=timezone.utc))
     status = structured(await m.call(m.token(user), "get_budget_status"))
     assert status["plan_status"] == "not_generated"
-    assert status["total_planned"] == "0.00" and status["total_spent"] == "25.00"
+    # 2026-12-18 (C5): no plan is no "-25.00 left" — remaining is unknown
+    assert status["total_planned"] is None and status["total_spent"] == "25.00"
+    assert status["total_remaining"] is None
     assert [c["state"] for c in status["categories"]] == ["unplanned_spending"]
     assert any(
         "has no saved budget plan" in n and "preview_monthly_budget" in n
