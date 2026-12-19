@@ -497,6 +497,16 @@ async def test_a_returning_user_is_asked_only_what_is_missing(mcp, seed):
     )
     status = await call(m, token, "get_setup_status")
     assert status["state"]["conflicts"] == []
+    # Changed deliberately (owner brief 2026-12-19, §4: one saved bill is not a finished answer): confirming the loan says it is
+    # real, not that it is the only payment — MITA asks once for others.
+    assert status["suggested_next_step"] == "ask_about_obligations"
+    await call(
+        m,
+        token,
+        "update_financial_profile",
+        {"setup_answers": [{"topic": "regular_payments", "answer": "described"}]},
+    )
+    status = await call(m, token, "get_setup_status")
     assert status["suggested_next_step"] == "describe_spending"
     assert status["spending"]["lines"] == []
     await call(
@@ -506,10 +516,25 @@ async def test_a_returning_user_is_asked_only_what_is_missing(mcp, seed):
         {"patterns": [{"line": "Coffee and walks", "kind": "flexible"}]},
     )
     status = await call(m, token, "get_setup_status")
-    assert status["suggested_next_step"] == "build_budget"
+    # Changed deliberately (owner brief 2026-12-19, §4): one described line
+    # makes everyday spending partly known, so MITA asks once whether that
+    # is everything (it went straight to build_budget before).
+    assert status["suggested_next_step"] == "describe_spending"
+    [question] = [
+        q for q in status["state"]["questions"] if q["topic"] == "everyday_spending"
+    ]
+    assert question["question"].startswith("Besides what you already told me")
     assert [x["category"] for x in status["spending"]["lines"]] == [
         "my:Coffee and walks"
     ]
+    await call(
+        m,
+        token,
+        "update_financial_profile",
+        {"setup_answers": [{"topic": "everyday_spending", "answer": "described"}]},
+    )
+    status = await call(m, token, "get_setup_status")
+    assert status["suggested_next_step"] == "build_budget"
 
 
 async def connection_exec(seed, user, sql):

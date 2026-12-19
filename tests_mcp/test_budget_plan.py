@@ -224,7 +224,14 @@ async def test_saved_plan_is_exactly_the_reviewed_plan(
         await m.call(
             token,
             "update_financial_profile",
-            {"setup_answers": [{"topic": "everyday_spending", "answer": "skipped"}]},
+            # 2.12 (owner brief 2026-12-19, §4): the saved rent alone does not
+            # answer regular payments either — the user says it is all of them
+            {
+                "setup_answers": [
+                    {"topic": "everyday_spending", "answer": "skipped"},
+                    {"topic": "regular_payments", "answer": "described"},
+                ]
+            },
         )
     )
     setup = structured(await m.call(token, "get_setup_status", {}))

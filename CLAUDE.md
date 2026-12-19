@@ -1728,6 +1728,25 @@ Rules:
     topics, conflicts, the next action, at most three questions and a
     stop_reason. Only THIS month's plan makes a user established; a
     preliminary plan with required topics unknown is `refine_plan`.
+    **Each required topic is judged on its own** (owner brief 2026-12-19,
+    §4; `queries/setup.SetupState`): regular payments with a payment saved
+    are `partially_known` until the user says that is all
+    (`regular_payments = described`; an old `none` included); `skipped`
+    stays an answer. `needs_answers` = ANY required topic unknown or partly
+    known — the old rule needed both unknown, so one saved bill completed
+    the setup. A partly known topic is asked as a follow-up ("Besides the
+    regular payments already saved…"), never the first question again; a
+    conflict (an unconfirmed saved payment) is asked before it. Matrix:
+    `tests_mcp/test_setup_state_matrix.py`.
+  - **The calendar is MITA's component, and showing it saves nothing**
+    (server instructions): a request to see the calendar is never a yes to
+    a draft; after the user's yes, `save_monthly_budget` once, then
+    `show_financial_calendar` once; a failed render is shown again or read
+    with `get_calendar_month`, never saved again. Never a ChatGPT-drawn
+    table or image instead.
+  - **en-US** (owner override 2026-12-19): the skill's examples, the
+    greeting and the component's dates are American English and US
+    formats; no Russian in product text (Russian is for owner reports).
   - **Periods, not a budget divided by days** (§7,
     `app/services/core/engine/spending_windows.py`, pure, integer cents,
     deterministic). A flexible line with no stated days may be split into

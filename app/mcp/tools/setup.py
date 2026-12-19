@@ -208,7 +208,8 @@ class SetupAnswerIn(BaseModel):
             description=(
                 "none: the user said they have none (regular_payments, "
                 "irregular_expenses). described: the user has told you what they "
-                "regularly spend on and said that is it (everyday_spending), or "
+                "regularly spend on and said that is it (everyday_spending), said "
+                "the regular payments saved are all of them (regular_payments), or "
                 "described their irregular expenses (irregular_expenses) — save "
                 "what they described with the other tools first. skipped: the "
                 "user prefers not to answer; MITA will not ask again and the "
@@ -312,6 +313,18 @@ TOPIC_QUESTIONS: Dict[str, str] = {
         "Any irregular costs ahead — yearly bills, repairs, gifts, travel?"
     ),
 }
+# A topic partly known is asked as a follow-up, never the first question
+# again (owner brief 2026-12-19, §4: do not repeat what was answered).
+PARTIAL_QUESTIONS: Dict[str, str] = {
+    setup_queries.TOPIC_REGULAR_PAYMENTS: (
+        "Besides the regular payments already saved, are there any others — "
+        "rent, utilities, loans, subscriptions? Or is that all?"
+    ),
+    setup_queries.TOPIC_EVERYDAY_SPENDING: (
+        "Besides what you already told me, is there anything else you spend on "
+        "in a normal month — or is that everything?"
+    ),
+}
 MAX_QUESTIONS = 3
 MAX_CONFLICTS = 5
 
@@ -355,7 +368,14 @@ def next_step(
     """The one next action, everywhere it is reported: an unconfirmed saved
     payment is asked about before a budget is built on it."""
     step = state.suggested_next_step
-    if conflicts and step in ("build_budget", "describe_spending", "refine_plan"):
+    if conflicts and step in (
+        "ask_about_obligations",
+        "build_budget",
+        "describe_spending",
+        "refine_plan",
+    ):
+        # first whether a saved payment nobody confirmed is real, then
+        # whether there are others (2.12: partly known payments are asked)
         return "review_obligations"
     return step
 
@@ -385,7 +405,14 @@ def setup_state_out(
     elif not state.monthly_plan_exists and state.needs_answers:
         stop_reason = "needs_answers"
     questions = [
-        SetupQuestionOut(topic=topic, question=TOPIC_QUESTIONS[topic])
+        SetupQuestionOut(
+            topic=topic,
+            question=(
+                PARTIAL_QUESTIONS.get(topic, TOPIC_QUESTIONS[topic])
+                if state.topic_state(topic) == setup_queries.STATE_PARTIAL
+                else TOPIC_QUESTIONS[topic]
+            ),
+        )
         for topic in next_questions
     ][:MAX_QUESTIONS]
     return SetupStateOut(

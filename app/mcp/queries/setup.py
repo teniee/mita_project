@@ -60,7 +60,8 @@ ANSWER_SKIPPED = "skipped"
 # What the user may answer for each topic. A fact another table holds (a saved
 # payment, a stated income schedule, a confirmed country) is never an answer.
 TOPIC_ANSWERS: Dict[str, frozenset] = {
-    TOPIC_REGULAR_PAYMENTS: frozenset({ANSWER_NONE, ANSWER_SKIPPED}),
+    # described: the saved regular payments are all of them (2.12)
+    TOPIC_REGULAR_PAYMENTS: frozenset({ANSWER_NONE, ANSWER_DESCRIBED, ANSWER_SKIPPED}),
     TOPIC_EVERYDAY_SPENDING: frozenset({ANSWER_DESCRIBED, ANSWER_SKIPPED}),
     TOPIC_IRREGULAR_EXPENSES: frozenset(
         {ANSWER_NONE, ANSWER_DESCRIBED, ANSWER_SKIPPED}
@@ -161,11 +162,21 @@ class SetupState:
                 return STATE_ANSWERED
             return STATE_PARTIAL if self._anything_stated else STATE_UNKNOWN
         if topic == TOPIC_REGULAR_PAYMENTS:
+            # One saved bill is not an answer (owner brief 2026-12-19, §4):
+            # the topic is answered only when the user said the saved
+            # payments are all of them; until then it is partly known — an
+            # old "none" before a payment was saved included.
             if self.recurring_expense_count:
-                return STATE_ANSWERED  # a saved payment outranks an old "none"
-            return {ANSWER_NONE: STATE_NONE, ANSWER_SKIPPED: STATE_SKIPPED}.get(
-                answer, STATE_UNKNOWN
-            )
+                if answer == ANSWER_DESCRIBED:
+                    return STATE_ANSWERED
+                if answer == ANSWER_SKIPPED:
+                    return STATE_SKIPPED
+                return STATE_PARTIAL
+            return {
+                ANSWER_NONE: STATE_NONE,
+                ANSWER_DESCRIBED: STATE_NONE,
+                ANSWER_SKIPPED: STATE_SKIPPED,
+            }.get(answer, STATE_UNKNOWN)
         if topic == TOPIC_EVERYDAY_SPENDING:
             if answer == ANSWER_DESCRIBED:
                 return STATE_DESCRIBED
@@ -237,12 +248,16 @@ class SetupState:
 
     @property
     def needs_answers(self) -> bool:
-        """Nothing is known about the user's money beyond the profile: regular
-        payments AND everyday spending both unknown. A budget then rests on
-        assumptions only — the preview asks first (``needs_input``) unless the
-        user chooses a preliminary plan."""
-        return all(
-            self.topic_state(topic) == STATE_UNKNOWN for topic in PERSONALIZED_REQUIRES
+        """A topic a personalized budget needs is unknown or only partly known
+        — each judged on its own (owner brief 2026-12-19, §4: one known bill
+        must not complete the setup; the old rule needed BOTH unknown). A
+        budget then rests partly on assumptions: the setup asks first
+        (``stop_reason``) unless the user chooses a preliminary plan.
+        Answered, none, described and skipped are answers: never asked
+        again."""
+        return any(
+            self.topic_state(topic) in (STATE_UNKNOWN, STATE_PARTIAL)
+            for topic in PERSONALIZED_REQUIRES
         )
 
     @property
@@ -323,9 +338,17 @@ class SetupState:
             # A first budget built before rent or other regular payments are
             # known looks final but is not; ask once (never mandatory). "None"
             # and "skip" are answers: asked once, never again.
-            if self.topic_state(TOPIC_REGULAR_PAYMENTS) == STATE_UNKNOWN:
+            # Partly known is asked too ("anything else?"), never answered
+            # for the user; skipped is an answer (owner brief 2026-12-19, §4).
+            if self.topic_state(TOPIC_REGULAR_PAYMENTS) in (
+                STATE_UNKNOWN,
+                STATE_PARTIAL,
+            ):
                 return "ask_about_obligations"
-            if self.topic_state(TOPIC_EVERYDAY_SPENDING) == STATE_UNKNOWN:
+            if self.topic_state(TOPIC_EVERYDAY_SPENDING) in (
+                STATE_UNKNOWN,
+                STATE_PARTIAL,
+            ):
                 # Optional: what the user spends on and how often. A budget
                 # without it plans every line as a flexible budget.
                 return "describe_spending"

@@ -150,7 +150,14 @@ async def onboard_sofia_commuter(mcp, seed):
         m,
         token,
         "update_financial_profile",
-        {"setup_answers": [{"topic": "everyday_spending", "answer": "described"}]},
+        # regular_payments described: the rent and the phone are all of them
+        # (owner brief 2026-12-19, §4: one saved bill is not a finished answer)
+        {
+            "setup_answers": [
+                {"topic": "everyday_spending", "answer": "described"},
+                {"topic": "regular_payments", "answer": "described"},
+            ]
+        },
     )
     own = [
         {"label": "Groceries", "amount": 250, "replaces": ["groceries"]},
@@ -206,6 +213,8 @@ async def onboard_varna_family(mcp, seed):
             "setup_answers": [
                 {"topic": "everyday_spending", "answer": "described"},
                 {"topic": "irregular_expenses", "answer": "none"},
+                # the mortgage and the utilities are all of them
+                {"topic": "regular_payments", "answer": "described"},
             ]
         },
     )
@@ -450,11 +459,13 @@ async def test_none_and_skipped_are_answers_and_never_asked_is_not(mcp, seed):
     assert draft["personalization"]["level"] == "preliminary"
     assert draft["personalization"]["everyday_spending"] == "skipped"
 
-    # A saved payment outranks an earlier "none"; "none" cannot be said over one.
+    # A payment saved after an earlier "none" makes the topic partly known
+    # (changed deliberately, owner brief 2026-12-19, §4: one saved bill is not a finished answer: it was "answered"); "none" cannot be
+    # said over one.
     await recurring(m, token, "Phone", 15, "utilities", 20)
     status = await call(m, token, "get_setup_status")
     topics = {t["topic"]: t["state"] for t in status["onboarding"]["topics"]}
-    assert topics["regular_payments"] == "answered"
+    assert topics["regular_payments"] == "partially_known"
     error = await error_of(
         m,
         token,
@@ -467,7 +478,9 @@ async def test_none_and_skipped_are_answers_and_never_asked_is_not(mcp, seed):
 async def test_answers_are_validated(mcp, seed):
     user, token, m = await newcomer(mcp, seed)
     cases = [
-        ({"setup_answers": [{"topic": "regular_payments", "answer": "described"}]}),
+        # regular_payments described is an answer since 2.12 (the saved
+        # payments are all of them); an income schedule cannot be "none"
+        ({"setup_answers": [{"topic": "income_schedule", "answer": "none"}]}),
         ({"setup_answers": [{"topic": "region", "answer": "none"}]}),
         (
             {
@@ -712,14 +725,21 @@ async def test_an_existing_user_is_not_sent_back_through_setup(mcp, seed, connec
     # Owner brief 2026-12-18 (§5) replaces "a returning user is never asked
     # again": a plan built on MITA's suggestions offers a short "refine my
     # plan" with ONLY what it was built without — here everyday spending
-    # (the saved payments answer regular payments). Never the whole setup:
-    # region, income schedule and irregular costs stay optional.
-    assert status["onboarding"]["next_questions"] == ["everyday_spending"]
+    # and — changed deliberately (owner brief 2026-12-19, §4: one saved bill is not a finished answer) — whether the two saved
+    # payments are all of them. Never the whole setup: region, income
+    # schedule and irregular costs stay optional.
+    assert status["onboarding"]["next_questions"] == [
+        "regular_payments",
+        "everyday_spending",
+    ]
     assert "everyday_spending" not in status["onboarding"]["optional_questions"]
     assert "region" in status["onboarding"]["optional_questions"]
     assert status["suggested_next_step"] == "refine_plan"
     assert status["state"]["plan"] == "current"
-    assert [q["topic"] for q in status["state"]["questions"]] == ["everyday_spending"]
+    assert [q["topic"] for q in status["state"]["questions"]] == [
+        "regular_payments",
+        "everyday_spending",
+    ]
     assert not any("approximate location" in n for n in status["notes"])
     assert any("returning user" in n for n in status["notes"])
 
@@ -741,7 +761,10 @@ async def test_an_existing_user_is_not_sent_back_through_setup(mcp, seed, connec
         {
             "country": "BG",
             "income_regularity": "regular",
-            "setup_answers": [{"topic": "everyday_spending", "answer": "described"}],
+            "setup_answers": [
+                {"topic": "everyday_spending", "answer": "described"},
+                {"topic": "regular_payments", "answer": "described"},
+            ],
         },
     )
     assert any("saved plan for this month is unchanged" in n for n in result["notes"])
