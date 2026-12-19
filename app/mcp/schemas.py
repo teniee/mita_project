@@ -9,7 +9,7 @@ an email address or a free-text description the user typed.
 from __future__ import annotations
 
 import datetime as dt
-from typing import List, Literal, Optional
+from typing import List, Literal, Optional, Union
 
 from pydantic import BaseModel, ConfigDict, Field, model_serializer
 
@@ -1289,6 +1289,12 @@ ReferenceReason = Literal[
     "too_few_buyers",
     "no_class",
     "quintile_missing",
+    # 2.12, US (app/regional/us_spending.py)
+    "no_us_state",
+    "no_gross_income",
+    "range_spans_groups",
+    "no_verified_figure",
+    "prices_not_carried_forward",
 ]
 LineReferenceReason = Literal[
     "participation_varies",
@@ -1333,6 +1339,43 @@ class ReferenceInputsOut(_Out):
     )
 
 
+class UsReferenceInputsOut(_Out):
+    """The inputs of a US reference (2.12, BLS + BEA + Census), so it can be
+    checked by hand: monthly_exact = annual_mean_per_consumer_unit ×
+    household_scale × price_factor ÷ 12."""
+
+    annual_mean_per_consumer_unit: str = Field(
+        description=(
+            "BLS Consumer Expenditure Surveys annual mean per consumer unit of "
+            "the income group (households that spent nothing included), USD."
+        )
+    )
+    persons_per_consumer_unit: str = Field(
+        description="That group's mean persons per consumer unit."
+    )
+    household_scale: str = Field(
+        description=(
+            "sqrt(household size ÷ persons per consumer unit), the OECD "
+            "square-root scale."
+        )
+    )
+    regional_price_parity: str = Field(
+        description="The state's BEA regional price parity (national = 100)."
+    )
+    price_parity_line: Literal["goods", "other"] = Field(
+        description="Which BEA parity: goods, or other services (dining out)."
+    )
+    price_factor: str = Field(
+        description="regional_price_parity ÷ 100, applied once (1.046190 = +4.6 %)."
+    )
+    monthly_exact: str = Field(
+        description="The month before rounding to whole dollars."
+    )
+    series: List[str] = Field(
+        description="The FRED series ids of the BLS inputs (fred.stlouisfed.org)."
+    )
+
+
 class SpendingReferenceOut(_Out):
     """What households in the user's country (or the user's income fifth)
     spent a month on one kind of spending, on average — official statistics
@@ -1342,7 +1385,9 @@ class SpendingReferenceOut(_Out):
     cost; the user's own amount replaces it."""
 
     category: ReferenceCategory
-    category_label: str = Field(description="Eurostat's name for the spending.")
+    category_label: str = Field(
+        description="The statistical agency's name for the spending."
+    )
     status: Literal["available", "insufficient_data"] = Field(
         description=(
             "insufficient_data: MITA has no trustworthy figure (see reason). Say "
@@ -1408,7 +1453,7 @@ class SpendingReferenceOut(_Out):
     price_year: Optional[int] = Field(
         default=None, description="The year whose average prices it is at (e.g. 2025)."
     )
-    inputs: Optional[ReferenceInputsOut] = None
+    inputs: Optional[Union[ReferenceInputsOut, UsReferenceInputsOut]] = None
     confidence: Optional[Literal["low"]] = Field(
         default=None, description="Always low: a national average of every household."
     )
@@ -1416,8 +1461,12 @@ class SpendingReferenceOut(_Out):
         default_factory=list,
         description="The provider's flags on the inputs (estimated, definition_differs…).",
     )
-    geographic_scope: Literal["country"] = Field(
-        default="country", description="A whole country, never a city."
+    geographic_scope: Literal["country", "country_at_state_prices"] = Field(
+        default="country",
+        description=(
+            "A whole country, never a city. country_at_state_prices (US): a "
+            "national figure at the price level of the user's state."
+        ),
     )
     source: str
     method: str
@@ -1530,11 +1579,12 @@ class IncomePositionOut(_Out):
 
     status: Literal["classified", "provisional", "not_classified"] = Field(
         description=(
-            "classified: from the country's official income distribution; "
-            "provisional: the same with an assumption (see reasons) or from "
-            "MITA's own US thresholds (a label: it changes no amount); "
-            "not_classified: MITA has no evidence for a class — never say the "
-            "user has a class."
+            "classified: from official statistics (Europe: the country's "
+            "EU-SILC distribution; US: the state's Census ACS household income "
+            "fifths, by the gross annual income the user stated); provisional: "
+            "the same with an assumption (see reasons); not_classified: MITA has "
+            "no evidence for a class — never say the user has a class. The "
+            "position itself sets no amount."
         )
     )
     tier: Optional[IncomeTierName] = Field(

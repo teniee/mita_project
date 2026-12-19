@@ -146,9 +146,11 @@ METHOD_US = (
 )
 LIMITATION_US = (
     "A position among the state's households by income before tax in 2025 "
-    "dollars, not equivalised for household size and not a judgement. It "
-    "changes no amount: MITA has no verified US spending figures by income "
-    "fifth, so its own lines keep their generic shares."
+    "dollars, not equivalised for household size and not a judgement. The "
+    "position itself sets no amount: MITA's groceries, dining out and clothing "
+    "take national BLS spending of the household's NATIONAL income fifth, at "
+    "the state's price level, for its size (amount_basis regional_statistics); "
+    "fuel and every other line keep MITA's generic shares (no verified figure)."
 )
 
 METHOD = (

@@ -1758,6 +1758,29 @@ Rules:
     90 % margin of a limit, or an income two or more years after the survey
     is provisional. `us_state` and the gross income live in
     `mcp_user_profiles` (0047) and are forgotten when the country changes.
+    The state position itself sets no amount.
+  - **US amounts for MITA's own lines** (owner brief 2026-12-19, §2;
+    `app/regional/us_spending.py`, dataset `us_spending_2025.json` pinned by
+    SHA-256, built by `scripts/mcp/build_us_spending.py` from FRED's pages
+    of BLS CE 2025 — every value equals the owner's appendix, tested). The
+    same evidence slot as Europe (`line_evidence`, rank 3), never a second
+    engine: groceries (FOODHOME), dining out (FOODAWAY, by group only) and
+    clothing (APPAREL) = the CE annual mean of the household's NATIONAL
+    income fifth (ACS 2025 national limits on the stated gross income —
+    chosen apart from the state fifth; a range across a national limit uses
+    every consumer unit) × sqrt(household size ÷ the group's persons per
+    consumer unit) × the state's BEA RPP for that spending (goods / other
+    services) ÷ 100, applied once — the income is never deflated too — ÷ 12,
+    whole dollars. No state → no figure (`no_us_state`); from 2027 the 2025
+    dollars are refused (`prices_not_carried_forward`) until US prices are
+    held. Fuel has NO verified 2025 figure (no FRED series, bls.gov 403 for
+    automated requests; the retired GASOIL item is never used): a fuel line
+    keeps MITA's share and its `amount_basis.reference` says
+    `no_verified_figure`. The budget stays on the monthly NET income: the
+    weakest evidence gives way first; the user's own amounts never change.
+    US references carry their own inputs (`UsReferenceInputsOut`) so EU
+    payloads are unchanged. Tests: `tests_mcp/test_us_spending.py`,
+    `tests_mcp/test_us_spending_amounts.py`.
   - `/health` names the build (commit, schema revision, component URI and
     SHA-256, payload version, tools count and SHA-256, instructions SHA-256:
     `app/mcp/build_info.py`). Without a saved plan, budget figures are null

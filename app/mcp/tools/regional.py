@@ -26,11 +26,13 @@ from app.mcp.schemas import (
     RegionalContextOut,
     RegionalStatisticOut,
     SpendingReferenceOut,
+    UsReferenceInputsOut,
 )
 from app.mcp.serializers import optional_money
 from app.mcp.tools.common import READ_ONLY_DISCLAIMER, read_only_annotations, tool_meta
 from app.regional import catalog
 from app.regional import reference as reference_engine
+from app.regional import us_spending
 
 DESCRIPTION = (
     "Official statistics for the country the user confirmed, from MITA's own "
@@ -115,9 +117,34 @@ def _plain(value: Decimal) -> str:
     return format(value.normalize(), "f")
 
 
+def _us_inputs(item: reference_engine.Reference) -> UsReferenceInputsOut:
+    return UsReferenceInputsOut(
+        price_factor=format(item.price_factor, "f"),
+        annual_mean_per_consumer_unit=_plain(item.annual_mean),
+        persons_per_consumer_unit=_plain(item.cu_persons),
+        household_scale=format(item.household_scale, "f"),
+        regional_price_parity=_plain(item.rpp),
+        price_parity_line=item.rpp_line,
+        monthly_exact=format(item.exact_monthly, "f"),
+        series=list(item.series),
+    )
+
+
+def _us_source(item: reference_engine.Reference) -> str:
+    series = ", ".join(item.series) if item.series else item.code
+    where = f", {item.geography_name}" if item.geography_name else ""
+    return (
+        "Source: U.S. Bureau of Labor Statistics, Consumer Expenditure Surveys "
+        f"2025 ({series}, via FRED); BEA Regional Price Parities 2025 (SARPP"
+        f"{where}); Census ACS 2025 B19080 (national income fifth limits)"
+    )
+
+
 def reference_out(item: reference_engine.Reference) -> SpendingReferenceOut:
     """One spending reference as the tools return it (get_regional_context
     and the preview's line recommendations)."""
+    if item.provider == us_spending.PROVIDER:
+        return us_reference_out(item)
     available = item.status == reference_engine.AVAILABLE
     return SpendingReferenceOut(
         category=item.category,
@@ -194,6 +221,37 @@ def reference_out(item: reference_engine.Reference) -> SpendingReferenceOut:
             if item.scope == "income_quintile"
             else reference_engine.LIMITATION
         ),
+    )
+
+
+def us_reference_out(item: reference_engine.Reference) -> SpendingReferenceOut:
+    """A US reference (2.12): national BLS spending of the household's
+    national income group, at the state's BEA price level, for its size."""
+    available = item.status == reference_engine.AVAILABLE
+    return SpendingReferenceOut(
+        category=item.category,
+        category_label=item.label,
+        status=item.status,
+        reason=item.reason,
+        reason_text=us_spending.REASONS.get(item.reason) if item.reason else None,
+        currency=item.currency if available else None,
+        household_size=item.household_size if available else None,
+        households=(
+            ("income_fifth" if item.scope == "income_quintile" else "all_households")
+            if available
+            else None
+        ),
+        income_fifth=item.quintile if available else None,
+        household_monthly=optional_money(item.household_amount),
+        survey_year=item.survey_year,
+        price_year=item.price_year,
+        inputs=_us_inputs(item) if available else None,
+        confidence=item.confidence,
+        quality_flags=list(item.quality_flags),
+        geographic_scope="country_at_state_prices",
+        source=_us_source(item),
+        method=us_spending.METHOD,
+        limitation=us_spending.LIMITATION,
     )
 
 

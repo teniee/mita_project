@@ -5,10 +5,10 @@ Only the state the user named and the household's gross annual income they
 stated place it — among the state's household income fifths (Census ACS
 2025, B19080; ``app/regional/us_reference.py``). Never the monthly net
 income times twelve, never per person, never a tax factor, never MITA's own
-US thresholds (2.11's "provisional label"). A position changes no amount:
-MITA has no verified US spending figures by income fifth (BLS CE tables were
-not obtainable — docs/chatgpt-app/release-2.12/us-reference.md). Fictional
-households only.
+US thresholds (2.11's "provisional label"). The state position itself sets
+no amount: the amounts come from the household's NATIONAL income fifth at its
+state's prices (owner brief 2026-12-19, ``tests_mcp/test_us_spending_amounts.py``).
+Fictional households only.
 """
 
 from __future__ import annotations
@@ -93,8 +93,14 @@ async def test_the_same_gross_income_in_california_and_mississippi(mcp, seed):
         "second fifth of household incomes in California" in a
         for a in ca_draft["assumptions"]
     )
-    # a position changes no amount: the same plan in both states
-    assert amounts(ca_draft) == amounts(ms_draft)
+    # Changed deliberately (owner brief 2026-12-19, §2): 2.12's first cut
+    # pinned the same plan in both states. Now the state fifth still sets no
+    # amount, but both households are in the same NATIONAL income fifth (the
+    # third), so their evidence-backed lines differ by the states' price
+    # levels only: 6,002 × √(2/2.5) × 1.04619 (CA goods) ÷ 12 = 468.03 and
+    # × 0.95954 (MS) = 429.27.
+    ca_lines, ms_lines = amounts(ca_draft), amounts(ms_draft)
+    assert (ca_lines["groceries"], ms_lines["groceries"]) == ("468.00", "429.00")
 
 
 async def test_a_range_gives_a_range_of_fifths(mcp, seed):

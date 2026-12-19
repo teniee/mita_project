@@ -108,6 +108,8 @@ COUNTRY_REFERENCE_LINES: Dict[str, str] = {
 # the fuel figure applies only to a fuel line the user confirmed (a stated
 # pattern), never to MITA's default line for someone who may have no car.
 CONFIRMED_ONLY = frozenset({"transport gas"})
+# app/regional/us_spending.PROVIDER (imported lazily there)
+US_PROVIDER = "bls_ce"
 
 
 # The columns the pure engines read (``income_position``, ``reference``):
@@ -400,7 +402,10 @@ def statistics(
     By income fifth only when MITA classified it from official statistics;
     the country's all-household figures whenever MITA holds them (country
     evidence needs no class). The household as the position counts it
-    (the others aged 14+ when their ages are not known)."""
+    (the others aged 14+ when their ages are not known). A US household:
+    ``us_statistics`` (2.12)."""
+    if ctx.country == "US":
+        return us_statistics(ctx)
     if not rows:
         return {}, {}
     scale = position.scale
@@ -427,6 +432,30 @@ def statistics(
         scale=scale,
     )
     return by_class, by_country
+
+
+def us_statistics(
+    ctx: UserContext,
+) -> Tuple[
+    Dict[str, reference_engine.Reference], Dict[str, reference_engine.Reference]
+]:
+    """A US household's references (owner brief 2026-12-19, §2): national
+    BLS spending of the NATIONAL income fifth of its stated gross annual
+    income (chosen apart from its state fifth), at its state's BEA price
+    level, for its size — ``app/regional/us_spending.py``. None when the
+    user turned statistics off."""
+    from app.regional import us_spending
+
+    if not ctx.regional_context_enabled:
+        return {}, {}
+    return us_spending.references(
+        state_code=ctx.us_state,
+        currency=ctx.currency,
+        gross_low=ctx.household_gross_income_min,
+        gross_high=ctx.household_gross_income_max,
+        household_size=ctx.household_size,
+        today=ctx.today,
+    )
 
 
 def _reference_amount(ref: reference_engine.Reference) -> Optional[Decimal]:
@@ -468,6 +497,10 @@ def line_evidence(
     if average is not None:
         return LineEvidence(BASIS_HISTORY, average, months=len(history.months))
     confirmed = pattern is not None and pattern.kind != KIND_NOT_APPLICABLE
+    # A US reference MITA could not use is kept, so the line says why it
+    # fell back to MITA's share (2.12: fuel has no verified figure, a range
+    # spans two groups, no state). Eurostat lines keep 2.11's output.
+    fallback = None
     for key, refs in (
         (CLASS_REFERENCE_LINES.get(line), by_class),
         (COUNTRY_REFERENCE_LINES.get(line), by_country),
@@ -478,7 +511,13 @@ def line_evidence(
         amount = _reference_amount(ref) if ref is not None else None
         if amount is not None:
             return LineEvidence(BASIS_STATISTICS, amount, reference=ref)
-    return LineEvidence(BASIS_DEFAULT)
+        if (
+            fallback is None
+            and ref is not None
+            and getattr(ref, "provider", None) == US_PROVIDER
+        ):
+            fallback = ref
+    return LineEvidence(BASIS_DEFAULT, reference=fallback)
 
 
 def evidence(

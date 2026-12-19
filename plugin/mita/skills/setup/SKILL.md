@@ -74,10 +74,14 @@ facts the user confirmed are saved.
    whether anyone else in the household earns. MITA compares the household's
    income with its country's official distribution. In the United States,
    ask which state they live in (or DC) and save `us_state` ("US-CA"); never
-   guess it from a timezone, currency or location. Separately and only if
-   they want the comparison, offer to note the whole household's income
-   before tax for a year (or a range) — say it only places them among the
-   state's households (Census figures) and is never needed for a budget.
+   guess it from a timezone, currency or location: the state sets the price
+   level MITA's suggested groceries, dining out and clothing use (BEA).
+   Separately and only if they want it, offer to note the whole household's
+   income before tax for a year (or a range) — say it places them among the
+   state's households (Census figures) and picks which national spending
+   figures (BLS, households with a similar income) suggest those lines; it is
+   never needed for a budget, and the budget itself is planned on the monthly
+   net income.
    If they say their income varies, save
    `income_regularity: variable` and ask once for the least they get in a
    month (`minimum_monthly_income`) — never assume every month is average;

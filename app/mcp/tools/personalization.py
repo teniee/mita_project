@@ -20,6 +20,7 @@ from app.mcp.serializers import cadence_of, money, optional_money
 from app.mcp.tools import regional as regional_tools
 from app.regional import income_position as position_engine
 from app.regional import reference as reference_engine
+from app.regional import us_spending
 from app.services.core.engine import spending_rhythm as rhythm_engine
 from app.services.core.engine.spending_schedule import (
     KIND_PLANNED,
@@ -136,9 +137,16 @@ def position_words(position, statistics_lines=()) -> str:
             f"Income position: the {span} fifth of household incomes in "
             f"{position.area_name} (Census ACS {position.income_year}, gross "
             "household income before tax) — a statistical position, not a "
-            "judgement; it changes no amount (MITA has no verified US spending "
-            "figures by income fifth)."
+            "judgement; the position itself sets no amount."
         )
+        if statistics_lines:
+            text += (
+                f" National BLS spending of households in the same national "
+                f"income fifth, at {position.area_name}'s price level (BEA), set "
+                f"{_lines_words(statistics_lines)} (amount_basis "
+                "regional_statistics); fuel and the other lines keep MITA's "
+                "generic shares."
+            )
         if position.status == position_engine.PROVISIONAL:
             text += (
                 " Provisional: "
@@ -240,7 +248,36 @@ def adult_equivalents_words(scale: Optional[Decimal]) -> str:
     return f"{text} adult equivalent" + ("" if value == 1 else "s")
 
 
+def _us_statistics_detail(ref: reference_engine.Reference) -> str:
+    """A US reference in words (2.12): whose spending, for what household,
+    at which prices — every input named so it can be checked."""
+    who = (
+        f"consumer units in the {FIFTH_WORDS.get(ref.quintile, '')} national "
+        "income fifth"
+        if ref.scope == "income_quintile"
+        else "every consumer unit"
+    )
+    people = ref.household_size or 1
+    text = (
+        f"official figures: what {who} in the United States spent on average "
+        f"(BLS Consumer Expenditure Surveys {ref.survey_year}), for a household "
+        f"of {people} (square-root scale against "
+        f"{format(ref.cu_persons.normalize(), 'f')} persons per consumer unit), "
+        f"at {ref.geography_name}'s price level (BEA "
+        f"{'goods' if ref.rpp_line == 'goods' else 'other services'} parity "
+        f"{format(ref.rpp.normalize(), 'f')})"
+    )
+    if ref.category in ("restaurants", "clothing"):
+        text += (
+            " — an average that includes households that spent nothing on it, "
+            "so below what people who do spend; ask what the user spends"
+        )
+    return text
+
+
 def _statistics_detail(ref: reference_engine.Reference, position) -> str:
+    if ref.provider == us_spending.PROVIDER:
+        return _us_statistics_detail(ref)
     if ref.scope == "income_quintile":
         who = f"households in the {FIFTH_WORDS.get(ref.quintile, '')} income fifth"
     elif ref.buying_percent is not None:
@@ -283,11 +320,16 @@ def amount_basis_out(
             detail="the amount the user set (kept exactly)",
         )
     if evidence is None or evidence.amount is None:
+        unused = evidence.reference if evidence is not None else None
         return AmountBasisOut(
             basis="mita_default",
             requested=optional_money(requested),
             scaled_to_fit=requested is not None and amount < requested,
             detail=BASIS_DETAIL[personalization.BASIS_DEFAULT],
+            # a US figure MITA could not use, with its reason (2.12)
+            reference=(
+                regional_tools.reference_out(unused) if unused is not None else None
+            ),
         )
     requested = requested if requested is not None else evidence.amount
     if evidence.basis == personalization.BASIS_STATISTICS:
