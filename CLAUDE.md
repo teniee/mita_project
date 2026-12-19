@@ -1836,7 +1836,21 @@ Rules:
   - `/health` names the build (commit, schema revision, component URI and
     SHA-256, payload version, tools count and SHA-256, instructions SHA-256:
     `app/mcp/build_info.py`). Without a saved plan, budget figures are null
-    (never 0.00 or a false deficit); spent stays a fact.
+    (never 0.00 or a false deficit); spent stays a fact. The digest a CLIENT
+    recomputes from `tools/list` equals `tools_sha256`
+    (`tests_mcp/test_build_info.py`), so a deployment is checked, never
+    trusted by its label: `scripts/mcp/build_fingerprint.py --base-url …
+    --expect-commit …` compares `/health` with this checkout without signing
+    in; `scripts/mcp/smoke_release_212.py` (two fictional US accounts, real
+    OAuth sign-ups, the four new tools, periods, reviews, isolation,
+    reconnect; 173 checks) recomputes it from what is served. A smoke stays
+    under the per-user limit of 60 tool calls a minute by pacing itself
+    (`PacedSession`), never by raising the limit; sign-ups are 5 an hour per
+    IP — plan the runs on staging. `planned_per_day` (a flexible line's
+    month ÷ its days, "the even pace" `pace_status` compares with) is still
+    in `get_calendar_month.categories`, described as analysis only and never
+    drawn; the "no 200 ÷ 31" checks cover periods, today's answer and the
+    rendered calendar — removing the field is an owner decision.
   - Tool descriptions carry placeholders, never example amounts (the brief's
     own profile — €700 rent — was in them).
 - **One display name per category** (`app/mcp/categories.py`): every result
