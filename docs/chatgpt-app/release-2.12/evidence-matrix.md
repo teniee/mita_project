@@ -65,9 +65,9 @@ key was refused by the operator's permission system (`rent-700.md`,
 | Packaged plugin | `build_plugin.py --check`, `test_plugin_package.py` | PASS | PASS | — |
 | Showing saves nothing; save once, show once; never a ChatGPT-made calendar; on a render failure read again, never write again | server instructions + skill (`test_tool_contract.py::test_showing_the_calendar_is_never_a_yes_and_a_save_shows_it_once`, added 2026-12-19: no test pinned them before); reads write nothing (`::test_a_read_writes_nothing_and_is_deterministic`); writes replay by idempotency key | PASS (texts, tools) | PASS | BLOCKED |
 | en-US throughout (sign-in page, component, texts, USD examples) | `test_auth_ui.py`, rendered tests, `test_plugin_package.py` | PASS | PASS | BLOCKED |
-| Active periods, 320 / 390 px and desktop, light and dark, export, axe | rendered `test_the_calendar_draws_periods_apart_from_amounts` | PASS | PASS | BLOCKED |
+| Active periods, 320 / 390 px and desktop, light and dark, export, axe | rendered `test_the_calendar_draws_periods_apart_from_amounts`; in USD for a California household `test_a_us_household_sees_dollars_and_us_dates` (a component forced to EUR fails it) | PASS | PASS | BLOCKED |
 | Empty states, filters, export | rendered `test_the_rendered_calendar_keeps_activity_and_guidance_apart` | PASS | PASS | BLOCKED |
-| Focus date, two calendars in one chat, an earlier (cached) template | rendered `test_two_calendars_a_date_asked_about_and_an_earlier_template`; `test_calendar.py` (v7 / v5 addresses) | PASS | PASS | BLOCKED |
+| Focus date, two calendars in one chat, an earlier (cached) template | rendered `test_two_calendars_a_date_asked_about_and_an_earlier_template`; `test_calendar.py` (v7 / v5 addresses) | PASS | PASS (until `17510264` the earlier-template render was skipped in CI's shallow clone; the final commit fetches `38a3e6f` and requires it) | BLOCKED |
 | Real iOS | browser emulation does not prove it | — | — | BLOCKED |
 
 Screenshots (fictional data, not ChatGPT): `../review/calendar-v8/`.

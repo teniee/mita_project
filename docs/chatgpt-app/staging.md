@@ -112,6 +112,28 @@ Every account the checks created was deleted (5 users, as before); the
 temporary proxy was removed and Postgres no longer answers there. Rollback:
 re-pin `73ff153` (per-IP limits then break again, nothing else changes).
 
+## MCP 2.12.0 — NOT deployed (2026-12-19): the database step is blocked
+
+Staging still serves `38a3e6f` (2.11.0, deployment `f3af946d`, alembic
+0046). Verified from outside only, read-only, on 2026-12-19: project
+`mita-mcp-staging` with one environment (`staging`) and two services
+(Postgres `0d97d1f6…`, `mita-mcp-staging` `833466fc…`), no TCP proxy on
+either, no SSH key registered with the account; `/health` 200 `2.11.0`
+without a build fingerprint (`build_fingerprint.py`: every field DIFF);
+Postgres redeployed by Railway on 2026-12-13 (`vuln-remediation`,
+`postgres-ssl:18`) with a Railway volume backup of that moment
+("Pre-Security-Patch Backup", expires 2027-01-12) — not a backup the release
+relies on (not restore-tested; restoring it would overwrite the live
+volume).
+
+The operation of `release-2.12/staging-preflight.md` stopped at its first
+access step: registering the temporary key `mita-staging-212` was refused by
+the session's permission system (the brief authorised the migration and the
+read-only look, not the key in so many words). The key was never
+registered; the key, its agent and its socket were deleted. **Nothing on
+staging was read or changed** — no backup, no 0047, no grants, no deploy, no
+sign-up. The owner's options: `release-2.12/owner-steps.md` §1.
+
 ## MCP 2.11.0 final sprint — deployed 2026-12-10 16:21 UTC (`38a3e6f`, deployment `f3af946d`, alembic 0046)
 
 Owner brief of 2026-12-09 ("FINAL RELEASE SPRINT"): a STAGING-ONLY deployment

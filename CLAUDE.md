@@ -1861,6 +1861,11 @@ Rules:
     "$" everywhere, no "€", the exported image in dollars); the other
     rendered fixtures stay EUR (non-US functionality kept). Renders:
     `docs/chatgpt-app/review/calendar-v8/`.
+  - The stale-cache render (today's data in the v7 template a ChatGPT cache
+    may hold, read from `38a3e6f` by git) is REQUIRED where rendering is:
+    MCP CI fetches that commit into its shallow clone (`main-ci.yml`); a
+    checkout without it fails the test under `MITA_RENDERING_REQUIRED=1`
+    and only skips without it.
   - **Owner decision U-1 (open):** the US amounts are refused from
     1 January 2027 (`prices_not_carried_forward`), while the 2.12.0 release
     notes describe them — a 2027 launch needs the owner's choice

@@ -259,6 +259,13 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
 
+      # The rendered stale-cache check feeds today's data to the calendar
+      # template a ChatGPT cache may still hold: component v7 as released in
+      # 38a3e6f (tests_mcp/test_calendar_rendering.py, EARLIER_COMMIT). The
+      # shallow clone above lacks that commit; without it the check fails.
+      - name: Fetch the earlier calendar template (38a3e6f)
+        run: git fetch --no-tags --depth=1 origin 38a3e6f5bb389571d14b976db8a054ba395c81c6
+
       - name: Set up Python
         uses: actions/setup-python@v5
         with:

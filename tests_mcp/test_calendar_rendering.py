@@ -1960,6 +1960,8 @@ def _review_periods(
                 detail = text_of(host, "#day-periods")
                 assert "Fuel · Dec 8 – Dec 14" in detail, (where, detail)  # en-US
                 assert "MITA suggests" in detail, where
+                if absent:
+                    assert absent not in page_text(host), where
                 keep(host, f"{name}-{where.replace(' ', '-')}")
                 accessible(host, where)
                 fit = host.frame.evaluate(harness.NARROW_FIT)
@@ -2234,6 +2236,11 @@ async def test_two_calendars_a_date_asked_about_and_an_earlier_template(mcp, see
     earlier = _earlier_template()
     await asyncio.to_thread(_review_instances, harness, bridge, plain, focused, earlier)
     if earlier is None:
+        if os.environ.get("MITA_RENDERING_REQUIRED") == "1":
+            pytest.fail(
+                f"{EARLIER_COMMIT}'s calendar template is not in this checkout: "
+                "the stale-cache render is required (CI fetches the commit)"
+            )
         pytest.skip(
             f"instances and focus date checked; {EARLIER_COMMIT}'s template is not "
             "in this checkout's history (shallow clone), so it was not rendered"
