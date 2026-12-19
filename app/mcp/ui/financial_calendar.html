@@ -839,7 +839,8 @@ button.mcell:focus-visible{outline:3px solid #6B73FF;outline-offset:1px}
     var lineKeys = month.categories.map(function (c) { return c.category; });
     state.filter = view && view.category && lineKeys.indexOf(view.category) !== -1 ? view.category : null;
     var focus = view && view.focus;
-    if (focus && month.days.some(function (d) { return d.date === focus; })) {
+    var focused = !!(focus && month.days.some(function (d) { return d.date === focus; }));
+    if (focused) {
       state.selected = focus;
     } else if (month.month_position === "current") {
       state.selected = month.today;
@@ -857,6 +858,9 @@ button.mcell:focus-visible{outline:3px solid #6B73FF;outline-offset:1px}
         if (saved.filter && lineKeys.indexOf(saved.filter) !== -1) state.filter = saved.filter;
       }
     }
+    // a date the user asked about (focus_date): its day at once in the inline
+    // card, as if it were picked (owner brief 2026-12-19, §4)
+    if (focused && state.selected === focus) state.inlineDay = focus;
     render();
     pushContext();
   }

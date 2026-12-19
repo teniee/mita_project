@@ -526,14 +526,14 @@ async def test_a_database_outage_at_sign_in_issues_no_code_and_logs_no_data(
 # prompts en-07, en-09, en-12 and en-20).
 PROMPT_TOOLS = {
     "Help me build my monthly budget.": "preview_monthly_budget",
-    "I spent €36.80 on groceries today.": "add_transaction",
+    "I spent $36.80 on groceries today.": "add_transaction",
     # safe_daily_limit: what is left of the month's plan per day after today
     "How much can I safely spend per day?": "get_budget_forecast",
-    "Create an Emergency Fund goal for €3,000.": "create_savings_goal",
+    "Create an Emergency Fund goal for $3,000.": "create_savings_goal",
     "Where did my money go in the last 30 days?": "get_spending_breakdown",
     "Show my financial calendar for this month.": "show_financial_calendar",
-    "My rent is €700 every month on the first.": "add_recurring_expense",
-    "Oops, that lunch was €12, not €21.": "update_transaction",
+    "My rent is $1,400 every month on the first.": "add_recurring_expense",
+    "Oops, that lunch was $12, not $21.": "update_transaction",
     "Can I afford dinner out tonight?": "get_budget_status",
     "How has my spending changed over the last six months?": "get_spending_history",
 }
@@ -672,7 +672,7 @@ async def test_motion_is_decorative_and_stops_under_reduced_motion(mcp):
 
 
 def _money(text_value: str) -> Decimal:
-    return Decimal(text_value.replace(",", "").replace("€", ""))
+    return Decimal(text_value.replace(",", "").replace("$", ""))
 
 
 def test_the_example_month_is_what_mitas_code_computes():
@@ -736,7 +736,7 @@ def test_the_example_month_is_what_mitas_code_computes():
     assert (f.bill_name, f.bill_amount, f.bill_date) == (
         "Home internet",
         "30.00",
-        "27 Oct",
+        "Oct 27",  # en-US (owner override 2026-12-19)
     )
 
 
@@ -786,10 +786,10 @@ async def test_the_example_calendar_shows_each_date_as_mita_computes_it(mcp):
     words = visible_text(hero)
     f = pages.FIGURES
     for figure in (
-        f"€{f.per_day}",
-        f"€{f.savings}",
-        f"€{f.groceries_spent}",
-        f"€{f.bill_amount}",
+        f"${f.per_day}",
+        f"${f.savings}",
+        f"${f.groceries_spent}",
+        f"${f.bill_amount}",
     ):
         assert figure in words, figure
     assert f"a day · {f.days_left} days left" in words

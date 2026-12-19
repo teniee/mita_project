@@ -23,8 +23,9 @@ ChatGPT tools) create equivalent data on local or staging for rehearsal.
 * Create it on MITA's sign-in page in ChatGPT (**Create an account**) or in
   the app with e-mail and password — never "Sign in with Google": the
   ChatGPT page accepts MITA e-mail/password only.
-* Currency **EUR**: the five review prompts use €, and MITA records amounts
-  in the account currency without converting.
+* Currency **USD** and a **US state** (owner override 2026-12-19: US launch,
+  en-US only): the five review prompts use $, and MITA records amounts in the
+  account currency without converting.
 * No Premium needed: goals are free in ChatGPT. (The app's own goal screen
   still requires Premium — create the goal in ChatGPT.)
 
@@ -32,12 +33,13 @@ ChatGPT tools) create equivalent data on local or staging for rehearsal.
 
 Enter it in one conversation, confirming each write when ChatGPT asks:
 
-1. "My net income is €4,200 a month, my currency is euro, my timezone is
-   Europe/Sofia, there are two of us and I want to save €300 a month."
-2. "My rent is €1,100 to Maple Apartments every month on the 1st.
-   StreamFlix is €15.99 every month on the <day>. Car insurance from
-   SafeCar Insurance is €240 once, on <date about 20 days ahead>."
-3. "I buy groceries every Wednesday, about €50; everything else whenever."
+1. "My net income is $4,200 a month, my currency is US dollars, I live in
+   Illinois and my time zone is America/Chicago, there are two of us and I
+   want to save $300 a month."
+2. "My rent is $1,100 to Maple Apartments every month on the 1st.
+   StreamFlix is $15.99 every month on the <day>. Car insurance from
+   SafeCar Insurance is $240 once, on <date about 20 days ahead>."
+3. "I buy groceries every Wednesday, about $50; everything else whenever."
    (A stated pattern, so case 3 shows planned purchases on their dates.)
    Then "Build my budget for this month." → review → "Save it."
 4. "Record these expenses" with the dates (all within the current month):
@@ -57,10 +59,10 @@ Enter it in one conversation, confirming each write when ChatGPT asks:
 | utilities | 45.00 | City Power |
 | entertainment | 25.00 | Cinema Plaza |
 
-5. "I want to save €3,000 for an Emergency fund by <date about 8 months
-   ahead>; I already have €900." (One dated goal only — backend-findings F-1.)
+5. "I want to save $3,000 for an Emergency fund by <date about 8 months
+   ahead>; I already have $900." (One dated goal only — backend-findings F-1.)
 
-Expected: `get_financial_summary` → spent 509.69 EUR, 12 transactions, stated
+Expected: `get_financial_summary` → spent 509.69 USD, 12 transactions, stated
 income 4200.00, plan saved; `list_transactions` total 509.69;
 `get_recurring_expenses` → rent and StreamFlix monthly, insurance one-time;
 `get_goals` → Emergency fund 900/3000.
@@ -71,11 +73,13 @@ month:
 * the grocery purchases on Wednesdays;
 * the expenses on their days;
 * the savings set aside;
-* on today and the days ahead, the ≈ average left per day.
+* in Today, what is left in today's spending periods and the date each has
+  to last until, and the Periods list under the calendar (component v8);
+  the ≈ average left per day only if the reviewer switches it on.
 
 The saved rent and StreamFlix are reminders. MITA never records them as
 spent by itself (`../scheduled-obligations-safety.md`). To show one as paid,
-record it with "I paid the rent, €1,100": ChatGPT links it. StreamFlix's
+record it with "I paid the rent, $1,100": ChatGPT links it. StreamFlix's
 15.99 above is an ordinary expense unless it is linked.
 
 ## Keep it current

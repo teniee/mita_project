@@ -131,6 +131,11 @@ async def test_new_user_registers_and_continues_the_same_authorization(
         "pay_frequency": None,
         "pay_days": [],
         "minimum_monthly_income": None,
+        # 2.12 (0047, changed deliberately): a new account states no US state
+        # and no household gross income either — never assumed
+        "us_state": None,
+        "household_gross_annual_income": None,
+        "household_gross_annual_income_to": None,
     }
     assert status["onboarding"]["stage"] == "not_started"
     assert status["transaction_count"] == 0 and status["monthly_plan_exists"] is False

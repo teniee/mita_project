@@ -569,6 +569,37 @@ async def test_the_component_is_an_mcp_app_resource_that_loads_nothing(
     assert "Do not repeat every figure" in meta["openai/widgetDescription"]
 
 
+async def test_earlier_component_addresses_serve_the_current_component(
+    make_service, seed
+):
+    """A host that has not refreshed MITA's tool definitions still asks for
+    the template an earlier release named (v7 since 2026-12-10, v5 before):
+    it gets the current component, which reads the payload every tool call
+    returns now. No tool points at an earlier address (owner brief
+    2026-12-19, §4; OpenAI: keep each published UI resource URI working)."""
+    from app.mcp.ui import LEGACY_CALENDAR_URIS
+
+    user = await seed.user()
+    service = make_service(make_settings())
+    async with started(service):
+        async with mcp_client(service, mint_token(service, user)) as client:
+            listed = {str(r.uri) for r in (await client.list_resources()).resources}
+            current = (await client.read_resource(CALENDAR_URI)).contents[0]
+            for uri in LEGACY_CALENDAR_URIS:
+                assert uri in listed, uri
+                (old,) = (await client.read_resource(uri)).contents
+                assert old.mime_type == "text/html;profile=mcp-app"
+                assert old.text == current.text == calendar_html()
+                assert old.meta == current.meta
+            tools = (await client.list_tools()).tools
+    assert set(LEGACY_CALENDAR_URIS) == {
+        "ui://mita/financial-calendar-v7.html",
+        "ui://mita/financial-calendar-v5.html",
+    }
+    pointed = {(t.meta or {}).get("ui", {}).get("resourceUri") for t in tools} - {None}
+    assert pointed == {CALENDAR_URI}
+
+
 async def test_a_dedicated_widget_origin_is_declared_when_configured(
     make_service, seed
 ):

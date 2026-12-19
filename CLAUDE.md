@@ -1747,6 +1747,21 @@ Rules:
   - **en-US** (owner override 2026-12-19): the skill's examples, the
     greeting and the component's dates are American English and US
     formats; no Russian in product text (Russian is for owner reports).
+    USD in every example a person or a reviewer sees: the sign-in page
+    (`$36.80`, rent `$1,400`, dates "Oct 27", `lang="en-US"`), the review
+    cases in `plugin.template.json` (Kroger, `$4,200`, rent `$1,400` — no
+    longer the October acceptance script's €700), model-facing examples in
+    schemas and tool texts, the English golden prompts; the package declares
+    `publication.countries: ["US"]`. Russian/Bulgarian golden prompts and
+    non-US code paths stay as they are (preserved, not expanded).
+  - **Earlier component addresses keep working** (OpenAI app-review: keep
+    each published UI resource URI working while a host still holds the old
+    tool definition; cached contents up to an hour): `LEGACY_CALENDAR_URIS`
+    (`…-v7.html`, `…-v5.html`, both served on staging before) serve the
+    CURRENT component; no tool points at them. A new URI per component
+    version stays the rule; add the previous one to the aliases.
+  - **A calendar opened for a date** (`focus_date`) shows that day at once in
+    the inline card, as a tap would (v8, same URI).
   - **Periods, not a budget divided by days** (§7,
     `app/services/core/engine/spending_windows.py`, pure, integer cents,
     deterministic). A flexible line with no stated days may be split into

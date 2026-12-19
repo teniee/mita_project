@@ -1824,7 +1824,7 @@ class AllocationOut(_Out):
             "For flexible lines: the monthly amount ÷ the days of the month, exact — "
             "an arithmetic even split, not a purchase, a plan for a date or a "
             "personalized recommendation. Never present it as what the user can "
-            "spend on a day ('€200 of fuel is €6.45 a day' is wrong): say it only "
+            "spend on a day ('$200 of fuel is $6.45 a day' is wrong): say it only "
             "when the user asks for a daily average, as an average; what to spend "
             "on which day comes from get_calendar_month's suggestions, or from "
             "asking how often they spend on the line."
@@ -2538,7 +2538,7 @@ class CalendarLineOut(_Out):
     left_per_day: Optional[Money] = Field(
         description=(
             "For flexible lines of a month not ended: what is left on the line ÷ the "
-            "days left (today included) — '€100 left over 20 days is about €5 a day "
+            "days left (today included) — '$100 left over 20 days is about $5 a day "
             "on average'. "
             + NO_MODEL
             + " Not a purchase, not a limit or a target for any date — the user may "
@@ -2549,7 +2549,7 @@ class CalendarLineOut(_Out):
         pattern=MONEY_PATTERN,
     )
     left_per_day_rounded: Optional[str] = Field(
-        description="left_per_day in whole currency units, for a short summary ('about €4 a day').",
+        description="left_per_day in whole currency units, for a short summary ('about $4 a day').",
         pattern=r"^\d+$",
     )
     left_per_week: Optional[Money] = Field(

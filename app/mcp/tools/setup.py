@@ -112,7 +112,7 @@ UPDATE_DESCRIPTION = (
 DESCRIBE_SPENDING = (
     "Before the first budget, ask once, in one short message, what the user "
     "spends on each month and how often they buy (their own amounts, e.g. fuel "
-    "€200 a month, groceries every Wednesday, coffee whenever). The user can "
+    "$200 a month, groceries every Wednesday, coffee whenever). The user can "
     "simply say it, by voice too. Save the patterns with save_spending_patterns "
     "and the amounts with preview_monthly_budget budget_lines. Optional: if they "
     "prefer to skip, MITA plans every line as a flexible budget."

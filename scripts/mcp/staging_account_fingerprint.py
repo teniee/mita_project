@@ -88,6 +88,22 @@ SCHEDULED_0045 = (
 )
 
 
+# 2.12 (0047): reviews of saved payments, decisions on proposed periods, an
+# end date on a saved payment, the US state and the gross household income.
+RELEASE_0047 = (
+    "SELECT (SELECT count(*) FROM mcp_obligation_reviews WHERE user_id = :uid)"
+    " AS obligation_reviews,"
+    " (SELECT count(*) FROM mcp_window_decisions WHERE user_id = :uid)"
+    " AS window_decisions,"
+    " (SELECT count(*) FROM scheduled_expenses WHERE user_id = :uid"
+    " AND ends_on IS NOT NULL) AS payments_with_an_end,"
+    " (SELECT us_state IS NOT NULL FROM mcp_user_profiles WHERE user_id = :uid)"
+    " AS us_state_set,"
+    " (SELECT household_gross_income_min IS NOT NULL FROM mcp_user_profiles"
+    " WHERE user_id = :uid) AS gross_income_set"
+)
+
+
 class Refused(RuntimeError):
     pass
 
@@ -168,8 +184,9 @@ def fingerprint(conn, email: str) -> dict:
         if table == "transactions":
             entry["live"] = sum(1 for r in rows if r.get("deleted_at") is None)
         if table == "daily_plan":
-            nov = [r for r in rows if str(r.get("date", ""))[:7] == "2026-11"]
-            entry["2026-11"] = {"rows": len(nov), "digest": digest(nov)}
+            for month in ("2026-11", "2026-12"):
+                part = [r for r in rows if str(r.get("date", ""))[:7] == month]
+                entry[month] = {"rows": len(part), "digest": digest(part)}
         out[table] = entry
     columns = {
         name
@@ -203,6 +220,15 @@ def fingerprint(conn, email: str) -> dict:
         ]
     else:
         out["scheduled_expenses_0045"] = "columns absent"
+    # 2.12 (0047): the account's rows in the two new tables and whether the
+    # new columns hold anything — counts and yes/no only (no personal data);
+    # right after the migration all are 0 / false.
+    if "ends_on" in scheduled_columns:
+        out["release_2_12_0047"] = dict(
+            conn.execute(text(RELEASE_0047), {"uid": uid}).mappings().one()
+        )
+    else:
+        out["release_2_12_0047"] = "columns absent"
     return out
 
 

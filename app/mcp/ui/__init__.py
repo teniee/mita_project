@@ -55,6 +55,17 @@ from app.mcp.config import McpSettings
 # amount, a total or in the image. The same version 3 payload (windows is an
 # additive field a v7 component ignores) — a new cache key so hosts fetch it.
 CALENDAR_URI = "ui://mita/financial-calendar-v8.html"
+# URIs an earlier MITA served (v5 from 2026-11-16, v7 from 2026-12-10 on
+# staging) and a host may still hold in a tool definition it has not
+# refreshed: they serve the CURRENT component, which reads the same version 3
+# payload every tool call returns now. OpenAI (Remote MCP server review
+# requirements, "Other changes"): keep each published UI resource URI working
+# while an updated tool definition is not yet live — a host keeps the old one
+# until its checks pass. Owner brief 2026-12-19, §4 ("stale cache").
+LEGACY_CALENDAR_URIS = (
+    "ui://mita/financial-calendar-v7.html",
+    "ui://mita/financial-calendar-v5.html",
+)
 CALENDAR_FILE = Path(__file__).with_name("financial_calendar.html")
 DISPLAY_MODES = ("inline", "fullscreen")
 
@@ -68,7 +79,10 @@ CALENDAR_DESCRIPTION = (
     "coming up, then the month: on each date what was recorded and what is "
     "scheduled (planned purchases, saved bills due), and a mark on each date with "
     "MITA's suggestions, listed in the date's detail (suggestions, never purchases "
-    "or limits) with what is left in each budget. Budgets with no date yet are "
+    "or limits) with what is left in each budget. A budget with no days the "
+    "user named shows the periods MITA suggests for it, or the user's own, with "
+    "what is left in each and the date it has to last until (a share of one "
+    "budget in time, never a daily amount); budgets with no date yet are "
     "listed with the question that would date them. The daily average (an "
     "arithmetic average of what is left, never a recommendation) is off unless "
     "the user turns it on. The user can pick a date, filter by category, change "
@@ -112,6 +126,19 @@ def apps_extension(settings: McpSettings) -> Apps:
             text=calendar_html(),
         )
     )
+    for uri in LEGACY_CALENDAR_URIS:
+        # the same component under an older address (no tool points at it)
+        apps.add_resource(
+            TextResource(
+                uri=uri,
+                name="mita-financial-calendar-" + uri.rsplit("-", 1)[1][:-5],
+                title="MITA financial calendar (earlier address)",
+                description=CALENDAR_DESCRIPTION,
+                mime_type=APP_MIME_TYPE,
+                meta=calendar_resource_meta(settings),
+                text=calendar_html(),
+            )
+        )
     return apps
 
 

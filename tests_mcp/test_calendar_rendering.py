@@ -1982,3 +1982,196 @@ async def test_the_calendar_draws_periods_apart_from_amounts(mcp, seed):
     bridge = InProcessBridge(loop, m, token)
     result = await asyncio.to_thread(bridge.call, "show_financial_calendar", {})
     await asyncio.to_thread(_review_periods, harness, bridge, result)
+
+
+# --- 2.12: instances, a date asked about, an earlier template (§4) ------------
+
+# The component keeps nothing outside its host: two calendars in one
+# conversation cannot see each other's state.
+SHARED_STATE = (
+    "localStorage",
+    "sessionStorage",
+    "indexedDB",
+    "BroadcastChannel",
+    "document.cookie",
+    "SharedWorker",
+    "window.top",
+    "parent.document",
+)
+# 2.11.0's component (v7), as a host may still have it cached for up to an
+# hour after a deploy (OpenAI, "Other changes"); read from the repository's
+# history when it is there (a shallow CI checkout has no history: that part
+# is then not run, and the test says so).
+EARLIER_COMMIT = "38a3e6f"
+
+
+def _earlier_template() -> Optional[str]:
+    import subprocess
+
+    try:
+        return subprocess.run(
+            ["git", "show", f"{EARLIER_COMMIT}:app/mcp/ui/financial_calendar.html"],
+            cwd=ROOT,
+            capture_output=True,
+            check=True,
+            text=True,
+        ).stdout
+    except (OSError, subprocess.CalledProcessError):
+        return None
+
+
+def _review_instances(
+    harness, bridge, plain: dict, focused: dict, earlier: Optional[str]
+) -> None:
+    widget = calendar_html()
+    for api in SHARED_STATE:
+        assert api not in widget, api
+    left = plain["_meta"]["mita/calendar"]["month"]["summary"]["left_to_spend"]
+    with sync_playwright() as p:
+        chromium = p.chromium.launch()
+        webkit = p.webkit.launch()
+        try:
+            for engine, viewport, phone, theme in (
+                (chromium, DESKTOP, False, "light"),
+                (webkit, PHONE, True, "dark"),
+                (webkit, NARROW, True, "light"),
+            ):
+                where = f"{'phone' if phone else 'desktop'} {viewport['width']} {theme}"
+                first = harness.HostPage(
+                    engine,
+                    bridge,
+                    widget,
+                    plain,
+                    {},
+                    viewport=viewport,
+                    mobile=phone,
+                    theme=theme,
+                )
+                second = harness.HostPage(
+                    engine,
+                    bridge,
+                    widget,
+                    focused,
+                    {"focus_date": "2026-12-12"},
+                    viewport=viewport,
+                    mobile=phone,
+                    theme=theme,
+                )
+                for host in (first, second):
+                    host.wait_for(".inline")
+                    host.settle(400)
+                    assert text_of(host, "#money-available") == euro(left), where
+                # the date asked about: its day at once, nothing picked in the other
+                picked = text_of(second, "#inline-day")
+                assert re.search(r"Saturday,? December 12", picked), (where, picked)
+                assert "Fuel" in picked and "€30.00" in picked, (where, picked)
+                assert (
+                    second.frame.get_attribute("#mday-2026-12-12", "aria-selected")
+                    == "true"
+                ), where
+                assert first.frame.query_selector("#inline-day") is None, where
+                keep(second, f"focus-date-{where.replace(' ', '-')}", full=True)
+                accessible(second, where + ", a date asked about")
+                # the first calendar moves to January and picks a date there;
+                # the second stays exactly as it was
+                before = page_text(second)
+                calls = len(bridge.calls)
+                first.frame.click("#open-full")
+                first.wait_for(".full")
+                first.frame.click("#next-month")
+                wait_title(first, "January 2027")
+                first.settle(300)
+                # (opening the full calendar also reads the month's expenses)
+                assert "get_calendar_month" in bridge.calls[calls:], bridge.calls
+                second.settle(300)
+                assert page_text(second) == before, where
+                assert "January 2027" not in page_text(second), where
+                for host in (first, second):
+                    no_console_error(host)
+                    host.close()
+            if earlier is not None:
+                # 2.11.0's template, cached by a host, with today's payload
+                # (version 3; "windows" is additive): it still draws the
+                # month and its money, and simply shows no periods
+                for engine, viewport, phone in (
+                    (chromium, DESKTOP, False),
+                    (webkit, NARROW, True),
+                ):
+                    host = harness.HostPage(
+                        engine,
+                        bridge,
+                        earlier,
+                        plain,
+                        {},
+                        viewport=viewport,
+                        mobile=phone,
+                    )
+                    host.wait_for(".inline")
+                    host.settle(400)
+                    assert text_of(host, "#money-available") == euro(left)
+                    assert host.frame.query_selector("#periods") is None
+                    keep(host, f"earlier-v7-template-{viewport['width']}", full=True)
+                    no_console_error(host)
+                    host.close()
+        finally:
+            chromium.close()
+            webkit.close()
+
+
+async def test_two_calendars_a_date_asked_about_and_an_earlier_template(mcp, seed):
+    """Owner brief 2026-12-19, §4: two calendars in one conversation stay
+    apart (one moves to January, the other does not change; the component
+    keeps no shared state); a calendar opened for a date (focus_date) shows
+    that day at once; 2.11.0's template, which a host may keep for up to an
+    hour after a deploy, still draws today's payload. Chromium 1280 light,
+    WebKit 390 dark and 320 light, axe."""
+    from datetime import datetime, timezone
+
+    from tests_mcp import test_economic_personalization as ep
+
+    harness = _harness()
+    loop = asyncio.get_running_loop()
+    _user, m, token = await ep.person(mcp, seed, income=1500)
+    draft = await ep.call(
+        m,
+        token,
+        "preview_monthly_budget",
+        {
+            "budget_lines": [
+                {"label": "Fuel", "amount": "200.00", "replaces": ["transport gas"]},
+            ],
+            "spending_patterns": [
+                {
+                    "line": "Fuel",
+                    "kind": "planned",
+                    "frequency": "weekly",
+                    "weekdays": ["saturday"],
+                }
+            ],
+        },
+    )
+    await ep.save(m, token, draft)
+    monday = mcp.at(datetime(2026, 12, 7, 10, 0, tzinfo=timezone.utc))
+    await ep.call(
+        monday,
+        token,
+        "add_transaction",
+        {
+            "amount": "70.00",
+            "category": "gas",
+            "date": "2026-12-05",
+            "idempotency_key": "fuel-2026-12-05",
+        },
+    )
+    bridge = InProcessBridge(loop, monday, token)
+    plain = await asyncio.to_thread(bridge.call, "show_financial_calendar", {})
+    focused = await asyncio.to_thread(
+        bridge.call, "show_financial_calendar", {"focus_date": "2026-12-12"}
+    )
+    earlier = _earlier_template()
+    await asyncio.to_thread(_review_instances, harness, bridge, plain, focused, earlier)
+    if earlier is None:
+        pytest.skip(
+            f"instances and focus date checked; {EARLIER_COMMIT}'s template is not "
+            "in this checkout's history (shallow clone), so it was not rendered"
+        )

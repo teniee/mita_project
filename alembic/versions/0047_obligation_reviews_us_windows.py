@@ -188,7 +188,9 @@ def downgrade():
     op.drop_constraint(
         "ck_mcp_user_profiles_gross_income", "mcp_user_profiles", type_="check"
     )
-    op.drop_constraint("ck_mcp_user_profiles_us_state", "mcp_user_profiles", type_="check")
+    op.drop_constraint(
+        "ck_mcp_user_profiles_us_state", "mcp_user_profiles", type_="check"
+    )
     for column in (
         "household_gross_income_year",
         "household_gross_income_max",
