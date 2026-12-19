@@ -1575,7 +1575,7 @@ class IncomeReasonOut(_Out):
 class IncomePositionOut(_Out):
     """Where the household's income places it in its own country: the class
     MITA's suggested amounts use (docs/chatgpt-app/economic-personalization.md).
-    A statistical position, never a judgement of the user."""
+    A statistical position, never a judgment of the user."""
 
     status: Literal["classified", "provisional", "not_classified"] = Field(
         description=(
@@ -2105,7 +2105,7 @@ class BudgetPreviewOut(_Out):
             "Where the household's income places it in its country, from "
             "official statistics — the class MITA's own suggested amounts use. "
             "Describe it as a statistical position (e.g. 'the second fifth of "
-            "incomes in Bulgaria'), never as a judgement."
+            "California's households'), never as a judgment."
         ),
     )
     user_set_total: Money = money_field(
@@ -2447,7 +2447,7 @@ class CalendarSummaryOut(_Out):
             + " Say 'about X a day on average'. It is not a purchase, a bill, a limit "
             "or a target for any date, and no date holds it: the user may spend it "
             "all on one day or none. The calendar shows it on today and each date "
-            "ahead as a separate labelled layer, 'average left per day' — never part "
+            "ahead as a separate labeled layer, 'average left per day' — never part "
             "of planned_scheduled or scheduled_after_today. Null for a month without "
             "flexible budgets or one that ended."
         ),

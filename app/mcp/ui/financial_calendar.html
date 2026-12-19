@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="en">
+<html lang="en-US">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -464,7 +464,7 @@ button.mcell:focus-visible{outline:3px solid #6B73FF;outline-offset:1px}
   var FILTERS_SHOWN_WIDE = 8;
   var FILTERS_SHOWN_NARROW = 3;
   var WIDE = 900;
-  var DATE_LOCALE = "en-GB";
+  var DATE_LOCALE = "en-US"; // US launch, en-US only (owner override 2026-12-19)
   var SVG_NS = "http://www.w3.org/2000/svg";
 
   // Category families: one colour per family, fixed order, never by rank —
@@ -1692,7 +1692,8 @@ button.mcell:focus-visible{outline:3px solid #6B73FF;outline-offset:1px}
   }
 
   function weekStart() {
-    // Monday first unless the host locale's week starts on Sunday.
+    // The host's locale, else the document's (en-US: Sunday first); Monday
+    // when the browser cannot say.
     try {
       var lang = state.hostContext.locale || document.documentElement.lang || "";
       if (lang && typeof Intl.Locale === "function") {

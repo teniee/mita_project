@@ -137,7 +137,7 @@ def position_words(position, statistics_lines=()) -> str:
             f"Income position: the {span} fifth of household incomes in "
             f"{position.area_name} (Census ACS {position.income_year}, gross "
             "household income before tax) — a statistical position, not a "
-            "judgement; the position itself sets no amount."
+            "judgment; the position itself sets no amount."
         )
         if statistics_lines:
             text += (

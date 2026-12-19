@@ -175,7 +175,7 @@ PREVIEW_DESCRIPTION = (
     "regional_comparison are context to show with their source and period. "
     "income_position says where the household's income places it in its "
     "country — a statistical position, provisional or not classified with "
-    "reasons, never a judgement of the user; ask for children_under_14 when "
+    "reasons, never a judgment of the user; ask for children_under_14 when "
     "it says so. Official figures are national averages with low confidence, "
     "never a city or shop price and never the user's cost; MITA has no "
     "verified local prices (recommendations.verified_local_prices). To change "

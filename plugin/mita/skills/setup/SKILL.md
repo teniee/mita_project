@@ -95,7 +95,7 @@ facts the user confirmed are saved.
    expense or saved budget. They can turn regional statistics off
    (`regional_comparisons: false`).
 5. **Regular payments — before any budget.** Rent, mortgage, utilities,
-   internet, phone, loans and instalments, insurance, subscriptions,
+   internet, phone, loans and installments, insurance, subscriptions,
    childcare or school — only the ones they have. For each: their name for
    it, the amount and when it is due (day of the month, weekday, or next
    date); save it with `add_recurring_expense`. Then ask once whether
@@ -145,7 +145,7 @@ facts the user confirmed are saved.
    `income_position` says where their income places them ("a household
    income of $78,000 a year before tax is in the second fifth of California's
    households" — Census ACS 2025; in Europe, per adult equivalent from
-   Eurostat's income survey) — a statistical position, never a judgement,
+   Eurostat's income survey) — a statistical position, never a judgment,
    provisional when it says so (say so); if
    it is `not_classified`, never mention a class; if it asks for children
    under 14, ask. Each of MITA's lines has `amount_basis`: the purchases they

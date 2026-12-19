@@ -1727,14 +1727,32 @@ def _review_clicks(harness, bridge, result: dict) -> None:
                     ".map(id => document.getElementById(id).getBoundingClientRect().top)"
                 )
                 assert order == sorted(order), (where, order)
-                # 2. today (Monday the 7th): nothing suggested, and the next
+                # 2. today (Monday the 7th): no purchase suggested for the
+                # date; since v8 (owner brief 2026-12-18, §7) the periods MITA
+                # proposes that are open today are listed instead of "Nothing
+                # suggested for today" (changed deliberately: both at once
+                # would contradict each other), and the next dated ones follow
                 today = text_of(host, "#today-suggestions")
-                assert "Nothing suggested for today." in today, (where, today)
-                # engines format dates their own way: "Sat 12 Dec", "Sat, 12 Dec"
-                assert re.search(r"Sat,? 12 Dec · Fuel €30\.00", today), (where, today)
-                undated = text_of(host, "#no-date-yet")
-                assert undated.startswith("No date yet for "), (where, undated)
-                assert "Entertainment" in undated and "Fuel" not in undated, where
+                assert "Nothing suggested for today." not in today, (where, today)
+                periods_today = text_of(host, "#today-periods")
+                assert "Public transport · Dec 1 – Dec 7" in periods_today, (
+                    where,
+                    periods_today,
+                )
+                assert "MITA suggests" in periods_today, (where, periods_today)
+                # en-US (owner override 2026-12-19; was "Sat 12 Dec"): engines
+                # format dates their own way: "Sat, Dec 12", "Sat Dec 12"
+                assert re.search(r"Sat,? Dec 12 · Fuel €30\.00", today), (where, today)
+                # since v8 a flexible budget with no named days gets periods
+                # MITA proposes, so it is no longer "No date yet" (changed
+                # deliberately, owner brief 2026-12-18, §7): Entertainment is
+                # in the Periods list; Fuel, dated by the user, is in neither
+                assert text_of(host, "#no-date-yet") == "", where
+                periods = text_of(host, "#periods")
+                assert "Entertainment ·" in periods and "Fuel ·" not in periods, (
+                    where,
+                    periods,
+                )
                 # never an equal daily split, never an average by default
                 inline = page_text(host)
                 assert not EQUAL_DAILY.search(inline), (where, inline)
@@ -1747,7 +1765,7 @@ def _review_clicks(harness, bridge, result: dict) -> None:
                     == "true"
                 )
                 picked = text_of(host, "#inline-day")
-                assert re.search(r"Saturday,? 12 December", picked), (where, picked)
+                assert re.search(r"Saturday,? December 12", picked), (where, picked)
                 assert "Fuel" in picked and "€30.00" in picked, (where, picked)
                 # one figure per purchase: the suggestion IS the planned
                 # purchase, re-paced after the 5th (never €50.00 beside €30.00)
@@ -1763,7 +1781,7 @@ def _review_clicks(harness, bridge, result: dict) -> None:
                 host.wait_for(".full")
                 host.settle(500)
                 detail = text_of(host, "#day-detail")
-                assert re.match(r"Saturday,? 12 December", detail), (where, detail)
+                assert re.match(r"Saturday,? December 12", detail), (where, detail)
                 rows = host.frame.evaluate(DETAIL_ROWS)
                 assert [(r["name"], r["amount"]) for r in rows] == [
                     ("Fuel", "€30.00")
@@ -1777,7 +1795,7 @@ def _review_clicks(harness, bridge, result: dict) -> None:
                 host.frame.click("#day-2026-12-09")
                 host.settle(300)
                 detail = text_of(host, "#day-detail")
-                assert re.match(r"Wednesday,? 9 December", detail), (where, detail)
+                assert re.match(r"Wednesday,? December 9", detail), (where, detail)
                 assert "No suggestion for this date." in detail, where
                 assert "No date yet: " in detail, where  # folded, with questions
                 box = host.frame.evaluate(DETAIL_IN_VIEW)
@@ -1786,7 +1804,7 @@ def _review_clicks(harness, bridge, result: dict) -> None:
                 host.frame.click("#day-2026-12-05")
                 host.settle(300)
                 detail = text_of(host, "#day-detail")
-                assert re.match(r"Saturday,? 5 December", detail), (where, detail)
+                assert re.match(r"Saturday,? December 5", detail), (where, detail)
                 assert "€70.00" in detail and "SUGGESTED" not in detail.upper(), where
                 full = page_text(host)
                 assert not EQUAL_DAILY.search(full), where
@@ -1908,7 +1926,7 @@ def _review_periods(harness, bridge, result: dict) -> None:
                 # today: the periods open today, each with what is left and
                 # until when, said to be MITA's suggestion
                 today = text_of(host, "#today-periods")
-                assert "Fuel · 1 Dec – 7 Dec" in today, (where, today)
+                assert "Fuel · Dec 1 – Dec 7" in today, (where, today)  # en-US
                 assert "€50.00 left" in today and "MITA suggests" in today, where
                 assert "until" in today, where
                 marks = host.frame.evaluate(
@@ -1933,7 +1951,7 @@ def _review_periods(harness, bridge, result: dict) -> None:
                 host.frame.click("#day-2026-12-10")
                 host.settle(300)
                 detail = text_of(host, "#day-periods")
-                assert "Fuel · 8 Dec – 14 Dec" in detail, (where, detail)
+                assert "Fuel · Dec 8 – Dec 14" in detail, (where, detail)  # en-US
                 assert "MITA suggests" in detail, where
                 keep(host, f"periods-{where.replace(' ', '-')}")
                 accessible(host, where)

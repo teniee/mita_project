@@ -475,7 +475,7 @@ class HostPage:
         theme: str = "light",
         download_capability: bool = True,
         mobile: bool = False,
-        locale: str = "en-GB",
+        locale: str = "en-US",
         reduced_motion: str = "no-preference",
         init_script: Optional[str] = None,
     ):

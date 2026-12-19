@@ -518,7 +518,7 @@ CALENDAR_METHOD = (
     "daily average (off by default), it shows the flexible budgets' average left "
     "per day (summary.flexible_per_day; a flexible line's left_per_day when "
     "filtered to it) on today and each date ahead as a "
-    "separate, labelled layer: an arithmetic average of what is left, not a "
+    "separate, labeled layer: an arithmetic average of what is left, not a "
     "personalized recommendation, never added to planned_scheduled or "
     "scheduled_after_today and never taken from left_to_spend. Plan lines are "
     "grouped as in the "

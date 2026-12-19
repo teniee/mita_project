@@ -91,7 +91,7 @@ REASONS: Dict[str, str] = {
     "no_currency": "the user has not stated their currency",
     "not_covered": (
         "MITA has no household-spending survey it may use for this country "
-        "(Eurostat's licence covers EU, EFTA and candidate countries)"
+        "(Eurostat's license covers EU, EFTA and candidate countries)"
     ),
     "currency_mismatch": (
         "the figures are in the country's own currency and the budget is in "
