@@ -48,7 +48,13 @@ from app.mcp.config import McpSettings
 # is this worked out?"; every date of the inline card can be picked and shows
 # its day at once; the day's detail lists what is left in each budget. The
 # same version 3 payload — a new cache key so no host keeps v6's defaults.
-CALENDAR_URI = "ui://mita/financial-calendar-v7.html"
+# v8 (2.12, owner brief 2026-12-18, §8): the periods MITA proposes for a
+# budget with no known days, or the user's own (get_calendar_month.windows) —
+# in today's box with "until" dates, a bar on each period's first date, the
+# date's detail and a "Periods" list under the calendar; never a date's
+# amount, a total or in the image. The same version 3 payload (windows is an
+# additive field a v7 component ignores) — a new cache key so hosts fetch it.
+CALENDAR_URI = "ui://mita/financial-calendar-v8.html"
 CALENDAR_FILE = Path(__file__).with_name("financial_calendar.html")
 DISPLAY_MODES = ("inline", "fullscreen")
 

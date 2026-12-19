@@ -116,7 +116,40 @@ REASONS: Dict[str, str] = {
         "have grown faster than prices since, so the household can read one "
         "fifth higher than today's incomes would place it"
     ),
+    # the United States (2.12, owner brief 2026-12-18, §6): the state's
+    # household income fifths (Census ACS), from the gross annual income only
+    "no_us_state": "the user has not said which US state (or DC) they live in",
+    "no_gross_income": (
+        "the user has not stated the household's gross annual income — optional, "
+        "only for this comparison; MITA never derives it from the monthly net income"
+    ),
+    "range_spans_fifths": (
+        "the stated income range spans more than one of the state's fifths"
+    ),
+    "near_cutoff": (
+        "the income is within the survey's 90 % margin of error of a fifth's limit, "
+        "so it could belong to the neighbouring fifth"
+    ),
+    "income_year_differs": (
+        "the state's fifths are of 2025 incomes (ACS 2025) and the stated income "
+        "is two or more years later; it is compared without adjustment, so the "
+        "household can read one fifth higher than today's incomes would place it"
+    ),
 }
+
+METHOD_US = (
+    "Census Bureau ACS 2025 1-year (B19080): the household's gross annual income "
+    "as stated, before tax, against the inclusive upper limits of the state's "
+    "household income fifths (P20, P40, P60, P80); a range gives a range of "
+    "fifths. Never the monthly net income times twelve, never per person, no "
+    "tax factor."
+)
+LIMITATION_US = (
+    "A position among the state's households by income before tax in 2025 "
+    "dollars, not equivalised for household size and not a judgement. It "
+    "changes no amount: MITA has no verified US spending figures by income "
+    "fifth, so its own lines keep their generic shares."
+)
 
 METHOD = (
     "EU-SILC (Eurostat ilc_di01): the household's monthly net income ÷ its "
@@ -164,6 +197,13 @@ class IncomePosition:
     # the four cut-offs a month per adult equivalent, in the user's currency
     cutoffs_monthly: Tuple[Decimal, ...] = ()
     quality_flags: Tuple[str, ...] = ()
+    # the United States (2.12): the state's fifths of gross household income
+    area: Optional[str] = None  # US-XX
+    area_name: Optional[str] = None
+    quintile_high: Optional[int] = None  # a range's top fifth, when higher
+    gross_annual_income: Optional[Decimal] = None
+    gross_annual_income_to: Optional[Decimal] = None
+    annual_cutoffs: Tuple[int, ...] = ()
 
     @property
     def classified(self) -> bool:

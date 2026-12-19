@@ -33,6 +33,7 @@ import logging
 from datetime import date, datetime, timedelta, timezone
 from typing import Optional
 
+from sqlalchemy import or_
 from sqlalchemy.orm import Session
 
 from app.services.monthly_obligations import APP_ORIGIN
@@ -110,6 +111,11 @@ def _process_due_expenses(db: Session, today: date, summary: dict) -> None:
             ScheduledExpense.deleted_at.is_(None),
             # never an obligation saved in ChatGPT (see the module docstring)
             ScheduledExpense.origin == APP_ORIGIN,
+            # 0047: never on or after the date the user stopped paying it
+            or_(
+                ScheduledExpense.ends_on.is_(None),
+                ScheduledExpense.ends_on > ScheduledExpense.scheduled_date,
+            ),
         )
         .all()
     )
@@ -244,6 +250,11 @@ def _send_reminders(db: Session, today: date, summary: dict) -> None:
             ScheduledExpense.deleted_at.is_(None),
             # ChatGPT's obligations are reminded of in the calendar only
             ScheduledExpense.origin == APP_ORIGIN,
+            # 0047: no reminder for a date the user stopped paying from
+            or_(
+                ScheduledExpense.ends_on.is_(None),
+                ScheduledExpense.ends_on > ScheduledExpense.scheduled_date,
+            ),
         )
         .all()
     )
@@ -364,6 +375,8 @@ def _schedule_next_recurrence(db: Session, expense, fired_date: date) -> None:
         next_date = date(year, month, day)
     else:
         return  # "once" or unknown — no recurrence
+    if expense.ends_on is not None and next_date >= expense.ends_on:
+        return  # 0047: the user stopped paying it from that date
 
     next_expense = ScheduledExpense(
         user_id=expense.user_id,
@@ -382,6 +395,7 @@ def _schedule_next_recurrence(db: Session, expense, fired_date: date) -> None:
             else None
         ),
         origin=expense.origin,
+        ends_on=expense.ends_on,
         status="pending",
     )
     db.add(next_expense)

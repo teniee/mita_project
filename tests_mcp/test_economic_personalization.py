@@ -851,10 +851,13 @@ async def test_without_evidence_no_class_and_no_us_dollar_numbers(
     assert jp["income_position"]["status"] == "not_classified"
     assert jp["income_position"]["tier"] is None
     assert amounts(jp)["groceries"] == "23400.00"
-    # The US: MITA's own US thresholds give a provisional LABEL; the lines
-    # take the generic shares (independent review 2026-12-02: the US
-    # profile's per-class shares have no source either — 2.9 gave its "low"
-    # 0.15 × 0.6 × 1,000 = 90.00 of groceries)
+    # The US (2.12, owner brief 2026-12-18, §6): a household is placed only
+    # among its STATE's household incomes by the gross annual income the
+    # user stated (Census ACS) — never by MITA's own thresholds on the
+    # monthly net income, which gave a provisional "low" label for $1,000 a
+    # month up to 2.11. Without the state and the gross income: not
+    # classified, and the lines keep the generic shares either way
+    # (independent review 2026-12-02: no US per-class shares have a source).
     _u, m2, token2 = await person(
         mcp, seed, income=1000, country="US", currency="USD", tz="America/New_York"
     )
@@ -863,9 +866,13 @@ async def test_without_evidence_no_class_and_no_us_dollar_numbers(
         us["income_position"]["status"],
         us["income_position"]["basis"],
         us["income_position"]["tier"],
-    ) == ("provisional", "mita_profile", "low")
+    ) == ("not_classified", "none", None)
+    assert [r["code"] for r in us["income_position"]["reasons"]] == [
+        "no_us_state",
+        "no_gross_income",
+    ]
     assert amounts(us)["groceries"] == "78.00"  # 0.13 × 0.6 × 1,000
-    assert any("a label only" in a for a in us["assumptions"])
+    assert any("Not classified" in a for a in us["assumptions"])
     # Statistics turned off: not classified, generic shares — the US label too
     _u, m3, token3 = await person(mcp, seed, income=1000)
     await call(m3, token3, "update_financial_profile", {"regional_comparisons": False})

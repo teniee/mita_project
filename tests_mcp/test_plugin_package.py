@@ -322,6 +322,7 @@ def test_skill_names_only_published_tools():
         "per_day",  # a field of a preview line
         "per_day_rounded",  # a field of a preview line
         "obligation_ref",  # an argument of add_transaction / update_transaction
+        "us_state",  # an argument of update_financial_profile (2.12)
         # 2.8 personalized onboarding
         "spending",  # a field of get_setup_status
         "established",  # an onboarding.stage value

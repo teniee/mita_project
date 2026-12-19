@@ -476,6 +476,27 @@ async def test_a_returning_user_is_asked_only_what_is_missing(mcp, seed):
     assert status["known"]["monthly_net_income"] == "2000.00"
     assert status["known"]["monthly_savings_target"] == "500.00"
     assert status["recurring_expense_count"] == 1
+    # 2.12 (owner brief 2026-12-18, §4): the car loan was saved by no tool of
+    # this conversation (no provenance), so MITA asks once whether it is still
+    # current before anything else — it never assumes it is (the false
+    # "Rent 700" case). Before 2.12 the next step was describe_spending.
+    assert status["suggested_next_step"] == "review_obligations"
+    [loan] = status["state"]["conflicts"]
+    assert (loan["name"], loan["amount"]) == ("Car loan", "270.00")
+    review = await call(
+        m,
+        token,
+        "review_recurring_expense",
+        {"obligation_ref": loan["obligation_ref"], "action": "confirm"},
+    )
+    await call(
+        m,
+        token,
+        "apply_recurring_expense_review",
+        {"review_token": review["review_token"], "idempotency_key": key()},
+    )
+    status = await call(m, token, "get_setup_status")
+    assert status["state"]["conflicts"] == []
     assert status["suggested_next_step"] == "describe_spending"
     assert status["spending"]["lines"] == []
     await call(

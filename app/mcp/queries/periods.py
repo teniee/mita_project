@@ -55,6 +55,13 @@ class UserContext:
     minimum_monthly_income: Optional[Decimal] = None
     # 0046: children under 14 among the household (stated; None = not said)
     children_under_14: Optional[int] = None
+    # 0047 (owner brief 2026-12-18, §6): the US state the user named (US-XX,
+    # DC included) and the household's gross annual income in USD as they
+    # stated it (one amount, or a range) — only for a confirmed US country
+    us_state: Optional[str] = None
+    household_gross_income_min: Optional[Decimal] = None
+    household_gross_income_max: Optional[Decimal] = None
+    household_gross_income_year: Optional[int] = None
 
 
 def load_user_context(
@@ -116,6 +123,20 @@ def load_user_context(
             else None
         ),
         children_under_14=profile.children_under_14 if profile else None,
+        us_state=profile.us_state if profile else None,
+        household_gross_income_min=(
+            Decimal(str(profile.household_gross_income_min))
+            if profile is not None and profile.household_gross_income_min is not None
+            else None
+        ),
+        household_gross_income_max=(
+            Decimal(str(profile.household_gross_income_max))
+            if profile is not None and profile.household_gross_income_max is not None
+            else None
+        ),
+        household_gross_income_year=(
+            profile.household_gross_income_year if profile else None
+        ),
     )
 
 

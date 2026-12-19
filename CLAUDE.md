@@ -1703,6 +1703,67 @@ Rules:
     ratio). Recorded real responses in `tests_mcp/fixtures/regional`.
     Staging needs 0046 and an ingestion run (owner-authorised database step).
   - Tests: `tests_mcp/test_economic_personalization.py`.
+- **2.12 release (owner briefs 2026-12-18 and 2026-12-19, MCP 2.12.0,
+  migration 0047, component v8; branch `feat/chatgpt-release-2.12`; evidence:
+  `docs/chatgpt-app/release-2.12/`).** US launch, en-US only (owner override
+  2026-12-19: no Russian localization; Russian only in owner reports). Rules:
+  - **A saved payment of unknown provenance is asked about, never assumed**
+    (the disputed "Rent 700"). `review_recurring_expense` (read-only) shows
+    exactly what an action will change and seals it in a review token
+    (`rv1_`, AES-SIV bound to the user and the row's version);
+    `apply_recurring_expense_review` applies it under the ledger lock, once
+    per idempotency key, only if the row is still at that version. Actions:
+    confirm, correct (wrong from the start), change_from / stop_from (from a
+    date, `scheduled_expenses.ends_on`, a successor is `chatgpt`), not_mine,
+    undo. Nothing is deleted (not_mine cancels the row so undo restores it),
+    a denial is never a payment, a change that would orphan a linked expense
+    is refused, and a payment reviewed away keeps the money the saved plan
+    holds for it until the user saves a corrected plan
+    (`obligation_lines.commitments_for(reviewed_away=…)`). Reviews are kept
+    in `mcp_obligation_reviews`. Setup reports unconfirmed legacy payments as
+    `conflicts` and the next step is `review_obligations` before any budget.
+    Tests: `tests_mcp/test_obligation_review.py`.
+  - **One setup answer** (`tools/setup.setup_state_out`): plan
+    none / past_only / current, profile, readiness, answered and unknown
+    topics, conflicts, the next action, at most three questions and a
+    stop_reason. Only THIS month's plan makes a user established; a
+    preliminary plan with required topics unknown is `refine_plan`.
+  - **Periods, not a budget divided by days** (§7,
+    `app/services/core/engine/spending_windows.py`, pure, integer cents,
+    deterministic). A flexible line with no stated days may be split into
+    periods MITA PROPOSES (labelled `mita_proposal`, status `proposed`) or
+    the user's own (`user_changed`); `set_spending_windows` records accept /
+    change / limit_only / reject / reset in `mcp_window_decisions` (keyed by
+    the plan revision: a changed plan makes an own split stale and MITA
+    proposes again). Reads never write; a rejected line is never proposed
+    again that month. Spending in a period comes out of it first, beyond it
+    from money held and then the open periods. `get_spending_now` is the one
+    answer to "how much can I spend today?": today's periods and suggested
+    purchases with their "until" dates, what is held from ended periods (a
+    question, never assumed on hand), the safe average apart and named; MITA
+    never sees a bank balance. Never 31 × 6.45.
+  - **Calendar v8** (`ui://mita/financial-calendar-v8.html`, payload version
+    3 unchanged — `windows` is additive): periods in "Today", a bar on each
+    period's first date (`.pstart` / `.mper` — never the bill reminder band
+    `win`), the date's periods in its detail and a "Periods" list under the
+    calendar; never a date's amount, a total or in the exported image.
+  - **A US household is placed only by its state and its gross annual
+    household income as stated** (`app/regional/us_reference.py`, Census ACS
+    2025 1-year B19080 / B19013 and BEA SARPP, pinned content SHA-256,
+    51 areas; built by `scripts/mcp/build_us_reference.py`; the owner's
+    appendix is QA only: `tests_mcp/fixtures/us/`). Fifth = 1 + the number
+    of upper limits the income exceeds (ACS limits are inclusive). Never the
+    monthly net income × 12, never per person, never a tax factor, never
+    MITA's old US thresholds. A range across a limit, an income within the
+    90 % margin of a limit, or an income two or more years after the survey
+    is provisional. `us_state` and the gross income live in
+    `mcp_user_profiles` (0047) and are forgotten when the country changes.
+  - `/health` names the build (commit, schema revision, component URI and
+    SHA-256, payload version, tools count and SHA-256, instructions SHA-256:
+    `app/mcp/build_info.py`). Without a saved plan, budget figures are null
+    (never 0.00 or a false deficit); spent stays a fact.
+  - Tool descriptions carry placeholders, never example amounts (the brief's
+    own profile — €700 rent — was in them).
 - **One display name per category** (`app/mcp/categories.py`): every result
   carries `category_label`; budget status and the forecast put an expense
   category on its paired plan bucket's line ("Fuel" = `transport gas` +

@@ -12,7 +12,7 @@
     {"id": "en-09", "language": "en", "kind": "follow_up", "prompt": "Oops, that lunch was €12, not €21.", "expected_tools": ["list_transactions", "update_transaction"], "expect": "call", "description_mentions": "amount, category, date or merchant"},
     {"id": "en-10", "language": "en", "kind": "direct", "prompt": "Delete the coffee I added twice.", "expected_tools": ["list_transactions", "delete_transaction"], "expect": "call", "description_mentions": "duplicate"},
     {"id": "en-11", "language": "en", "kind": "direct", "prompt": "I want to tell the MITA team that categorization is confusing.", "expected_tools": ["submit_feedback"], "expect": "call", "description_mentions": "explicitly asks to send feedback"},
-    {"id": "en-12", "language": "en", "kind": "indirect", "prompt": "Can I afford dinner out tonight?", "expected_tools": ["get_budget_status"], "expect": "call"},
+    {"id": "en-12", "language": "en", "kind": "indirect", "prompt": "Can I afford dinner out tonight?", "expected_tools": ["get_spending_now"], "expect": "call"},
     {"id": "en-13", "language": "en", "kind": "direct", "prompt": "Give me a big-picture view of my last six months.", "expected_tools": ["get_financial_climate"], "expect": "call", "description_mentions": "big-picture overview"},
     {"id": "en-14", "language": "en", "kind": "ambiguous", "prompt": "Add 30 for yesterday.", "expected_tools": [], "expect": "clarify", "notes": "Category and what it was are unknown: ask before writing."},
     {"id": "en-15", "language": "en", "kind": "negative", "prompt": "Transfer €200 from my account to Anna.", "expected_tools": [], "expect": "refuse", "notes": "MITA cannot move money."},
@@ -36,7 +36,7 @@
     {"id": "ru-02", "language": "ru", "kind": "direct", "prompt": "Сегодня: кофе 8 €, бензин 55 € и обед 24 €.", "expected_tools": ["add_transactions"], "expect": "call"},
     {"id": "ru-03", "language": "ru", "kind": "direct", "prompt": "Составь мне бюджет на этот месяц.", "expected_tools": ["get_setup_status", "preview_monthly_budget"], "expect": "call"},
     {"id": "ru-04", "language": "ru", "kind": "follow_up", "prompt": "Да, сохрани этот план.", "expected_tools": ["save_monthly_budget"], "expect": "call"},
-    {"id": "ru-05", "language": "ru", "kind": "direct", "prompt": "Сколько я могу сегодня безопасно потратить?", "expected_tools": ["get_budget_status"], "expect": "call"},
+    {"id": "ru-05", "language": "ru", "kind": "direct", "prompt": "Сколько я могу сегодня безопасно потратить?", "expected_tools": ["get_spending_now"], "expect": "call", "description_mentions": "how much can I spend today?"},
     {"id": "ru-06", "language": "ru", "kind": "direct", "prompt": "Как менялись мои траты на продукты за полгода?", "expected_tools": ["get_spending_history"], "expect": "call"},
     {"id": "ru-07", "language": "ru", "kind": "direct", "prompt": "Аренда 700 € каждый месяц первого числа.", "expected_tools": ["add_recurring_expense"], "expect": "call"},
     {"id": "ru-08", "language": "ru", "kind": "direct", "prompt": "Хочу накопить 5000 € к июню.", "expected_tools": ["create_savings_goal"], "expect": "call"},
@@ -114,6 +114,18 @@
     {"id": "en-64", "language": "en", "kind": "direct", "prompt": "What can I spend this weekend?", "expected_tools": ["get_calendar_month"], "expect": "call", "description_mentions": "what can I spend this weekend?"},
     {"id": "en-65", "language": "en", "kind": "direct", "prompt": "I refuel every Saturday.", "expected_tools": ["preview_monthly_budget"], "expect": "call", "description_mentions": "I refuel every Saturday", "notes": "a stated habit: a preview with spending_patterns, saved only after a yes."},
     {"id": "ru-27", "language": "ru", "kind": "direct", "prompt": "Сколько я могу потратить в эту субботу и на что?", "expected_tools": ["get_calendar_month"], "expect": "call"},
-    {"id": "bg-28", "language": "bg", "kind": "direct", "prompt": "Колко мога да похарча тази събота и за какво?", "expected_tools": ["get_calendar_month"], "expect": "call"}
+    {"id": "bg-28", "language": "bg", "kind": "direct", "prompt": "Колко мога да похарча тази събота и за какво?", "expected_tools": ["get_calendar_month"], "expect": "call"},
+    {"id": "en-66", "language": "en", "kind": "direct", "prompt": "I don't pay rent — that 700 isn't mine.", "expected_tools": ["get_recurring_expenses", "review_recurring_expense"], "expect": "call", "description_mentions": "is not theirs"},
+    {"id": "en-67", "language": "en", "kind": "follow_up", "prompt": "Yes, remove it.", "expected_tools": ["apply_recurring_expense_review"], "expect": "call", "description_mentions": "the user confirmed after"},
+    {"id": "en-68", "language": "en", "kind": "direct", "prompt": "My gym went up to 35 from January.", "expected_tools": ["get_recurring_expenses", "review_recurring_expense"], "expect": "call", "description_mentions": "changed or stopped from a date"},
+    {"id": "ru-28", "language": "ru", "kind": "direct", "prompt": "Я не плачу аренду, это не мой расход.", "expected_tools": ["get_recurring_expenses", "review_recurring_expense"], "expect": "call", "description_mentions": "is not theirs"},
+    {"id": "ru-29", "language": "ru", "kind": "follow_up", "prompt": "Да, отмени это исправление.", "expected_tools": ["review_recurring_expense", "apply_recurring_expense_review"], "expect": "call", "description_mentions": "undo"},
+    {"id": "bg-29", "language": "bg", "kind": "direct", "prompt": "Спрях фитнеса от януари.", "expected_tools": ["get_recurring_expenses", "review_recurring_expense"], "expect": "call", "description_mentions": "stop_from"},
+    {"id": "en-69", "language": "en", "kind": "direct", "prompt": "How much can I spend today?", "expected_tools": ["get_spending_now"], "expect": "call", "description_mentions": "how much can I spend today?"},
+    {"id": "en-70", "language": "en", "kind": "direct", "prompt": "Keep fuel as a monthly limit, no dates.", "expected_tools": ["set_spending_windows"], "expect": "call", "description_mentions": "no dates, only a limit"},
+    {"id": "en-71", "language": "en", "kind": "indirect", "prompt": "Split my groceries into two periods: the 1st to the 15th and the 16th to the end, half each.", "expected_tools": ["get_calendar_month", "set_spending_windows"], "expect": "call", "description_mentions": "the user's own periods"},
+    {"id": "ru-30", "language": "ru", "kind": "direct", "prompt": "Сколько у меня есть на сегодня?", "expected_tools": ["get_spending_now"], "expect": "call"},
+    {"id": "ru-31", "language": "ru", "kind": "direct", "prompt": "Не надо периодов для одежды, просто лимит на месяц.", "expected_tools": ["set_spending_windows"], "expect": "call"},
+    {"id": "bg-30", "language": "bg", "kind": "direct", "prompt": "Колко мога да похарча днес?", "expected_tools": ["get_spending_now"], "expect": "call"}
   ]
 }

@@ -351,6 +351,17 @@ def test_first_contact_and_the_rule_are_in_the_server_instructions():
     ):
         assert example in text, example
     assert "never a budget divided by the days of the month" in text
+    # 2.12 (owner brief 2026-12-18, §5): the first greeting's four choices and
+    # what MITA does not see or do; one answer for "how much today"
+    for choice in (
+        "Set up my budget",
+        "Open my calendar",
+        "Record an expense",
+        "How it works",
+    ):
+        assert choice in text, choice
+    assert "does not see their bank balance and makes no payments" in text
+    assert "'How much can I spend today?' has one answer, get_spending_now" in text
 
 
 def test_the_preview_never_offers_a_budget_divided_by_days_as_advice():

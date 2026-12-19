@@ -25,6 +25,7 @@ from app.mcp.auth.scopes import FINANCE_WRITE, PROFILE_READ
 from app.mcp.categories import label as category_label
 from app.mcp.countries import country_code, country_name
 from app.mcp.errors import ValidationError
+from app.mcp.queries import obligation_reviews as review_queries
 from app.mcp.queries import setup as setup_queries
 from app.mcp.queries.periods import load_user_context
 from app.mcp.queries.spending import spending_profile
@@ -43,6 +44,7 @@ from app.mcp.schemas import (
     SpendingLineOut,
     SpendingProfileOut,
 )
+from app.mcp.serializers import money as money_text
 from app.mcp.serializers import optional_money
 from app.mcp.tools.common import (
     NO_MONEY_MOVEMENT,
@@ -85,7 +87,14 @@ UPDATE_DESCRIPTION = (
     "month it arrives, the least they receive in a month when it varies, "
     "how many of the household are children under 14 (children_under_14: "
     "MITA places the household's income in its country's official "
-    "distribution with it), whether MITA may show regional statistics, and "
+    "distribution with it), whether MITA may show regional statistics, for "
+    "the United States the state they live in (us_state, e.g. 'US-CA'; DC is "
+    "'US-DC'; never guessed from a timezone, currency or location) and — only "
+    "if they want to compare, never needed for a budget — the household's "
+    "gross annual income before tax in USD (household_gross_annual_income, "
+    "or a range up to household_gross_annual_income_to): MITA places it among "
+    "the state's household income fifths (Census ACS), never from the net "
+    "monthly income; and "
     "setup_answers: "
     "regular_payments none ('I have no regular payments'), everyday_spending "
     "described (the user has said what they regularly spend on — MITA then "
@@ -131,6 +140,8 @@ FIELD_MINIMUM = "minimum_monthly_income"
 FIELD_REGIONAL = "regional_comparisons"
 FIELD_ANSWERS = "setup_answers"
 FIELD_CHILDREN = "children_under_14"
+FIELD_US_STATE = "us_state"
+FIELD_GROSS = "household_gross_annual_income"
 UPDATED_ORDER = PROFILE_FIELDS + (
     FIELD_COUNTRY,
     FIELD_REGULARITY,
@@ -140,6 +151,8 @@ UPDATED_ORDER = PROFILE_FIELDS + (
     FIELD_REGIONAL,
     FIELD_ANSWERS,
     FIELD_CHILDREN,
+    FIELD_US_STATE,
+    FIELD_GROSS,
 )
 
 # Pay days make sense only for these frequencies (how many days each takes).
@@ -222,6 +235,14 @@ def known_profile(ctx) -> KnownProfileOut:
         pay_frequency=ctx.pay_frequency,
         pay_days=list(ctx.pay_days),
         minimum_monthly_income=optional_money(ctx.minimum_monthly_income),
+        us_state=ctx.us_state,
+        household_gross_annual_income=optional_money(ctx.household_gross_income_min),
+        household_gross_annual_income_to=(
+            optional_money(ctx.household_gross_income_max)
+            if ctx.household_gross_income_max is not None
+            and ctx.household_gross_income_max != ctx.household_gross_income_min
+            else None
+        ),
     )
 
 
@@ -292,6 +313,51 @@ TOPIC_QUESTIONS: Dict[str, str] = {
     ),
 }
 MAX_QUESTIONS = 3
+MAX_CONFLICTS = 5
+
+
+def setup_conflicts(session, user_ctx, keys) -> List[SetupConflictOut]:
+    """Saved payments still running that nobody confirmed (0047): asked about
+    once, never assumed right or wrong — "MITA has a saved rent payment of
+    700 €. Is it still current?" (owner brief 2026-12-18, §4)."""
+    found = []
+    for row in review_queries.unconfirmed_pending(session, user_ctx)[:MAX_CONFLICTS]:
+        terms = review_queries.terms_of(row)
+        label = terms.name or category_label(terms.category)
+        if terms.recurrence == "monthly":
+            rule = f"every month on day {terms.day_of_month or terms.first_date.day}"
+        elif terms.recurrence == "weekly":
+            rule = f"every {terms.first_date:%A}"
+        else:
+            rule = f"once, on {terms.first_date.isoformat()}"
+        amount = money_text(terms.amount)
+        found.append(
+            SetupConflictOut(
+                kind="unconfirmed_obligation",
+                obligation_ref=keys.obligation_ref(user_ctx.user_id, row.id),
+                name=label,
+                category_label=category_label(terms.category),
+                amount=amount,
+                currency=user_ctx.currency,
+                question=(
+                    f"MITA has a saved payment '{label}' of {amount} "
+                    f"{user_ctx.currency} ({rule}). Is it still current? (Yes / "
+                    "Change it / Not mine)"
+                ),
+            )
+        )
+    return found
+
+
+def next_step(
+    state: setup_queries.SetupState, conflicts: Sequence[SetupConflictOut] = ()
+) -> str:
+    """The one next action, everywhere it is reported: an unconfirmed saved
+    payment is asked about before a budget is built on it."""
+    step = state.suggested_next_step
+    if conflicts and step in ("build_budget", "describe_spending", "refine_plan"):
+        return "review_obligations"
+    return step
 
 
 def setup_state_out(
@@ -310,18 +376,12 @@ def setup_state_out(
             unknown.append(topic)
         else:
             answered.append(topic)
-    next_action = state.suggested_next_step
+    next_action = next_step(state, conflicts)
     stop_reason = None
     if not state.profile_complete:
         stop_reason = "profile_incomplete"
     elif conflicts:
         stop_reason = "obligations_to_confirm"
-        if next_action in (
-            "ask_about_obligations",
-            "build_budget",
-            "describe_spending",
-        ):
-            next_action = "review_obligations"
     elif not state.monthly_plan_exists and state.needs_answers:
         stop_reason = "needs_answers"
     questions = [
@@ -386,6 +446,13 @@ def setup_status_out(
         notes.append("No budget plan is saved for the current month yet.")
     if state.suggested_next_step == "ask_about_obligations":
         notes.append(OBLIGATIONS_FIRST)
+    if conflicts:
+        notes.append(
+            f"{len(conflicts)} saved payment(s) were never confirmed by the user "
+            "(state.conflicts). Ask each question once, in the user's words, with "
+            "three answers — yes / change it / not mine — and answer it with "
+            "review_recurring_expense. Never call an unpaid date a debt."
+        )
     if state.suggested_next_step == "describe_spending":
         notes.append(DESCRIBE_SPENDING)
     if profile is not None and profile.plan_exists and profile.missing:
@@ -436,7 +503,7 @@ def setup_status_out(
         savings_goal_count=state.savings_goal_count,
         months_of_history=state.months_of_history,
         missing_fields=state.missing_fields,
-        suggested_next_step=state.suggested_next_step,
+        suggested_next_step=next_step(state, conflicts),
         known=known_profile(ctx),
         spending=(
             spending_out(profile)
@@ -467,6 +534,39 @@ def _valid_timezone(name: str) -> str:
         raise ValidationError(
             "timezone must be an IANA timezone name such as 'Europe/Sofia'."
         ) from None
+
+
+def _valid_us_state(code: str) -> str:
+    from app.regional import us_reference
+
+    found = us_reference.state(code)
+    if found is None:
+        raise ValidationError(
+            f"'{code.strip()[:8]}' is not one of the 50 US states or DC (use "
+            "ISO 3166-2, e.g. US-CA; DC is US-DC)."
+        )
+    return found.code
+
+
+def _gross_range(low, high):
+    """(lower, upper) of the stated gross annual income, or None when not
+    sent; a single amount is (amount, None)."""
+    if low is None:
+        if high is not None:
+            raise ValidationError(
+                "household_gross_annual_income_to is the upper end of a range: send "
+                "household_gross_annual_income with it."
+            )
+        return None
+    low = Decimal(low).quantize(Decimal("0.01"))
+    if high is None:
+        return (low, None)
+    high = Decimal(high).quantize(Decimal("0.01"))
+    if high < low:
+        raise ValidationError(
+            "The range's upper end is below its lower end: check both with the user."
+        )
+    return (low, None if high == low else high)
 
 
 def _valid_country(value: str) -> str:
@@ -515,7 +615,10 @@ def register(server: MCPServer, runtime: McpRuntime) -> None:
             if not state.setup_complete:
                 analytics.emit("onboarding_started")
             return setup_status_out(
-                state, user_ctx, spending_profile(session, user_ctx)
+                state,
+                user_ctx,
+                spending_profile(session, user_ctx),
+                conflicts=setup_conflicts(session, user_ctx, runtime.data_keys),
             )
 
         return await runtime.execute(
@@ -627,6 +730,41 @@ def register(server: MCPServer, runtime: McpRuntime) -> None:
                 ),
             ),
         ] = None,
+        us_state: Annotated[
+            Optional[str],
+            Field(
+                description=(
+                    "United States only: the state the user says they live in, as "
+                    "ISO 3166-2 'US-XX' (DC is 'US-DC'). Never guessed."
+                ),
+                pattern=r"^[Uu][Ss]-[A-Za-z]{2}$",
+            ),
+        ] = None,
+        household_gross_annual_income: Annotated[
+            Optional[Decimal],
+            Field(
+                gt=0,
+                le=100_000_000,
+                max_digits=12,
+                decimal_places=2,
+                description=(
+                    "United States only, optional: the whole household's income "
+                    "before tax for a year, in USD, as the user stated it (the "
+                    "lower end of a range). Only for comparing with the state's "
+                    "income fifths; a budget never needs it."
+                ),
+            ),
+        ] = None,
+        household_gross_annual_income_to: Annotated[
+            Optional[Decimal],
+            Field(
+                gt=0,
+                le=100_000_000,
+                max_digits=12,
+                decimal_places=2,
+                description="The upper end when the user gave a range.",
+            ),
+        ] = None,
     ) -> Annotated[CallToolResult, ProfileUpdateOut]:
         async def body(session, user_ctx, call):
             sent = {
@@ -647,6 +785,10 @@ def register(server: MCPServer, runtime: McpRuntime) -> None:
                 FIELD_MINIMUM: minimum_monthly_income,
                 FIELD_REGIONAL: regional_comparisons,
                 FIELD_ANSWERS: _checked_answers(setup_answers) or None,
+                FIELD_US_STATE: _valid_us_state(us_state) if us_state else None,
+                FIELD_GROSS: _gross_range(
+                    household_gross_annual_income, household_gross_annual_income_to
+                ),
             }
             sent = {k: v for k, v in sent.items() if v is not None}
             if not sent:
@@ -655,7 +797,8 @@ def register(server: MCPServer, runtime: McpRuntime) -> None:
                     "currency, timezone, household_size, children_under_14, "
                     "monthly_savings_target, country, income_regularity, "
                     "pay_frequency, pay_days, minimum_monthly_income, "
-                    "regional_comparisons or setup_answers."
+                    "regional_comparisons, setup_answers, us_state or "
+                    "household_gross_annual_income."
                 )
             answers_sent: Dict[str, str] = sent.get(FIELD_ANSWERS, {})
             if FIELD_COUNTRY in sent and setup_queries.TOPIC_REGION in answers_sent:
@@ -863,6 +1006,38 @@ def register(server: MCPServer, runtime: McpRuntime) -> None:
                     profile.country_source = source
                     profile.country_confirmed_at = now  # last confirmation
                     _clear_answer(s, user_ctx.user_id, setup_queries.TOPIC_REGION)
+                    if code != "US" and (
+                        profile.us_state is not None
+                        or profile.household_gross_income_min is not None
+                    ):
+                        # a state and a gross income belong to the US: another
+                        # country forgets them rather than keep a wrong place
+                        profile.us_state = None
+                        profile.household_gross_income_min = None
+                        profile.household_gross_income_max = None
+                        profile.household_gross_income_year = None
+                        changed.extend([FIELD_US_STATE, FIELD_GROSS])
+                us_country = sent.get(FIELD_COUNTRY, old_country)
+                if FIELD_US_STATE in sent or FIELD_GROSS in sent:
+                    if us_country != "US":
+                        raise ValidationError(
+                            "us_state and household_gross_annual_income are for the "
+                            "United States: confirm the country with the user and "
+                            "send country US with them."
+                        )
+                if FIELD_US_STATE in sent and profile.us_state != sent[FIELD_US_STATE]:
+                    profile.us_state = sent[FIELD_US_STATE]
+                    changed.append(FIELD_US_STATE)
+                if FIELD_GROSS in sent:
+                    low, high = sent[FIELD_GROSS]
+                    if (
+                        profile.household_gross_income_min != low
+                        or profile.household_gross_income_max != high
+                    ):
+                        profile.household_gross_income_min = low
+                        profile.household_gross_income_max = high
+                        profile.household_gross_income_year = user_ctx.today.year
+                        changed.append(FIELD_GROSS)
                 if FIELD_REGULARITY in sent:
                     keep(FIELD_REGULARITY, "income_regularity", regularity)
                     if (
@@ -927,6 +1102,7 @@ def register(server: MCPServer, runtime: McpRuntime) -> None:
 
                 after_ctx = load_user_context(s, user_ctx.user_id, now=now)
                 after = setup_queries.setup_state(s, after_ctx)
+                conflicts = setup_conflicts(s, after_ctx, runtime.data_keys)
                 s.commit()
 
                 fields = [f for f in UPDATED_ORDER if f in changed]
@@ -949,9 +1125,9 @@ def register(server: MCPServer, runtime: McpRuntime) -> None:
                     profile=known_profile(after_ctx),
                     profile_complete=after.profile_complete,
                     missing_fields=after.missing_fields,
-                    suggested_next_step=after.suggested_next_step,
+                    suggested_next_step=next_step(after, conflicts),
                     onboarding=onboarding_out(after),
-                    state=setup_state_out(after),
+                    state=setup_state_out(after, conflicts),
                     region=region_out(after_ctx),
                     notes=notes,
                 )

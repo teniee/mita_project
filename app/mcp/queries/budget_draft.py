@@ -371,6 +371,7 @@ def obligations_for_month(
             ScheduledExpense.recurrence,
             ScheduledExpense.day_of_month,
             ScheduledExpense.origin,
+            ScheduledExpense.ends_on,
         )
         .where(
             ScheduledExpense.user_id == ctx.user_id,
@@ -393,10 +394,13 @@ def obligations_for_month(
         recurrence,
         day,
         origin,
+        ends_on,
     ) in rows:
         amount = Decimal(str(amount))
         name = (merchant or "").strip() or None
-        dates = tuple(due_dates_in_month(due, recurrence, year, month, day, origin))
+        dates = tuple(
+            due_dates_in_month(due, recurrence, year, month, day, origin, ends_on)
+        )
         counted = amount * len(dates)
         if counted <= ZERO:
             continue

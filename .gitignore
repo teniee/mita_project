@@ -82,5 +82,7 @@ dump.rdb
 # Copy .mcp.json.example and fill in your own values.
 .mcp.json
 data/
+# The packaged US reference dataset ships with the MCP image (2.12).
+!app/regional/data/
 .venv-mcp/
 .venv-api/

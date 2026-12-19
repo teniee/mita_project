@@ -440,6 +440,19 @@ class DueThisMonthOut(_Out):
     outstanding: Money = money_field("amount minus paid, never below 0.")
 
 
+Reliability = Literal[
+    "unconfirmed", "user_stated", "user_confirmed", "rejected", "ended"
+]
+RELIABILITY_DESCRIPTION = (
+    "What the user confirmed about this saved payment (apart from where it was "
+    "saved): user_stated — saved from the user's own words in ChatGPT; "
+    "user_confirmed — confirmed or corrected in a review; unconfirmed — saved "
+    "before MITA kept who confirmed what, or from an unknown source: ask once "
+    "whether it is still current (review_recurring_expense); rejected — the "
+    "user said it is not theirs; ended — they stopped paying it."
+)
+
+
 class ScheduledExpenseOut(_Out):
     obligation_ref: str = Field(
         description=(
@@ -464,6 +477,18 @@ class ScheduledExpenseOut(_Out):
     due_this_month: List[DueThisMonthOut] = Field(
         description="Its due dates in the user's current month and what is paid on each."
     )
+    reliability: Reliability = Field(description=RELIABILITY_DESCRIPTION)
+    saved_in: Literal["mita_app", "chatgpt", "unknown"] = Field(
+        description=(
+            "Where the row was saved (the MITA app, ChatGPT, or no record of it). "
+            "Where it was saved says nothing about whether it is right: see "
+            "reliability."
+        )
+    )
+    ends_on: Optional[dt.date] = Field(
+        default=None,
+        description="The user stopped paying it from this date (nothing due from then).",
+    )
 
 
 class MarkedRecurringOut(_Out):
@@ -480,10 +505,16 @@ class MarkedRecurringOut(_Out):
 class RecurringOut(_Out):
     currency: str
     scheduled_recurring: List[ScheduledExpenseOut] = Field(
-        description="Repeating expenses the user scheduled in MITA (confirmed)."
+        description=(
+            "Repeating payments saved in MITA that are still running; each says "
+            "how reliable it is (reliability)."
+        )
     )
     upcoming_one_time: List[ScheduledExpenseOut] = Field(
-        description="One-time expenses the user scheduled for the next 60 days (confirmed)."
+        description=(
+            "One-time payments saved in MITA for the next 60 days; each says how "
+            "reliable it is (reliability)."
+        )
     )
     marked_recurring: List[MarkedRecurringOut] = Field(
         description="Transactions the user marked as recurring when recording them, grouped by merchant/category (confirmed by the user, not detected)."
@@ -530,6 +561,8 @@ UpdatedField = Literal[
     "regional_comparisons",
     "setup_answers",
     "children_under_14",
+    "us_state",
+    "household_gross_annual_income",
 ]
 IncomeRegularity = Literal["regular", "variable"]
 PayFrequency = Literal[
@@ -588,6 +621,17 @@ class KnownProfileOut(_Out):
             "month. Null when not stated."
         ),
         pattern=MONEY_PATTERN,
+    )
+    us_state: Optional[str] = Field(
+        default=None, description="US: the state the user named (US-XX)."
+    )
+    household_gross_annual_income: Optional[Money] = Field(
+        default=None,
+        pattern=MONEY_PATTERN,
+        description="US: the household's gross annual income in USD as stated (a range's lower end).",
+    )
+    household_gross_annual_income_to: Optional[Money] = Field(
+        default=None, pattern=MONEY_PATTERN, description="US: a range's upper end."
     )
 
 
@@ -1022,6 +1066,115 @@ class RecurringCreatedOut(_Out):
     notes: List[str]
 
 
+# --- review_recurring_expense / apply_recurring_expense_review (0047) --------
+
+ReviewAction = Literal[
+    "confirm", "correct", "change_from", "not_mine", "stop_from", "undo"
+]
+
+
+class ObligationTermsOut(_Out):
+    name: Optional[str]
+    category: str
+    category_label: str = category_label_field()
+    amount: Money = money_field("Amount due each time.")
+    recurrence: Optional[str] = Field(
+        description="monthly, weekly, or null (one-time)."
+    )
+    first_date: dt.date = Field(description="Its first due date.")
+    day_of_month: Optional[int] = Field(description="For monthly: the day asked for.")
+    ends_on: Optional[dt.date] = Field(
+        description="Nothing is due on or after this date; null = it runs on."
+    )
+    active: bool = Field(description="False once cancelled (not the user's).")
+
+
+class ReviewMonthEffectOut(_Out):
+    month: str = Field(pattern=r"^\d{4}-\d{2}$")
+    due_dates_before: List[dt.date]
+    due_dates_after: List[dt.date] = Field(
+        description="Its due dates this month after the change (a successor's included)."
+    )
+    amount_before: Money = money_field("What it asks of this month now.")
+    amount_after: Money = money_field(
+        "What it would ask of this month after the change."
+    )
+    saved_plan_holds: Optional[Money] = Field(
+        pattern=MONEY_PATTERN,
+        description=(
+            "Money this month's SAVED plan sets aside on this payment's own line; "
+            "null without a saved plan (or in an older plan without such lines)."
+        ),
+    )
+    kept_until_corrected_plan: bool = Field(
+        description=(
+            "True when, after the change, nothing is due this month but the "
+            "saved plan still holds saved_plan_holds for it: that money stays "
+            "held (not free to spend) until the user saves a corrected plan "
+            "(preview_monthly_budget, then save_monthly_budget). Say so."
+        )
+    )
+
+
+class LinkedPaymentsOut(_Out):
+    count: int = Field(
+        description="Expenses linked to this payment (never deleted by a review)."
+    )
+    total: Money = money_field("Their total.")
+
+
+class ObligationReviewOut(_Out):
+    status: Literal["review"] = Field(
+        description="Nothing has changed yet. Show the effect and ask the user."
+    )
+    action: ReviewAction
+    obligation_ref: str
+    currency: str
+    reliability: Reliability = Field(description=RELIABILITY_DESCRIPTION)
+    before: ObligationTermsOut
+    after: ObligationTermsOut = Field(
+        description="The payment after the change (for change_from: the old terms ending)."
+    )
+    successor: Optional[ObligationTermsOut] = Field(
+        description="change_from only: the payment that starts on effective_from's first due date."
+    )
+    effective_from: Optional[dt.date]
+    this_month: ReviewMonthEffectOut
+    linked_payments: LinkedPaymentsOut
+    question: str = Field(
+        description=(
+            "The confirmation to ask, in English: ask it in the user's language. "
+            "Apply only after a clear yes to THIS question."
+        )
+    )
+    review_token: str = Field(
+        description=(
+            "Pass unchanged to apply_recurring_expense_review after the user's yes. "
+            "It applies exactly this review, for this user, and expires."
+        )
+    )
+    expires_at: dt.datetime
+    notes: List[str]
+
+
+class ObligationReviewAppliedOut(_Out):
+    status: Literal["applied", "already_applied"] = Field(
+        description="'already_applied': this exact request (same idempotency_key) was applied before."
+    )
+    action: ReviewAction
+    obligation_ref: str
+    successor_ref: Optional[str] = Field(
+        description="change_from: the obligation_ref of the payment that starts then."
+    )
+    reliability: Reliability = Field(description=RELIABILITY_DESCRIPTION)
+    after: ObligationTermsOut
+    this_month: ReviewMonthEffectOut
+    can_undo: bool = Field(
+        description="review_recurring_expense with action 'undo' reverses it."
+    )
+    notes: List[str]
+
+
 class GoalCreatedOut(_Out):
     status: Literal["created", "already_created"]
     title: str = Field(description="The title exactly as the user gave it.")
@@ -1399,7 +1552,33 @@ class IncomePositionOut(_Out):
         le=5,
         description="1 the bottom fifth … 5 the top fifth; null without official data.",
     )
-    basis: Literal["official_statistics", "mita_profile", "none"]
+    income_fifth_to: Optional[int] = Field(
+        default=None,
+        ge=1,
+        le=5,
+        description="US: the top fifth a stated income range reaches, when higher.",
+    )
+    basis: Literal["official_statistics", "mita_profile", "none"] = Field(
+        description=(
+            "official_statistics: Eurostat (EU), or the Census Bureau's ACS for a "
+            "US state. mita_profile is no longer produced (2.12: the US is placed "
+            "only by gross household income in its state)."
+        )
+    )
+    us_state: Optional[str] = Field(default=None, description="US: the state (US-XX).")
+    us_state_name: Optional[str] = None
+    gross_annual_income: Optional[Money] = Field(
+        default=None,
+        pattern=MONEY_PATTERN,
+        description="US: the household's gross annual income in USD as stated (a range's lower end).",
+    )
+    gross_annual_income_to: Optional[Money] = Field(
+        default=None, pattern=MONEY_PATTERN, description="US: a range's upper end."
+    )
+    annual_fifth_upper_limits: List[Money] = Field(
+        default_factory=list,
+        description="US: the state's P20, P40, P60, P80 household incomes (inclusive), USD a year.",
+    )
     reasons: List[IncomeReasonOut] = Field(
         description="Why it is provisional or not classified, in plain words."
     )
@@ -2562,6 +2741,230 @@ class CalendarSuggestionsOut(_Out):
     note: str
 
 
+# --- spending windows (2.12, owner brief 2026-12-18, §7) ---------------------
+
+WindowStatus = Literal["proposed", "accepted", "changed", "closed"]
+WindowRationale = Literal[
+    "weekly_staple", "flexible_until_month_end", "occasional_one_period", "user_windows"
+]
+WindowLimit = Literal[
+    "line_share",
+    "spent_in_window",
+    "overspend_in_another_window",
+    "bills_and_savings_first",
+]
+
+
+class WindowOut(_Out):
+    """A period holding a share of ONE budget line's money — never a second
+    amount, a purchase, an expense or a payment."""
+
+    window_id: str = Field(
+        description="Stable id: the same line and dates give the same id."
+    )
+    line: str = Field(description="The budget line (its code; the line's id).")
+    line_label: str
+    local_start: dt.date = Field(description="First local date of the period.")
+    local_end: dt.date = Field(description="Last local date of the period (inclusive).")
+    currency: str
+    original_allocation: Money = money_field("The period's share of the line's month.")
+    spent_in_window: Money = money_field(
+        "Recorded on the line in the period (each expense counts once, on its local date)."
+    )
+    remaining: Money = money_field(
+        "What is left in the period now; 0.00 once it ended (what was not spent then "
+        "is the line's held money, never assumed still on hand)."
+    )
+    over: Money = money_field(
+        "Spent in the period beyond its share (it comes out of other periods)."
+    )
+    status: WindowStatus = Field(
+        description=(
+            "proposed: MITA proposes it, nothing confirmed; accepted: the user "
+            "accepted MITA's proposal; changed: the user's own period; closed: it "
+            "ended before today."
+        )
+    )
+    source: Literal["mita_proposal", "user_changed"] = Field(
+        description="mita_proposal: say 'MITA suggests'. user_changed: the user's own."
+    )
+    confidence: Literal["low", "user_set"] = Field(
+        description="low for a MITA proposal (a design choice, not a fact about the user)."
+    )
+    rationale_code: WindowRationale = Field(
+        description=(
+            "Why these dates: weekly_staple — bought again and again, a period a "
+            "week; flexible_until_month_end — a few times a month, one period to "
+            "the month's end; occasional_one_period — an occasional purchase, one "
+            "longer period; user_windows — the user's own."
+        )
+    )
+    limiting_factor: WindowLimit = Field(
+        description=(
+            "What set 'remaining': its share of the line, spending in it, "
+            "spending beyond another period's share, or bills and savings first."
+        )
+    )
+    active_today: bool
+
+
+class WindowLineOut(_Out):
+    line: str
+    line_label: str
+    planned: Money = money_field(
+        "The line's money this month (one line, one remainder)."
+    )
+    spent: Money = money_field("Recorded on the line this month.")
+    remaining: Money = money_field("planned minus spent, never below 0.")
+    available_in_windows: Money = money_field("The open periods' remaining added up.")
+    held: Money = money_field(
+        "Left from periods that ended: MITA does not assume it is still on hand "
+        "(it may have been spent without being recorded) — ask; the user can "
+        "record what they spent or move it with set_spending_windows."
+    )
+    withheld: Money = money_field("What unpaid bills and savings need first.")
+    over_by: Money = money_field("Spent beyond the whole line (shown apart).")
+    decision: Optional[Literal["accepted", "changed"]] = None
+    stale_decision: bool = Field(
+        description="The user's own periods no longer add up to the line (the plan changed): MITA proposes again."
+    )
+    rationale_code: WindowRationale
+    question: str = Field(
+        description="What to ask the user about these periods, in English: ask in their language."
+    )
+
+
+class CalendarWindowsOut(_Out):
+    """Periods for the budget lines MITA has no days for (nothing stated, no
+    habit in the user's own records): MITA proposes them by the kind of
+    spending, or they are the user's own. They only split a line's money in
+    time: per line, open periods' remaining + held + withheld = what is left
+    of the line. Never stored as purchases, never an expense or a payment;
+    a period MITA proposes stays a proposal until the user accepts it."""
+
+    generated_as_of: dt.date = Field(
+        description="The user's local today they were computed for."
+    )
+    plan_revision: str = Field(
+        description="Digest of the month's saved lines they were computed from."
+    )
+    available_today: Money = money_field(
+        "Remaining in the periods open today, added up."
+    )
+    items: List[WindowOut]
+    lines: List[WindowLineOut]
+    limit_only: List[str] = Field(
+        description="Lines the user wants as a monthly limit with no dates (respected: no periods)."
+    )
+    rejected: List[str] = Field(
+        description="Lines whose proposed periods the user rejected this month (never proposed again)."
+    )
+    note: str
+
+
+class SpendingNowItemOut(_Out):
+    line: str
+    line_label: str
+    kind: Literal["window", "planned_purchase", "suggestion"] = Field(
+        description=(
+            "window: a period open today (its remaining lasts until 'until'); "
+            "planned_purchase: a purchase dated today from days the user named "
+            "(or MITA proposed from their frequency); suggestion: today from "
+            "their own habit."
+        )
+    )
+    amount: Money = money_field("What is available on it now.")
+    until: dt.date = Field(description="The last date this amount is for.")
+    source: Literal["mita_proposal", "user_changed", "stated", "proposed", "history"]
+    window_id: Optional[str] = None
+
+
+class SpendingNowLimitOut(_Out):
+    line: str
+    line_label: str
+    remaining: Money = money_field("What is left of the line this month, with no date.")
+    reason: Literal["limit_only", "periods_rejected", "reserve", "no_date_known"]
+
+
+class SpendingNowBillOut(_Out):
+    name: str
+    outstanding: Money = money_field("Still to pay on this due date.")
+    due_date: dt.date
+    state: Literal["paid", "overdue", "due_today", "upcoming", "later"]
+
+
+class SpendingNowAverageOut(_Out):
+    amount: Money = money_field(
+        "The safe average a day (get_budget_forecast.safe_daily_limit)."
+    )
+    days: int = Field(description="Its divisor: the days after today.")
+    from_date: dt.date
+    to_date: dt.date
+    note: str
+
+
+class SpendingNowOut(_Out):
+    """The one answer to 'how much can I spend today?' (owner brief
+    2026-12-18, §7.8), from the same calendar month as every other tool."""
+
+    date: dt.date = Field(description="The user's local today.")
+    currency: str
+    plan_status: PlanStatus
+    available_now: Optional[Money] = Field(
+        pattern=MONEY_PATTERN,
+        description=(
+            "The items added up: periods open today and purchases dated today. "
+            "Null without a saved plan. Never a bank balance."
+        ),
+    )
+    items: List[SpendingNowItemOut]
+    no_dates: List[SpendingNowLimitOut] = Field(
+        description="Lines with money left but no date or period (not in available_now)."
+    )
+    held_from_ended_periods: Optional[Money] = Field(
+        pattern=MONEY_PATTERN,
+        description="Left from periods that ended: never assumed still on hand (ask).",
+    )
+    spent_today: Money = money_field("Recorded today.")
+    spent_this_month: Money = money_field("Recorded this month.")
+    bills_held: Optional[Money] = Field(
+        pattern=MONEY_PATTERN, description="Unpaid saved bills held this month."
+    )
+    savings_held: Optional[Money] = Field(
+        pattern=MONEY_PATTERN,
+        description="Savings set aside this month, not spendable.",
+    )
+    left_to_spend_this_month: Optional[Money] = Field(
+        pattern=MONEY_PATTERN,
+        description="What is left of the plan this month after bills and savings (the forecast's).",
+    )
+    bills_due_soon: List[SpendingNowBillOut]
+    average: Optional[SpendingNowAverageOut] = Field(
+        description="A reference with its own divisor and dates — never added to available_now."
+    )
+    balance_known: bool = Field(
+        description="False: MITA does not see the user's bank balance or cash."
+    )
+    basis: str
+    question: Optional[str] = Field(
+        description="The next concrete question to ask, in English: ask in the user's language."
+    )
+    notes: List[str]
+
+
+class SpendingWindowsSetOut(_Out):
+    status: Literal["saved", "unchanged", "reset"]
+    year: int
+    month: int
+    line: str
+    line_label: str
+    decision: Literal["accept", "change", "limit_only", "reject", "reset"]
+    windows: List[WindowOut] = Field(
+        description="The line's periods now (none for a limit with no dates or a rejection)."
+    )
+    notes: List[str]
+
+
 class CalendarMonthOut(_Out):
     year: int
     month: int
@@ -2602,6 +3005,13 @@ class CalendarMonthOut(_Out):
             "Spending suggestions from today by category and date (2.11): from "
             "the approved plan and how the user spends each line. Null for an "
             "ended month or a month without a plan."
+        ),
+    )
+    windows: Optional[CalendarWindowsOut] = Field(
+        default=None,
+        description=(
+            "Periods for the lines MITA has no days for (2.12): proposed by MITA "
+            "or the user's own. Null for an ended month or a month without a plan."
         ),
     )
 

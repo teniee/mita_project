@@ -164,6 +164,8 @@ def position_of(ctx: UserContext, rows: Iterable) -> IncomePosition:
     )
     if found.classified:
         return found
+    if ctx.country == "US":
+        return us_position(ctx, found)
     region = (ctx.region or "").upper()
     income = ctx.stated_monthly_income
     # Only for a country the user confirmed (``ctx.country``): the app's
@@ -192,6 +194,71 @@ def position_of(ctx: UserContext, rows: Iterable) -> IncomePosition:
             reasons=(MITA_PROFILE,),
         )
     return found
+
+
+def us_position(ctx: UserContext, found: IncomePosition) -> IncomePosition:
+    """A US household among its state's household income fifths (Census ACS
+    2025, B19080) by the gross annual income the user stated — never MITA's
+    own thresholds on the monthly net income (owner brief 2026-12-18, §6:
+    no net × 12, no per-person income, no tax factor). Without the state or
+    the gross income: not classified, with what is missing."""
+    from app.regional import income_position as position_engine
+    from app.regional import us_reference
+
+    if not ctx.regional_context_enabled:
+        return found
+    reasons = []
+    ref = us_reference.state(ctx.us_state)
+    if ref is None:
+        reasons.append("no_us_state")
+    if ctx.household_gross_income_min is None:
+        reasons.append("no_gross_income")
+    if reasons:
+        return replace(
+            found,
+            status=position_engine.NOT_CLASSIFIED,
+            tier=None,
+            quintile=None,
+            reasons=tuple(reasons),
+            country="US",
+        )
+    low = ctx.household_gross_income_min
+    high = ctx.household_gross_income_max
+    first, last = us_reference.quintile_range(low, high, ref)
+    status = position_engine.CLASSIFIED
+    if first != last:
+        reasons.append("range_spans_fifths")
+    if us_reference.near_cutoff(low, ref) or (
+        high is not None and us_reference.near_cutoff(high, ref)
+    ):
+        reasons.append("near_cutoff")
+    # the EU rule (``incomes_older``): provisional when the survey's incomes
+    # are two or more years older than the income compared with them
+    if (
+        ctx.household_gross_income_year is not None
+        and ctx.household_gross_income_year - us_reference.income_year() >= 2
+    ):
+        reasons.append("income_year_differs")
+    if reasons:
+        status = position_engine.PROVISIONAL
+    return IncomePosition(
+        status=status,
+        tier=position_engine.TIER_OF_QUINTILE[first],
+        quintile=first,
+        reasons=tuple(reasons),
+        country="US",
+        currency="USD",
+        household_size=ctx.household_size,
+        children_under_14=ctx.children_under_14,
+        survey_year=us_reference.income_year(),
+        income_year=us_reference.income_year(),
+        area=ref.code,
+        area_name=ref.name,
+        quintile_high=last if last != first else None,
+        gross_annual_income=low,
+        gross_annual_income_to=high,
+        annual_cutoffs=tuple(ref.upper_limits),
+    )
 
 
 def engine_tier(position: IncomePosition) -> Optional[str]:

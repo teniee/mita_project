@@ -41,7 +41,12 @@ from uuid import UUID
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from app.db.models import ObligationPayment, ScheduledExpense, Transaction
+from app.db.models import (
+    McpObligationReview,
+    ObligationPayment,
+    ScheduledExpense,
+    Transaction,
+)
 from app.services.core.engine.budget_forecast_engine import is_bill_line
 from app.services.monthly_obligations import DueOccurrence, dated_obligations
 
@@ -200,6 +205,11 @@ class MonthCommitments:
     # of ``needs`` that is bills; the rest is the line's other money).
     # Required: a missing entry must never read as "no bill here".
     due: Dict[str, Decimal]
+    # lines held only because the month's SAVED plan set money aside for a
+    # payment the user has since reviewed away (not theirs, or stopped from
+    # a date — 0047): kept until a corrected plan is saved (owner brief
+    # 2026-12-18, §4: until confirmed, show which old reserve still applies)
+    kept: FrozenSet[str] = frozenset()
 
     @property
     def lines(self) -> FrozenSet[str]:
@@ -211,10 +221,19 @@ def commitments_for(
     paid: Mapping[Tuple[UUID, date], Decimal],
     base_by_line: Mapping[str, Decimal],
     keyed: bool,
+    reviewed_away: Optional[Mapping[str, UUID]] = None,
 ) -> MonthCommitments:
     """Pure: the month's commitments from its due dates, the payments linked
     to them and the base plan (in-month rebalancing backed out — a
-    rebalancing credit to a bill's line is not a second bill)."""
+    rebalancing credit to a bill's line is not a second bill).
+
+    ``reviewed_away`` (``{bill line: payment id}``, 0047): payments the user
+    reviewed away — not theirs, or stopped from a date. When such a
+    payment has no due date left in the month but the month's saved plan
+    still holds money on its line, that money stays held (less what linked
+    expenses paid this month) until the user saves a corrected plan: the
+    review never frees money by itself (owner brief 2026-12-18, §4). A
+    payment cancelled any other way keeps the rule below: nothing held."""
     due: Dict[str, Decimal] = defaultdict(lambda: ZERO)
     paid_by_line: Dict[str, Decimal] = defaultdict(lambda: ZERO)
     obligation_categories = set()
@@ -240,12 +259,27 @@ def commitments_for(
             and line not in obligation_categories
         ):
             needs[line] = amount  # paid by category: no identity to link to
+    kept = set()
+    if keyed:
+        for line, obligation_id in (reviewed_away or {}).items():
+            amount = base_by_line.get(line, ZERO)
+            if line in due or amount <= ZERO:
+                continue  # still due this month, or nothing saved for it
+            linked = sum(
+                (v for (oid, _day), v in paid.items() if oid == obligation_id),
+                ZERO,
+            )
+            needs[line] = amount
+            due[line] = amount  # all of it is the bill's: never everyday money
+            paid_by_line[line] = min(amount, linked)
+            kept.add(line)
     identified = frozenset(due)
     return MonthCommitments(
         needs=dict(needs),
         paid={line: paid_by_line[line] for line in identified},
         linked_only=identified,
         due={line: due[line] for line in identified},
+        kept=frozenset(kept),
     )
 
 
@@ -298,7 +332,27 @@ def month_commitments(
     first = date(year, month, 1)
     last = date(year, month, _calendar.monthrange(year, month)[1])
     paid = paid_by_occurrence(payments_for_due_dates(db, user_id, first, last))
-    return commitments_for(occurrences, paid, base_by_line, keyed)
+    away = reviewed_away_lines(db, user_id) if keyed else {}
+    return commitments_for(occurrences, paid, base_by_line, keyed, away)
+
+
+# A payment changed from a date is not here: its successor's due dates hold
+# the new amount, so the old line is never held twice.
+REVIEWED_AWAY_ACTIONS = ("not_mine", "stopped")
+
+
+def reviewed_away_lines(db: Session, user_id: UUID) -> Dict[str, UUID]:
+    """``{bill line: payment id}`` for the user's saved payments that a review
+    (0047) took out — not theirs, or stopped from a date — and that no later
+    undo restored."""
+    rows = db.execute(
+        select(McpObligationReview.scheduled_expense_id).where(
+            McpObligationReview.user_id == user_id,
+            McpObligationReview.action.in_(REVIEWED_AWAY_ACTIONS),
+            McpObligationReview.undone_at.is_(None),
+        )
+    ).scalars()
+    return {bill_key(obligation_id): obligation_id for obligation_id in rows}
 
 
 def protected_lines(

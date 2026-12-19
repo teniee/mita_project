@@ -755,7 +755,7 @@ async def test_the_published_schema_says_what_each_amount_is(mcp, seed):
     # the render tool is bound to the corrected component
     show = tools["show_financial_calendar"].meta
     assert show["ui"]["resourceUri"] == CALENDAR_URI
-    assert CALENDAR_URI == "ui://mita/financial-calendar-v7.html"
+    assert CALENDAR_URI == "ui://mita/financial-calendar-v8.html"
 
 
 # --- M: every month length, to the cent -------------------------------------------------------
@@ -1027,7 +1027,7 @@ def test_the_component_cannot_draw_a_flexible_budget_on_a_date():
     figures, apart from the amount and said to be an average — never from a
     stored share, never called a recommendation."""
     html = calendar_html()
-    assert "ui://mita/financial-calendar-v7.html" in html
+    assert "ui://mita/financial-calendar-v8.html" in html
     assert "var PAYLOAD_VERSION = 3;" in html
     assert "payload.version === PAYLOAD_VERSION" in html
     # day_lines are [line, scheduled, spent]; the stored plan row is gone

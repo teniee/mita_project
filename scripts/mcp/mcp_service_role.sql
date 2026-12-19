@@ -40,6 +40,12 @@ GRANT UPDATE (failed_login_attempts, account_locked_until, monthly_income,
 GRANT SELECT, INSERT, UPDATE ON transactions TO mita_mcp;
 GRANT SELECT, INSERT, UPDATE, DELETE ON daily_plan TO mita_mcp;
 GRANT SELECT, INSERT ON goals, scheduled_expenses TO mita_mcp;
+-- 0047: correcting a saved payment the user reviewed (review_recurring_expense
+-- / apply_recurring_expense_review) — its own terms and status only; never
+-- user_id, category, recurrence or origin.
+GRANT UPDATE (amount, merchant, scheduled_date, day_of_month, ends_on, status,
+              updated_at)
+  ON scheduled_expenses TO mita_mcp;
 -- SELECT too: the ORM inserts with RETURNING (server-default columns).
 GRANT SELECT, INSERT ON redistribution_events TO mita_mcp;
 
@@ -48,6 +54,11 @@ GRANT SELECT, INSERT ON redistribution_events TO mita_mcp;
 -- stated spending patterns (save_spending_patterns, save_monthly_budget).
 GRANT SELECT, INSERT, DELETE ON obligation_payments TO mita_mcp;
 GRANT SELECT, INSERT, UPDATE, DELETE ON spending_patterns TO mita_mcp;
+-- 0047: what the user said about a saved payment (rows are never deleted by
+-- the service: an undo marks one undone), and their answer to MITA's
+-- proposed windows (one row per month and line, replaced by a new answer).
+GRANT SELECT, INSERT, UPDATE ON mcp_obligation_reviews TO mita_mcp;
+GRANT SELECT, INSERT, UPDATE, DELETE ON mcp_window_decisions TO mita_mcp;
 
 -- The MCP service's own tables (0037-0040, 0043).
 GRANT SELECT, INSERT, UPDATE, DELETE ON

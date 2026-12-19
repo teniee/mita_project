@@ -30,6 +30,7 @@ from app.mcp.schemas import (
     CalendarSuggestionsOut,
     CalendarSummaryOut,
     CalendarViewOut,
+    CalendarWindowsOut,
     CategoryBudgetOut,
     CategoryRiskOut,
     CategorySpendOut,
@@ -50,6 +51,8 @@ from app.mcp.schemas import (
     SuggestionLineOut,
     TransactionOut,
     TransactionsOut,
+    WindowLineOut,
+    WindowOut,
 )
 from app.services.core.engine import spending_rhythm as rhythm_engine
 from app.services.obligation_lines import is_bill_key
@@ -462,6 +465,11 @@ def recurring_out(ctx: UserContext, view: RecurringView, keys) -> RecurringOut:
                 )
                 for due in item.due_this_month
             ],
+            reliability=item.reliability,
+            saved_in={"app": "mita_app", "chatgpt": "chatgpt"}.get(
+                item.origin or "", "unknown"
+            ),
+            ends_on=item.ends_on,
         )
 
     return RecurringOut(
@@ -488,6 +496,10 @@ def recurring_out(ctx: UserContext, view: RecurringView, keys) -> RecurringOut:
             "MITA does not detect subscriptions automatically.",
             "A saved payment counts as paid only through expenses recorded with "
             "its obligation_ref; MITA never matches it by category or amount.",
+            "A payment marked unconfirmed was saved before MITA kept who "
+            "confirmed what (or from an unknown source): ask once whether it is "
+            "still current — review_recurring_expense (confirm, correct, "
+            "change_from, not_mine, stop_from).",
         ],
     )
 
@@ -854,6 +866,116 @@ def suggestions_out(cal: CalendarMonth) -> Optional[CalendarSuggestionsOut]:
     )
 
 
+WINDOWS_NOTE = (
+    "Periods split a budget line's money in time; they are never a second "
+    "amount, a purchase or a payment. 'MITA suggests' for source "
+    "mita_proposal: a design choice by the kind of spending, which the user "
+    "can accept, change (number of periods, dates, amounts), keep as a limit "
+    "with no dates, or reject — set_spending_windows. Money left from a "
+    "period that ended is held, not assumed still on hand."
+)
+
+WINDOW_QUESTIONS = {
+    "weekly_staple": (
+        "MITA suggests splitting {label} into {count} weekly periods ({amounts}). "
+        "Keep them, change them, keep only a monthly limit, or reject?"
+    ),
+    "flexible_until_month_end": (
+        "MITA suggests one period for {label} until {end} ({amounts}). Keep it, "
+        "split it, keep only a monthly limit, or reject?"
+    ),
+    "occasional_one_period": (
+        "MITA suggests one period for {label} until {end} ({amounts}). Keep it, "
+        "change it, keep only a monthly limit, or reject?"
+    ),
+    "user_windows": "Your own periods for {label}: {amounts}. Keep them or change them?",
+}
+
+
+def plan_revision(cal: CalendarMonth) -> str:
+    raw = "|".join(
+        f"{line.key}={line.planned}"
+        for line in sorted(cal.lines, key=lambda item: item.key)
+    )
+    return "rev_" + hashlib.sha256(raw.encode("utf-8")).hexdigest()[:12]
+
+
+def windows_out(ctx: UserContext, cal: CalendarMonth) -> Optional[CalendarWindowsOut]:
+    found = getattr(cal, "windows", None)
+    if found is None:
+        return None
+    today = cal.today
+    items = []
+    lines = []
+    for line in found.lines:
+        label = category_label(line.line)
+        for w in line.windows:
+            items.append(
+                WindowOut(
+                    window_id=w.window_id,
+                    line=w.line,
+                    line_label=label,
+                    local_start=w.start,
+                    local_end=w.end,
+                    currency=ctx.currency,
+                    original_allocation=money(w.original_allocation),
+                    spent_in_window=money(w.spent),
+                    remaining=money(w.available),
+                    over=money(w.over),
+                    status=w.status,  # type: ignore[arg-type]
+                    source=w.source,  # type: ignore[arg-type]
+                    confidence="user_set" if w.source == "user_changed" else "low",
+                    rationale_code=w.rationale_code,  # type: ignore[arg-type]
+                    limiting_factor=w.limiting_factor,  # type: ignore[arg-type]
+                    active_today=w.contains(today),
+                )
+            )
+        amounts = ", ".join(
+            f"{w.start:%d %b}–{w.end:%d %b} {money(w.original_allocation)}"
+            for w in line.windows
+        )
+        lines.append(
+            WindowLineOut(
+                line=line.line,
+                line_label=label,
+                planned=money(line.planned),
+                spent=money(line.spent),
+                remaining=money(line.remaining),
+                available_in_windows=money(line.available),
+                held=money(line.held),
+                withheld=money(line.withheld),
+                over_by=money(line.over_by),
+                # a stale answer is no longer applied: MITA proposes again
+                decision=(  # type: ignore[arg-type]
+                    None
+                    if line.stale_decision
+                    or line.decision not in ("accepted", "changed")
+                    else line.decision
+                ),
+                stale_decision=line.stale_decision,
+                rationale_code=line.rationale_code,  # type: ignore[arg-type]
+                question=WINDOW_QUESTIONS[line.rationale_code].format(
+                    label=label,
+                    count=len(line.windows),
+                    amounts=amounts + f" {ctx.currency}",
+                    end=(
+                        line.windows[-1].end.strftime("%d %b") if line.windows else ""
+                    ),
+                ),
+            )
+        )
+    return CalendarWindowsOut(
+        generated_as_of=today,
+        plan_revision=plan_revision(cal),
+        available_today=money(sum((w.available for w in found.on(today)), ZERO)),
+        items=items,
+        lines=lines,
+        limit_only=list(found.limit_only),
+        rejected=list(found.rejected),
+        note=WINDOWS_NOTE,
+    )
+
+
 def calendar_month_out(
     ctx: UserContext, cal: CalendarMonth, refs: Optional[Mapping] = None
 ) -> CalendarMonthOut:
@@ -874,6 +996,7 @@ def calendar_month_out(
         reminder_days=REMINDER_DAYS,
         notes=_calendar_notes(ctx, cal),
         suggestions=suggestions_out(cal),
+        windows=windows_out(ctx, cal),
     )
 
 

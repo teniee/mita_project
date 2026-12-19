@@ -215,6 +215,19 @@ async def test_saved_plan_is_exactly_the_reviewed_plan(
     assert status["total_planned"] == preview["plan_total"]
     setup = structured(await m.call(token, "get_setup_status", {}))
     assert setup["monthly_plan_exists"] is True
+    # 2.12 (owner brief 2026-12-18, §5): a plan saved on MITA's suggestions
+    # while everyday spending was never asked is preliminary: the next step
+    # offers to refine it (never mandatory). Before 2.12 it was
+    # record_expenses at once; it still is after the user answers, even "skip".
+    assert setup["suggested_next_step"] == "refine_plan"
+    structured(
+        await m.call(
+            token,
+            "update_financial_profile",
+            {"setup_answers": [{"topic": "everyday_spending", "answer": "skipped"}]},
+        )
+    )
+    setup = structured(await m.call(token, "get_setup_status", {}))
     assert setup["suggested_next_step"] == "record_expenses"
     onboarded = (
         await connection.execute(

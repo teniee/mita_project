@@ -1864,3 +1864,103 @@ async def test_every_date_can_be_picked_and_shows_its_day_at_once(
     bridge = InProcessBridge(loop, monday, token)
     result = await asyncio.to_thread(bridge.call, "show_financial_calendar", {})
     await asyncio.to_thread(_review_clicks, harness, bridge, result)
+
+
+# --- 2.12: periods (component v8, owner brief 2026-12-18, §8) -----------------
+
+PERIOD_CELLS = """() => Array.from(document.querySelectorAll('.cell[data-date]')).map(c => ({
+  date: c.getAttribute('data-date'),
+  start: c.classList.contains('pstart'),
+  label: c.getAttribute('aria-label') || ''
+}))"""
+
+
+def _review_periods(harness, bridge, result: dict) -> None:
+    month = result["_meta"]["mita/calendar"]["month"]
+    windows = month["windows"]
+    fuel = [w for w in windows["items"] if w["line"] == "my:Fuel"]
+    assert [w["original_allocation"] for w in fuel] == ["50.00"] * 4
+    starts = {w["local_start"] for w in windows["items"] if w["status"] != "closed"}
+    widget = calendar_html()
+    with sync_playwright() as p:
+        chromium = p.chromium.launch()
+        webkit = p.webkit.launch()
+        try:
+            for engine, viewport, phone, theme in (
+                (chromium, DESKTOP, False, "light"),
+                (chromium, DESKTOP, False, "dark"),
+                (webkit, PHONE, True, "light"),
+                (webkit, NARROW, True, "dark"),
+            ):
+                where = f"{'phone' if phone else 'desktop'} {viewport['width']} {theme}"
+                host = harness.HostPage(
+                    engine,
+                    bridge,
+                    widget,
+                    result,
+                    {},
+                    viewport=viewport,
+                    mobile=phone,
+                    theme=theme,
+                )
+                host.wait_for(".inline")
+                host.settle(400)
+                # today: the periods open today, each with what is left and
+                # until when, said to be MITA's suggestion
+                today = text_of(host, "#today-periods")
+                assert "Fuel · 1 Dec – 7 Dec" in today, (where, today)
+                assert "€50.00 left" in today and "MITA suggests" in today, where
+                assert "until" in today, where
+                marks = host.frame.evaluate(
+                    "() => document.querySelectorAll('.mini .mper').length"
+                )
+                assert marks == len(starts), where
+                listed = text_of(host, "#periods")
+                assert "Fuel · €200.00 left of €200.00" in listed, (where, listed)
+                assert "No date yet for Fuel" not in page_text(host), where
+                fit = host.frame.evaluate(harness.NARROW_FIT)
+                assert fit["overflow"] <= 0 and not fit["cut"], (where, fit)
+                keep(host, f"periods-inline-{where.replace(' ', '-')}", full=True)
+                host.frame.click("#open-full")
+                host.wait_for(".full")
+                host.settle(400)
+                cells = host.frame.evaluate(PERIOD_CELLS)
+                assert {c["date"] for c in cells if c["start"]} == starts, where
+                second = next(c for c in cells if c["date"] == "2026-12-08")
+                assert "period for Fuel starts, €50.00" in second["label"], second
+                # a period is never a date's amount
+                assert "50.00" not in shown(host).values(), where
+                host.frame.click("#day-2026-12-10")
+                host.settle(300)
+                detail = text_of(host, "#day-periods")
+                assert "Fuel · 8 Dec – 14 Dec" in detail, (where, detail)
+                assert "MITA suggests" in detail, where
+                keep(host, f"periods-{where.replace(' ', '-')}")
+                accessible(host, where)
+                fit = host.frame.evaluate(harness.NARROW_FIT)
+                assert fit["overflow"] <= 0 and not fit["cut"], (where, fit)
+                if not phone and theme == "light":
+                    texts = [f["t"] for f in export(host)]
+                    assert not [t for t in texts if "eriod" in t], texts
+                no_console_error(host)
+                host.close()
+        finally:
+            chromium.close()
+            webkit.close()
+
+
+async def test_the_calendar_draws_periods_apart_from_amounts(mcp, seed):
+    """Component v8: MITA's proposed periods for Fuel (€200, nothing said about
+    when) — four weekly periods of €50 — in today's box with "until", a bar on
+    each period's first date and its words in the date's label, the date's
+    periods in its detail and the list under the calendar; never a date's
+    amount and never in the exported image. Phone (WebKit 390 and 320 px)
+    and desktop (Chromium), light and dark, axe."""
+    from tests_mcp import test_spending_windows_tools as sw
+
+    harness = _harness()
+    loop = asyncio.get_running_loop()
+    _user, m, token = await sw.planned_user(mcp, seed)
+    bridge = InProcessBridge(loop, m, token)
+    result = await asyncio.to_thread(bridge.call, "show_financial_calendar", {})
+    await asyncio.to_thread(_review_periods, harness, bridge, result)

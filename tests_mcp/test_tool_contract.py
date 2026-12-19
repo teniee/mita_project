@@ -54,6 +54,7 @@ EXPECTED = {
     "get_calendar_month": (READ, False, True, FINANCE_READ, False),
     # The only tool bound to a UI component (the calendar).
     "show_financial_calendar": (READ, False, True, FINANCE_READ, False),
+    "get_spending_now": (READ, False, True, FINANCE_READ, False),
     # Overwrites stated values (OpenAI: "delete or overwrite user data").
     "update_financial_profile": ("write", True, True, FINANCE_WRITE, False),
     # Overwrites a line's earlier spending pattern; never changes a saved plan.
@@ -66,6 +67,11 @@ EXPECTED = {
     # May replace an existing plan for the month.
     "save_monthly_budget": ("write", True, True, FINANCE_WRITE, False),
     "add_recurring_expense": ("write", False, True, FINANCE_WRITE, True),
+    # 0047 (owner brief 2026-12-18, §4): shows a correction, changes nothing.
+    "review_recurring_expense": (READ, False, True, FINANCE_READ, False),
+    # Overwrites or cancels a saved payment (undoable, but an overwrite).
+    "apply_recurring_expense_review": ("write", True, True, FINANCE_WRITE, True),
+    "set_spending_windows": ("write", True, True, FINANCE_WRITE, False),
     "create_savings_goal": ("write", False, True, FINANCE_WRITE, True),
     # Sends the user's words to the MITA team; a sent message cannot be taken
     # back (OpenAI: "sending messages ... you can't undo" is destructive).

@@ -195,8 +195,9 @@ async def test_a_the_us_has_no_reference_and_no_exchange_rate_is_used(
     """$1,080 is €1,000 at an exchange rate THIS TEST assumes (1.08 USD per
     EUR); MITA uses no exchange rate anywhere. The US gets MITA's US rules
     and no household-spending reference (Eurostat's licence excludes the US;
-    no US baseline is verified). Since the review of 2026-12-02 the US class
-    is a label only: the lines take MITA's generic shares (0.13 × 0.6)."""
+    no US baseline is verified). Since the review of 2026-12-02 no class
+    changes a line: MITA's generic shares (0.13 × 0.6); since 2.12 a US
+    household is classified only by its state and stated gross income."""
     await store(connection)
     for income, groceries in ((1000, "78.00"), (1080, "84.24")):
         _user, m, token = await person(
@@ -211,8 +212,11 @@ async def test_a_the_us_has_no_reference_and_no_exchange_rate_is_used(
         assert rec["regional_reference"]["reason"] == "not_covered"
         assert rec["regional_reference"]["per_adult_monthly"] is None
         assert draft["recommendations"]["regional_status"] == "unavailable"
-        assert draft["income_position"]["basis"] == "mita_profile"  # a label
-        assert any("a label only" in a for a in draft["assumptions"])
+        # 2.12 (owner brief 2026-12-18, §6): no class from the net income —
+        # only the state's fifths and the stated gross income place a US
+        # household (tests_mcp/test_us_income_position.py)
+        assert draft["income_position"]["status"] == "not_classified"
+        assert draft["income_position"]["basis"] == "none"
         assert "EUR" not in json.dumps(draft["recommendations"])
 
 

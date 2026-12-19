@@ -52,6 +52,8 @@ def _reasons(codes: Sequence[str]):
 
 
 def income_position_out(position) -> IncomePositionOut:
+    if getattr(position, "area", None):
+        return us_position_out(position)
     official = position.quintile is not None
     basis = (
         "official_statistics"
@@ -126,6 +128,24 @@ def position_words(position, statistics_lines=()) -> str:
     """One sentence for the assumptions list. ``statistics_lines``: MITA's
     lines whose amount official figures set in this draft."""
     where = country_name(position.country) if position.country else "the country"
+    if getattr(position, "area", None) and position.quintile is not None:
+        span = FIFTH_WORDS[position.quintile]
+        if position.quintile_high:
+            span += f" to {FIFTH_WORDS[position.quintile_high]}"
+        text = (
+            f"Income position: the {span} fifth of household incomes in "
+            f"{position.area_name} (Census ACS {position.income_year}, gross "
+            "household income before tax) — a statistical position, not a "
+            "judgement; it changes no amount (MITA has no verified US spending "
+            "figures by income fifth)."
+        )
+        if position.status == position_engine.PROVISIONAL:
+            text += (
+                " Provisional: "
+                + "; ".join(position_engine.REASONS.get(c, c) for c in position.reasons)
+                + "."
+            )
+        return text
     if position.quintile is not None:
         text = (
             f"Income class: {position.tier.replace('_', ' ')} — the "
@@ -170,6 +190,34 @@ def position_words(position, statistics_lines=()) -> str:
             f"{_lines_words(statistics_lines)}; {OTHER_LINES}."
         )
     return text + " Never tell the user they have an income class."
+
+
+def us_position_out(position) -> IncomePositionOut:
+    return IncomePositionOut(
+        status=position.status,
+        tier=position.tier,
+        income_fifth=position.quintile,
+        income_fifth_to=position.quintile_high,
+        basis="official_statistics",
+        reasons=_reasons(position.reasons),
+        country="US",
+        currency="USD",
+        household_size=position.household_size,
+        children_under_14=position.children_under_14,
+        us_state=position.area,
+        us_state_name=position.area_name,
+        gross_annual_income=optional_money(position.gross_annual_income),
+        gross_annual_income_to=optional_money(position.gross_annual_income_to),
+        annual_fifth_upper_limits=[money(Decimal(c)) for c in position.annual_cutoffs],
+        survey_year=position.survey_year,
+        income_year=position.income_year,
+        source=(
+            "Source: U.S. Census Bureau, American Community Survey 2025 1-year "
+            f"(B19080), {position.area_name}"
+        ),
+        method=position_engine.METHOD_US,
+        limitation=position_engine.LIMITATION_US,
+    )
 
 
 BASIS_DETAIL = {

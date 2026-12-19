@@ -259,8 +259,8 @@ async def test_a_month_ahead_gets_its_whole_budget_as_guidance_never_as_dates(
 
 
 def test_the_published_words_name_the_guide_as_a_layer_apart():
-    assert MCP_SERVER_VERSION == "2.11.0"
-    assert CALENDAR_URI == "ui://mita/financial-calendar-v7.html"
+    assert MCP_SERVER_VERSION == "2.12.0"
+    assert CALENDAR_URI == "ui://mita/financial-calendar-v8.html"
     assert "separate, labelled layer" in CALENDAR_METHOD
     assert (
         "never added to planned_scheduled or scheduled_after_today and never taken "
