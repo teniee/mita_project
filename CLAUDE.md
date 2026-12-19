@@ -1851,6 +1851,27 @@ Rules:
     in `get_calendar_month.categories`, described as analysis only and never
     drawn; the "no 200 ÷ 31" checks cover periods, today's answer and the
     rendered calendar — removing the field is an owner decision.
+  - The routing rule is pinned in both places ChatGPT reads it (server
+    instructions and the setup skill): showing the calendar saves nothing,
+    one yes = one `save_monthly_budget`, then `show_financial_calendar` once,
+    a failed render is shown or read again — never saved again
+    (`test_tool_contract.py::test_showing_the_calendar_is_never_a_yes_and_a_save_shows_it_once`).
+    The component is rendered in USD for a California household
+    (`test_calendar_rendering.py::test_a_us_household_sees_dollars_and_us_dates`:
+    "$" everywhere, no "€", the exported image in dollars); the other
+    rendered fixtures stay EUR (non-US functionality kept). Renders:
+    `docs/chatgpt-app/review/calendar-v8/`.
+  - **Owner decision U-1 (open):** the US amounts are refused from
+    1 January 2027 (`prices_not_carried_forward`), while the 2.12.0 release
+    notes describe them — a 2027 launch needs the owner's choice
+    (`docs/chatgpt-app/release-2.12/owner-steps.md` §2). Never relax the
+    refusal silently.
+  - **Staging database access** goes through a temporary SSH key on the
+    owner's Railway account; on 2026-12-19 the permission system refused to
+    register one on a brief that authorised the migration but not the key in
+    so many words. Ask the owner to authorise the key itself, explicitly;
+    never look for another way in (no TCP proxy, no database credentials in
+    the MCP service). Status and options: `docs/chatgpt-app/release-2.12/`.
   - Tool descriptions carry placeholders, never example amounts (the brief's
     own profile — €700 rent — was in them).
 - **One display name per category** (`app/mcp/categories.py`): every result

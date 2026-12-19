@@ -2,17 +2,41 @@
 
 ## Submitted text (`plugin.template.json` → `publication.release_notes`)
 
-Plugin package **2.11.0** is the first public submission: no earlier version
-was ever submitted to OpenAI. 2.0.0–2.10.0 were internal and staging releases
-(history below). OpenAI asks the notes to "summarize the package version being
-submitted", so the package carries only this paragraph. Every claim in it is
-something production will serve. National household-spending references
-(Eurostat) were removed on 2026-11-17: their ingestion refuses production,
-so production would have none (release checklist G3-19).
+Plugin package **2.12.0** is the first public submission: no earlier version
+was ever submitted to OpenAI (2.11.0 never was). OpenAI asks the notes to
+"summarize the package version being submitted", so the package carries only
+this paragraph, copied here verbatim. Every claim in it is something the
+2.12.0 build serves (`docs/chatgpt-app/release-2.12/evidence-matrix.md`).
+Publication countries: the United States only (`publication.countries`,
+owner brief 2026-12-19: US launch, en-US only).
 
-> 2.11.0 — First public release of MITA Finance in ChatGPT. Sign in to your MITA account, or create one, on MITA's own page. Record expenses in plain language — one at a time, several at once, or from a receipt photo that ChatGPT reads (MITA never receives the image) — and correct or delete them. Tell MITA how you spend, by text or with ChatGPT's voice input: your own monthly amounts, which purchases happen on known days (groceries every Wednesday) and which are flexible (coffee whenever), and which suggested lines do not apply to you; once you say that is what you spend on, MITA budgets only the lines you confirmed and lists the rest as questions, and it uses the country you confirm, never your exact location. MITA plans planned purchases on their real dates and flexible spending as a monthly limit with its average left per day — never invented purchases — keeps the amounts you set exactly, and saves a monthly budget only after you review it. A saved bill or loan is paid only when you say which expense paid it: a purchase in the same category never counts as the payment. See where you stand and what you can safely spend each day: money set aside for savings and goals, and the month's bills not paid yet, are held out of that amount. Open your month as an interactive calendar in the chat — what you actually spent, bills due and planned purchases on their dates, and, apart from them on today and the days ahead, the average left per day in your flexible budgets (what they have left divided by the days left — an average, not a recommendation or a purchase; you can hide it) — with every cent shown on a phone, and save it as an image. Save recurring expenses and savings goals, compare months, and send feedback to the MITA team. Usage statistics stay off unless you tick the box on the sign-in page. No payment, transfer, trading or bank connection.
+> 2.12.0 — First public release of MITA Finance in ChatGPT. Sign in to your MITA account, or create one, on MITA's own page. Record expenses in plain language — one at a time, several at once, or from a receipt photo that ChatGPT reads (MITA never receives the image) — and correct or delete them. Tell MITA how you spend, by text or with ChatGPT's voice input: your own monthly amounts, which purchases happen on known days (groceries every Wednesday) and which are flexible (coffee whenever), and which suggested lines do not apply to you; once you say that is what you spend on, MITA budgets only the lines you confirmed and lists the rest as questions, and it uses the country you confirm, never your exact location. MITA plans planned purchases on their real dates and flexible spending as a monthly limit with its average left per day — never invented purchases — keeps the amounts you set exactly, and saves a monthly budget only after you review it. A saved bill or loan is paid only when you say which expense paid it: a purchase in the same category never counts as the payment. See where you stand and what you can safely spend each day: money set aside for savings and goals, and the month's bills not paid yet, are held out of that amount. Open your month as an interactive calendar in the chat — the money left to spend first, what MITA suggests for today and the days ahead from the days you named or your own records (never a budget divided by the days of the month), what you actually spent, bills due and planned purchases on their dates; tap any date to see its day at once — with every cent shown on a phone, and save it as an image. An average left per day is available behind a switch, off by default, and is always called an average. Ask "How much can I spend today?" for one answer: what is left in today's periods, with the date it has to last until. For a budget with no days you named, MITA suggests periods (a week each for groceries or fuel, one per paycheck if you are paid twice a month, starting the day your plan begins) clearly labeled as its suggestion — keep them, change them, keep only a monthly limit, or say no. A saved payment you never confirmed is asked about before any budget — still current, changed, or not yours — and a correction is shown before it is saved; nothing is deleted and nothing counts as paid. In the United States, name your state: MITA's suggested amounts for groceries, dining out and clothing then follow what U.S. households spend (Bureau of Labor Statistics), adjusted for your state's prices and your household size. Only if you want, add your household's yearly income before tax: the amounts then follow households with a similar income, and MITA shows where that income stands among your state's households (U.S. Census Bureau figures). Save recurring expenses and savings goals, compare months, and send feedback to the MITA team. Usage statistics stay off unless you tick the box on the sign-in page. No payment, transfer, trading or bank connection.
 
 ## History (internal)
+
+**2.12.0 — US launch, en-US; spending periods; saved-payment review**
+(branch `feat/chatgpt-release-2.12`, PR #289; not on staging)
+
+* "How much can I spend today?" has one answer (`get_spending_now`): what is
+  left in today's periods and the date it has to last until, bills and
+  savings held first; without a saved plan only what was spent, never a
+  false deficit.
+* MITA proposes periods for a budget with no named days (a week each for
+  groceries or fuel, one per paycheck when paid twice a month), starting the
+  day a mid-month plan was first saved; the user keeps, changes, rejects or
+  resets them, or keeps only a monthly limit (`set_spending_windows`,
+  migration 0047). Never a budget divided by the days of the month.
+* A saved payment is asked about before any budget; "not mine", "stopped
+  from", "changed from" and corrections are previewed, applied once, undone,
+  and never counted as paid; the saved plan's reserve stays until a corrected
+  plan is saved (`review_recurring_expense`, `apply_recurring_expense_review`).
+* United States: state income fifth from Census ACS 2025 by stated gross
+  household income; groceries, dining out and clothing from BLS CE 2025 ×
+  the state's BEA price level × household size (fuel: no verified figure).
+* Setup: each topic is judged on its own (one saved bill no longer finishes
+  the setup); calendar component v8 draws periods apart from amounts; earlier
+  component addresses (v7, v5) serve the current component; `/health` names
+  the build.
 
 **2.11.0 — the daily average as its own layer; saved bills stay reminders**
 (staging since 2026-11-16; Gate 1 fixes 2026-11-17)

@@ -325,3 +325,35 @@ async def test_every_tool_rejects_undeclared_arguments(tools):
         assert found, tool.name
         for obj in found:
             assert obj.get("additionalProperties") is False, (tool.name, obj)
+
+
+# --- 2.12 (owner brief 2026-12-19, §4): showing saves nothing; save once ------
+
+
+def test_showing_the_calendar_is_never_a_yes_and_a_save_shows_it_once():
+    """The routing rule ChatGPT reads in both places it is given: the server
+    instructions (developer mode and the package) and the setup skill."""
+    from pathlib import Path
+
+    from app.mcp.server import INSTRUCTIONS
+
+    text = " ".join(INSTRUCTIONS.split())
+    for rule in (
+        "showing it saves nothing, so a request to see the calendar is never a "
+        "yes to a draft",
+        "call save_monthly_budget once, then show_financial_calendar once",
+        "if the calendar fails to show, show it again or read get_calendar_month "
+        "— never save again",
+    ):
+        assert rule in text, rule
+    skill_file = (
+        Path(__file__).resolve().parents[1] / "plugin/mita/skills/setup/SKILL.md"
+    )
+    skill = " ".join(skill_file.read_text().split())
+    for rule in (
+        '"Open the calendar" alone is not a yes to saving',
+        "One yes to that summary = one `save_monthly_budget` call",
+        "call `show_financial_calendar` exactly once — never draw your own table "
+        "or image instead of it",
+    ):
+        assert rule in skill, rule

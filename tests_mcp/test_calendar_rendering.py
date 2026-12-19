@@ -1893,7 +1893,9 @@ PERIOD_CELLS = """() => Array.from(document.querySelectorAll('.cell[data-date]')
 }))"""
 
 
-def _review_periods(harness, bridge, result: dict) -> None:
+def _review_periods(
+    harness, bridge, result: dict, *, sign: str = "€", absent=None, name="periods"
+) -> None:
     month = result["_meta"]["mita/calendar"]["month"]
     windows = month["windows"]
     fuel = [w for w in windows["items"] if w["line"] == "my:Fuel"]
@@ -1927,25 +1929,30 @@ def _review_periods(harness, bridge, result: dict) -> None:
                 # until when, said to be MITA's suggestion
                 today = text_of(host, "#today-periods")
                 assert "Fuel · Dec 1 – Dec 7" in today, (where, today)  # en-US
-                assert "€50.00 left" in today and "MITA suggests" in today, where
+                assert f"{sign}50.00 left" in today and "MITA suggests" in today, where
                 assert "until" in today, where
                 marks = host.frame.evaluate(
                     "() => document.querySelectorAll('.mini .mper').length"
                 )
                 assert marks == len(starts), where
                 listed = text_of(host, "#periods")
-                assert "Fuel · €200.00 left of €200.00" in listed, (where, listed)
+                assert f"Fuel · {sign}200.00 left of {sign}200.00" in listed, (
+                    where,
+                    listed,
+                )
                 assert "No date yet for Fuel" not in page_text(host), where
                 fit = host.frame.evaluate(harness.NARROW_FIT)
                 assert fit["overflow"] <= 0 and not fit["cut"], (where, fit)
-                keep(host, f"periods-inline-{where.replace(' ', '-')}", full=True)
+                if absent:
+                    assert absent not in page_text(host), where
+                keep(host, f"{name}-inline-{where.replace(' ', '-')}", full=True)
                 host.frame.click("#open-full")
                 host.wait_for(".full")
                 host.settle(400)
                 cells = host.frame.evaluate(PERIOD_CELLS)
                 assert {c["date"] for c in cells if c["start"]} == starts, where
                 second = next(c for c in cells if c["date"] == "2026-12-08")
-                assert "period for Fuel starts, €50.00" in second["label"], second
+                assert f"period for Fuel starts, {sign}50.00" in second["label"], second
                 # a period is never a date's amount
                 assert "50.00" not in shown(host).values(), where
                 host.frame.click("#day-2026-12-10")
@@ -1953,13 +1960,16 @@ def _review_periods(harness, bridge, result: dict) -> None:
                 detail = text_of(host, "#day-periods")
                 assert "Fuel · Dec 8 – Dec 14" in detail, (where, detail)  # en-US
                 assert "MITA suggests" in detail, where
-                keep(host, f"periods-{where.replace(' ', '-')}")
+                keep(host, f"{name}-{where.replace(' ', '-')}")
                 accessible(host, where)
                 fit = host.frame.evaluate(harness.NARROW_FIT)
                 assert fit["overflow"] <= 0 and not fit["cut"], (where, fit)
                 if not phone and theme == "light":
                     texts = [f["t"] for f in export(host)]
                     assert not [t for t in texts if "eriod" in t], texts
+                    if absent:
+                        assert any(sign in t for t in texts), texts
+                        assert not [t for t in texts if absent in t], texts
                 no_console_error(host)
                 host.close()
         finally:
@@ -1982,6 +1992,59 @@ async def test_the_calendar_draws_periods_apart_from_amounts(mcp, seed):
     bridge = InProcessBridge(loop, m, token)
     result = await asyncio.to_thread(bridge.call, "show_financial_calendar", {})
     await asyncio.to_thread(_review_periods, harness, bridge, result)
+
+
+async def test_a_us_household_sees_dollars_and_us_dates(mcp, seed):
+    """US launch, en-US only (owner override 2026-12-19): the same periods for
+    a household in California (USD, America/Los_Angeles, state and gross
+    income stated) drawn in dollars with US dates — no euro sign on any
+    screen or in the exported image. Phone (WebKit 390 and 320 px) and
+    desktop (Chromium), light and dark, axe."""
+    from tests_mcp import test_spending_windows_tools as sw
+
+    harness = _harness()
+    loop = asyncio.get_running_loop()
+    user = await seed.user(
+        currency="USD", tz="UTC", income=None, onboarded=False, country="ZZ"
+    )
+    m = mcp.at(sw.NOV_10)
+    token = m.token(user)
+    await sw.call(
+        m,
+        token,
+        "update_financial_profile",
+        {
+            "monthly_net_income": "5200.00",
+            "currency": "USD",
+            "timezone": "America/Los_Angeles",
+            "household_size": 1,
+            "monthly_savings_target": "500.00",
+            "country": "US",
+            "us_state": "US-CA",
+            "household_gross_annual_income": "78000.00",
+        },
+    )
+    await sw.call(
+        m,
+        token,
+        "update_financial_profile",
+        {"setup_answers": [{"topic": "regular_payments", "answer": "none"}]},
+    )
+    m = mcp.at(sw.dec(1))  # 02:00 on Dec 1 in Los Angeles
+    token = m.token(user)
+    await sw.save_plan(m, token, "200.00", "400.00")
+    bridge = InProcessBridge(loop, m, token)
+    result = await asyncio.to_thread(bridge.call, "show_financial_calendar", {})
+    assert result["_meta"]["mita/calendar"]["month"]["currency"] == "USD"
+    await asyncio.to_thread(
+        _review_periods,
+        harness,
+        bridge,
+        result,
+        sign="$",
+        absent="€",
+        name="us-periods",
+    )
 
 
 # --- 2.12: instances, a date asked about, an earlier template (§4) ------------
