@@ -31,7 +31,7 @@ ZERO = D("0.00")
 DEC = (2026, 12)
 
 
-def fuel(spent=None, today=date(2026, 12, 3), **kw):
+def fuel(spent=None, today=date(2026, 12, 3), start=None, **kw):
     item = LineWindowInput(
         line="my:Fuel",
         rhythm=ROUTINE,
@@ -39,7 +39,7 @@ def fuel(spent=None, today=date(2026, 12, 3), **kw):
         spent_by_day=spent or {},
         **kw,
     )
-    return line_windows(item, *DEC, today)
+    return line_windows(item, *DEC, today, start)
 
 
 def amounts(found, attr="available"):
@@ -144,7 +144,10 @@ def test_occasional_spending_gets_one_window_to_the_month_end():
 # --- mid-month: money of ended windows is held, never assumed on hand --------
 
 
-def test_a_new_user_on_the_18th_is_not_handed_the_whole_month():
+def test_a_plan_from_the_1st_read_on_the_18th_holds_ended_periods():
+    """The plan existed from the 1st (renamed deliberately, 2.12: a NEW user
+    on the 18th saves a plan that starts on the 18th — below): money left in
+    the periods that ended is held, never assumed still on hand."""
     found = fuel(today=date(2026, 12, 18))
     assert [w.status for w in found.windows] == [CLOSED, CLOSED, PROPOSED, PROPOSED]
     assert amounts(found) == ["0.00", "0.00", "50.00", "50.00"]
@@ -257,3 +260,82 @@ def test_windows_conserve_the_line_to_the_cent():
             assert a.end < b.start
         checked += 1
     assert checked > 3000
+
+
+# --- a plan begun mid-month (owner brief 2026-12-19, §3) ----------------------
+# MITA's proposals start the day the plan was first saved: never a period that
+# ended before the plan existed (no money locked in it), and spending recorded
+# before that day still counts — out of the open periods.
+
+
+def test_a_plan_saved_on_the_18th_starts_its_periods_on_the_18th():
+    found = fuel(today=date(2026, 12, 18), start=date(2026, 12, 18))
+    assert [(w.start.day, w.end.day) for w in found.windows] == [(18, 24), (25, 31)]
+    assert [w.status for w in found.windows] == [PROPOSED, PROPOSED]
+    assert amounts(found) == ["100.00", "100.00"]
+    # nothing locked in a period that ended before the plan existed
+    assert found.held == ZERO
+    assert found.available == D("200.00") and found.spent_before == ZERO
+
+
+def test_spending_before_the_plan_began_still_counts():
+    found = fuel(
+        {date(2026, 12, 5): D("60.00")},
+        today=date(2026, 12, 18),
+        start=date(2026, 12, 18),
+    )
+    assert found.spent_before == D("60.00")
+    assert amounts(found) == ["70.00", "70.00"]
+    assert found.remaining == D("140.00") == found.available
+
+
+def test_weekly_periods_from_any_start_end_with_the_month():
+    from app.services.core.engine.spending_windows import proposed_specs
+
+    def days(start, year=2026, month=12):
+        return [
+            (s.start.day, s.end.day)
+            for s in proposed_specs("weekly_staple", year, month, start)
+        ]
+
+    assert days(None) == [(1, 7), (8, 14), (15, 21), (22, 31)]
+    assert days(date(2026, 12, 19)) == [(19, 25), (26, 31)]
+    # fewer than four days left are joined to the week before
+    assert days(date(2026, 12, 23)) == [(23, 31)]
+    assert days(date(2026, 12, 29)) == [(29, 31)]
+    assert days(None, 2027, 2) == [(1, 7), (8, 14), (15, 21), (22, 28)]
+    assert days(None, 2026, 11) == [(1, 7), (8, 14), (15, 21), (22, 30)]
+    # one period from the start to the month's end otherwise
+    assert [
+        (s.start.day, s.end.day)
+        for s in proposed_specs(
+            "flexible_until_month_end", 2026, 12, date(2026, 12, 18)
+        )
+    ] == [(18, 31)]
+
+
+def test_paid_twice_a_month_a_period_per_paycheck():
+    """Spending a few times a month, paid on the 1st and the 15th: one period
+    per paycheck, each until the next payday — not one to the month's end,
+    not a day or a week at a time."""
+    item = LineWindowInput(
+        line="restaurants",
+        rhythm=OCCASIONAL,
+        planned=D("120.00"),
+        pay_days=(1, 15),
+    )
+    found = line_windows(item, *DEC, date(2026, 12, 3))
+    assert found.rationale_code == "until_next_payday"
+    assert [(w.start.day, w.end.day) for w in found.windows] == [(1, 14), (15, 31)]
+    assert amounts(found) == ["60.00", "60.00"]
+    # a plan begun after the last payday of the month: one period
+    late = line_windows(item, *DEC, date(2026, 12, 18), date(2026, 12, 18))
+    assert late.rationale_code == "flexible_until_month_end"
+    assert [(w.start.day, w.end.day) for w in late.windows] == [(18, 31)]
+    # paid once a month: the kind of spending decides, as before
+    monthly = LineWindowInput(
+        line="restaurants", rhythm=OCCASIONAL, planned=D("120.00"), pay_days=(25,)
+    )
+    assert line_windows(monthly, *DEC, date(2026, 12, 3)).rationale_code == (
+        "flexible_until_month_end"
+    )

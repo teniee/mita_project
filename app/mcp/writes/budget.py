@@ -135,6 +135,8 @@ def save(
         draft.month,
         draft.calendar_map,
         line_kinds=draft.line_kinds,
+        # the user's local day: MITA's proposed periods start then (2.12)
+        saved_on=ctx.today,
     )
     for line, pattern in draft.request.patterns:
         save_pattern(db, ctx.user_id, line, pattern, now)

@@ -30,7 +30,7 @@ from app.services.core.engine.budget_forecast_engine import (
     compute_forecast,
 )
 from app.services.core.engine.realtime_rebalancer import REALTIME_ADJUSTMENT_KEY
-from app.services.core.engine.spending_schedule import line_kinds_of
+from app.services.core.engine.spending_schedule import line_kinds_of, plan_saved_on
 from app.services.expense_lines import NO_LINES, LineMap, month_line_map
 from app.services.monthly_plan_service import (
     base_planned_amount,
@@ -62,6 +62,9 @@ class MonthPlan:
     redistributed: Decimal
     # which line an expense counts on (``expense_lines``): the ledger's rule
     lines: LineMap = NO_LINES
+    # the user's local date this month's plan was first saved in ChatGPT
+    # (``spending_schedule.PLAN_SAVED_ON_KEY``); None = not known
+    saved_on: Optional[date] = None
 
     @property
     def keyed(self) -> bool:
@@ -109,6 +112,7 @@ def month_plan(db: Session, ctx: UserContext, year: int, month: int) -> MonthPla
         generated=bool(real),
         redistributed=moved,
         lines=lines,
+        saved_on=plan_saved_on(r for r in real if r.goal_id is None),
     )
 
 

@@ -386,9 +386,15 @@ async def test_one_answer_for_today(mcp, seed):
 
 
 async def test_money_left_in_an_ended_period_is_asked_about(mcp, seed):
-    """A plan saved on the 18th: the first two weeks have ended. What they
-    held is not assumed still on hand: held, and asked about."""
-    _user, m, token = await planned_user(mcp, seed, day=18)
+    """A plan saved on the 1st, read on the 18th: the first two weeks have
+    ended. What they held is not assumed still on hand: held, and asked
+    about. (Changed deliberately, owner brief 2026-12-19, §3: this was a plan
+    SAVED on the 18th, whose periods now start on the 18th — no money is
+    locked in a period that ended before the plan existed; see
+    test_a_plan_created_on_december_18.)"""
+    user, _m, _token = await planned_user(mcp, seed, day=1)
+    m = mcp.at(dec(18))
+    token = m.token(user)
     windows = await windows_of(m, token)
     fuel = of(windows, "my:Fuel")
     assert [w["status"] for w in fuel] == ["closed", "closed", "proposed", "proposed"]
@@ -435,3 +441,190 @@ async def test_refusals(mcp, seed):
     )
     assert {w["status"] for w in accepted["windows"]} == {"accepted"}
     assert {w["source"] for w in accepted["windows"]} == {"mita_proposal"}
+
+
+# --- a plan created on December 18 (owner brief 2026-12-19, §3) ---------------
+
+
+async def test_a_plan_created_on_december_18(mcp, seed):
+    """No period before the plan existed (nothing locked in one), earlier
+    spending kept, and one question about what went unrecorded — never the
+    assumption that the month's money is all still there."""
+    user, m, token = await planned_user(mcp, seed, day=18)
+    windows = await windows_of(m, token)
+    assert windows["plan_started_on"] == "2026-12-18"
+    fuel = of(windows, "my:Fuel")
+    assert shape(fuel) == [
+        ("2026-12-18", "2026-12-24", "100.00", "100.00"),
+        ("2026-12-25", "2026-12-31", "100.00", "100.00"),
+    ]
+    assert {w["status"] for w in fuel} == {"proposed"}
+    line = line_of(windows, "my:Fuel")
+    assert (line["held"], line["spent_before_start"]) == ("0.00", "0.00")
+    asked = windows["earlier_spending_question"]
+    assert asked.startswith(
+        "This month's plan began on Dec 18. If you already spent on "
+    ) and asked.endswith(
+        " this month before that without recording it, tell me roughly how much "
+        "and I'll record it, so the periods hold only what is left."
+    )
+    # every line still on MITA's proposal, the user's and MITA's own
+    assert "Fuel" in asked and "Groceries" in asked
+    now = await call(m, token, "get_spending_now")
+    assert now["plan_started_on"] == "2026-12-18"
+    assert now["held_from_ended_periods"] == "0.00"
+    found = {i["line"]: (i["amount"], i["until"]) for i in now["items"]}
+    assert found["my:Fuel"] == ("100.00", "2026-12-24")
+    assert found["my:Groceries"] == ("200.00", "2026-12-24")
+    # every period open today, MITA's lines too, and nothing else
+    assert {i["kind"] for i in now["items"]} == {"window"}
+    assert D(now["available_now"]) == sum(D(i["amount"]) for i in now["items"])
+    assert "began on Dec 18" in now["question"]
+
+    # the user answers: 60.00 of fuel on the 5th, recorded — it counts
+    await call(
+        m,
+        token,
+        "add_transaction",
+        {
+            "amount": "60.00",
+            "budget_line": "Fuel",
+            "date": "2026-12-05",
+            "idempotency_key": key(),
+        },
+    )
+    windows = await windows_of(m, token)
+    assert [w["remaining"] for w in of(windows, "my:Fuel")] == ["70.00", "70.00"]
+    line = line_of(windows, "my:Fuel")
+    assert (line["spent_before_start"], line["remaining"]) == ("60.00", "140.00")
+    # asked only about what is still unknown
+    assert "Groceries" in windows["earlier_spending_question"]
+    assert "Fuel" not in windows["earlier_spending_question"]
+
+    # saving the month again later keeps the day it began
+    m20 = mcp.at(dec(20))
+    t20 = m20.token(user)
+    await save_plan(m20, t20, "220.00", "400.00")
+    windows = await windows_of(m20, t20)
+    assert windows["plan_started_on"] == "2026-12-18"
+    assert [w["local_start"] for w in of(windows, "my:Fuel")] == [
+        "2026-12-18",
+        "2026-12-25",
+    ]
+
+
+# --- after every change, every surface says the same --------------------------
+
+
+async def surfaces(m, token):
+    status = await call(m, token, "get_budget_status")
+    forecast = await call(m, token, "get_budget_forecast")
+    summary = await call(m, token, "get_financial_summary")
+    month = await call(m, token, "get_calendar_month")
+    now = await call(m, token, "get_spending_now")
+    [fuel] = [c for c in status["categories"] if c["category"] == "my:Fuel"]
+    [cal_fuel] = [c for c in month["categories"] if c["category"] == "my:Fuel"]
+    return status, forecast, summary, month, now, fuel, cal_fuel
+
+
+async def test_every_surface_agrees_after_each_change(mcp, seed):
+    """Preview, saved plan, status, forecast, summary, calendar and
+    spending-now after an expense of 42.00, its change to 45.00 and its
+    deletion (brief §7.7): 158.00, 155.00, 200.00 everywhere."""
+    user, m, token = await planned_user(mcp, seed)
+    m = mcp.at(dec(3))
+    token = m.token(user)
+    # the preview of the same lines is the saved plan
+    draft = await call(
+        m,
+        token,
+        "preview_monthly_budget",
+        {
+            "budget_lines": [
+                {"label": "Fuel", "amount": "200.00", "replaces": ["transport gas"]},
+                {"label": "Groceries", "amount": "400.00", "replaces": ["groceries"]},
+            ]
+        },
+    )
+    previewed = {a["category"]: a["amount"] for a in draft["category_allocations"]}
+    status = await call(m, token, "get_budget_status")
+    assert status["total_planned"] == draft["plan_total"]
+    assert previewed["my:Fuel"] == "200.00"
+
+    added = await call(
+        m,
+        token,
+        "add_transaction",
+        {
+            "amount": "42.00",
+            "budget_line": "Fuel",
+            "date": "2026-12-03",
+            "idempotency_key": key(),
+        },
+    )
+    ref = added["transactions"][0]["ref"]
+    for change, spent, left, first in (
+        (None, "42.00", "158.00", "8.00"),
+        ({"amount": "45.00"}, "45.00", "155.00", "5.00"),
+        ("delete", "0.00", "200.00", "50.00"),
+    ):
+        if change == "delete":
+            await call(m, token, "delete_transaction", {"ref": ref})
+        elif change:
+            await call(m, token, "update_transaction", {"ref": ref, **change})
+        status, forecast, summary, month, now, fuel, cal_fuel = await surfaces(m, token)
+        where = (spent, left)
+        # the line: status, calendar, periods
+        assert (fuel["planned"], fuel["spent"], fuel["remaining"]) == (
+            "200.00",
+            spent,
+            left,
+        ), where
+        assert (cal_fuel["planned"], cal_fuel["spent"]) == ("200.00", spent), where
+        line = line_of(month["windows"], "my:Fuel")
+        assert (line["spent"], line["remaining"]) == (spent, left), where
+        assert of(month["windows"], "my:Fuel")[0]["remaining"] == first, where
+        # the month: summary, status, forecast, calendar, spending-now
+        assert summary["spent_total"] == status["total_spent"] == spent, where
+        assert (
+            forecast["left_to_spend"]
+            == month["summary"]["left_to_spend"]
+            == now["left_to_spend_this_month"]
+        ), where
+        assert now["spent_this_month"] == spent, where
+        today_fuel = [i for i in now["items"] if i["line"] == "my:Fuel"]
+        assert [i["amount"] for i in today_fuel] == [first], where
+        assert "6.45" not in str(now), where
+
+
+async def test_no_plan_and_360_spent(mcp, seed):
+    """No saved plan, 360.00 recorded: spending is a fact, what is left is
+    unknown — never a false deficit (owner brief 2026-12-19, §3)."""
+    user = await seed.user(currency="USD", tz="UTC", income=None, country="ZZ")
+    m = mcp.at(NOV_10)
+    token = m.token(user)
+    await call(m, token, "update_financial_profile", dict(PROFILE))
+    m = mcp.at(dec(10))
+    token = m.token(user)
+    for amount, day in (("200.00", "2026-12-02"), ("160.00", "2026-12-09")):
+        await call(
+            m,
+            token,
+            "add_transaction",
+            {
+                "amount": amount,
+                "category": "groceries",
+                "date": day,
+                "idempotency_key": key(),
+            },
+        )
+    now = await call(m, token, "get_spending_now")
+    assert (now["plan_status"], now["spent_this_month"]) == ("not_generated", "360.00")
+    assert now["available_now"] is None
+    assert now["left_to_spend_this_month"] is None
+    status = await call(m, token, "get_budget_status")
+    assert status["total_spent"] == "360.00"
+    assert status["total_planned"] is None and status["total_remaining"] is None
+    summary = await call(m, token, "get_financial_summary")
+    assert summary["spent_total"] == "360.00"
+    assert "-360" not in str((now, status, summary))

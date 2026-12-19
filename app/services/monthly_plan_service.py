@@ -70,9 +70,11 @@ from app.services.core.engine.spending_schedule import (
     LINE_KIND_KEY,
     LINE_OBLIGATION,
     LINE_SET_ASIDE,
+    PLAN_SAVED_ON_KEY,
     SpendingPattern,
     lay_out_line,
     line_kinds_of,
+    plan_saved_on,
 )
 from app.services.monthly_obligations import dated_obligations
 from app.services.obligation_lines import bill_key, is_bill_key, month_is_keyed
@@ -831,8 +833,13 @@ def replace_month_plan(
     month: int,
     calendar_map: Dict[str, Dict[str, Decimal]],
     line_kinds: Optional[Dict[str, str]] = None,
+    saved_on: Optional[date] = None,
 ) -> None:
     """Make ``calendar_map`` the month's base plan. Does not commit.
+
+    ``saved_on`` (the user's local date) is stamped on the rows as the day
+    the month's plan was first saved, unless an earlier save of the same
+    month already stamped an earlier day (``PLAN_SAVED_ON_KEY``).
 
     For a plan the USER chose (the ChatGPT app's reviewed budget), never for a
     read path: reads only ever call ``ensure_month_plan`` and never overwrite
@@ -846,12 +853,26 @@ def replace_month_plan(
     """
     _validate_month(year, month)
     lock_user_ledger(db, user_id)
-    for row in _month_rows(db, user_id, year, month):
-        if row.goal_id is None:
-            db.delete(row)
+    existing = [r for r in _month_rows(db, user_id, year, month) if r.goal_id is None]
+    first_saved = plan_saved_on(existing)
+    for row in existing:
+        db.delete(row)
     db.flush()  # deletes must land before inserts on the same (day, category)
     save_calendar_for_user(db, user_id, calendar_map, commit=False)
     stamp_line_kinds(db, user_id, year, month, line_kinds or {})
+    started = (
+        min(d for d in (first_saved, saved_on) if d is not None)
+        if (first_saved or saved_on)
+        else None
+    )
+    if started is not None:
+        for row in _month_rows(db, user_id, year, month):
+            if row.goal_id is not None:
+                continue
+            metadata = dict(row.plan_json) if isinstance(row.plan_json, dict) else {}
+            metadata[PLAN_SAVED_ON_KEY] = started.isoformat()
+            row.plan_json = metadata
+        db.flush()
     rebuild_month_plan(
         db,
         user_id,

@@ -53,6 +53,12 @@ SELF_SETTLING = (LINE_PLANNED, LINE_FLEXIBLE)
 # without it is a legacy layout (CATEGORY_BEHAVIOR), kept as it is until the
 # user saves it again.
 LINE_KIND_KEY = "_mita_line_kind_v1"
+# The user's local date a plan for the month was FIRST saved in ChatGPT
+# (2.12, owner brief 2026-12-19, §3): MITA's proposed periods start then,
+# never before the plan existed. Kept by later saves of the same month; a
+# month laid out by the rollover or the app has none (its periods start on
+# the 1st, as before).
+PLAN_SAVED_ON_KEY = "_mita_plan_saved_on_v1"
 
 DAILY = "daily"
 WEEKDAYS = "weekdays"  # several days of every week (Mon–Fri lunches)
@@ -84,6 +90,24 @@ def line_kinds_of(rows) -> Dict[str, str]:
         if kind in LINE_KINDS and row.category:
             kinds[row.category] = kind
     return kinds
+
+
+def plan_saved_on(rows) -> Optional[date]:
+    """The earliest ``PLAN_SAVED_ON_KEY`` stamped on a month's plan rows, or
+    None (never saved in ChatGPT, or a malformed stamp)."""
+    found: Optional[date] = None
+    for row in rows:
+        metadata = row.plan_json if isinstance(row.plan_json, dict) else {}
+        raw = metadata.get(PLAN_SAVED_ON_KEY)
+        if not isinstance(raw, str):
+            continue
+        try:
+            day = date.fromisoformat(raw)
+        except ValueError:
+            continue
+        if found is None or day < found:
+            found = day
+    return found
 
 
 class PatternError(ValueError):

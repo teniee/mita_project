@@ -46,7 +46,7 @@ from __future__ import annotations
 import calendar
 import hashlib
 from dataclasses import dataclass, field
-from datetime import date
+from datetime import date, timedelta
 from decimal import Decimal
 from typing import Dict, List, Mapping, Optional, Sequence, Tuple
 
@@ -91,7 +91,16 @@ WEEKLY_STAPLE = "weekly_staple"  # bought again and again: a window a week
 UNTIL_MONTH_END = "flexible_until_month_end"  # a few times a month
 ONE_PERIOD = "occasional_one_period"  # an occasional purchase
 USER_WINDOWS = "user_windows"  # the user's own windows
-RATIONALES = (WEEKLY_STAPLE, UNTIL_MONTH_END, ONE_PERIOD, USER_WINDOWS)
+# a few times a month, paid twice a month: a period per paycheck, each
+# lasting until the next one (2.12, owner brief 2026-12-19, §3)
+UNTIL_NEXT_PAYDAY = "until_next_payday"
+RATIONALES = (
+    WEEKLY_STAPLE,
+    UNTIL_MONTH_END,
+    ONE_PERIOD,
+    USER_WINDOWS,
+    UNTIL_NEXT_PAYDAY,
+)
 
 # What made a window's money what it is.
 LIMIT_SHARE = "line_share"  # its share of the line's month
@@ -152,6 +161,9 @@ class LineWindows:
     over_by: Decimal = ZERO
     # the user's windows no longer match the line (the plan changed)
     stale_decision: bool = False
+    # spending recorded on the line before its first window (a plan begun
+    # mid-month): it counts, out of the open windows
+    spent_before: Decimal = ZERO
 
     @property
     def remaining(self) -> Decimal:
@@ -181,6 +193,8 @@ class MonthWindows:
     # rejected: shown, never proposed again this month
     limit_only: Tuple[str, ...] = ()
     rejected: Tuple[str, ...] = ()
+    # the day MITA's proposals start (the plan's first day), None = the 1st
+    start: Optional[date] = None
 
     @property
     def items(self) -> List[Window]:
@@ -213,6 +227,9 @@ class LineWindowInput:
     decision: Optional[str] = None
     # the user's own windows (decision 'changed')
     user_specs: Tuple[WindowSpec, ...] = ()
+    # the days of the month the user's income arrives (stated; twice a month
+    # splits a few-times-a-month line at its paydays)
+    pay_days: Tuple[int, ...] = ()
 
     @property
     def spent(self) -> Decimal:
@@ -237,22 +254,68 @@ def rationale_for(line: str, rhythm: str) -> Optional[str]:
     return None
 
 
-def proposed_specs(
-    rationale: str, year: int, month: int, today: date
-) -> List[WindowSpec]:
-    """The dates MITA proposes. Weekly: days 1-7, 8-14, 15-21 and 22 to the
-    month's end (a month never has "four weeks" of 7 days). Otherwise one
-    window over the whole month, so every expense of the month counts in
-    exactly one window (one counter per operation)."""
+def pay_split(
+    year: int, month: int, begin: date, pay_days: Sequence[int]
+) -> List[date]:
+    """The paydays after ``begin`` in the month (31 = the month's last day):
+    where a period that must last until the next paycheck ends."""
     end = last_day(year, month)
+    found = sorted(
+        {date(year, month, min(day, end.day)) for day in pay_days if 1 <= day <= 31}
+    )
+    return [day for day in found if begin < day <= end]
+
+
+def rationale_with_paydays(
+    rationale: Optional[str], year: int, month: int, begin: date, pay_days
+) -> Optional[str]:
+    """Spending a few times a month, for a user paid twice a month with a
+    payday still ahead in the period: a period per paycheck instead of one
+    to the month's end. Otherwise the kind of spending decides."""
+    if rationale == UNTIL_MONTH_END and len(tuple(pay_days)) == 2:
+        if pay_split(year, month, begin, pay_days):
+            return UNTIL_NEXT_PAYDAY
+    return rationale
+
+
+def proposed_specs(
+    rationale: str,
+    year: int,
+    month: int,
+    start: Optional[date] = None,
+    pay_days: Sequence[int] = (),
+) -> List[WindowSpec]:
+    """The dates MITA proposes, from ``start`` (the day the month's plan began;
+    the 1st when None) to the month's end — never a period that ended before
+    the plan existed (owner brief 2026-12-19, §3). Weekly: seven days at a
+    time from the start, the last few days (fewer than four) joined to the
+    week before — from the 1st: 1-7, 8-14, 15-21, 22 to the end (a month
+    never has "four weeks" of 7 days); from the 18th of December: 18-24,
+    25-31. One share per purchase cycle, never per day. Otherwise one window
+    from the start to the month's end."""
+    end = last_day(year, month)
+    first = date(year, month, 1)
+    begin = start if start is not None and first < start <= end else first
     if rationale == WEEKLY_STAPLE:
-        return [
-            WindowSpec(date(year, month, 1), date(year, month, 7)),
-            WindowSpec(date(year, month, 8), date(year, month, 14)),
-            WindowSpec(date(year, month, 15), date(year, month, 21)),
-            WindowSpec(date(year, month, 22), end),
-        ]
-    return [WindowSpec(date(year, month, 1), end)]
+        specs: List[WindowSpec] = []
+        day = begin
+        while day <= end:
+            stop = min(end, day + timedelta(days=6))
+            specs.append(WindowSpec(day, stop))
+            day = stop + timedelta(days=1)
+        if len(specs) > 1 and (specs[-1].end - specs[-1].start).days + 1 < 4:
+            last = specs.pop()
+            specs[-1] = WindowSpec(specs[-1].start, last.end)
+        return specs
+    if rationale == UNTIL_NEXT_PAYDAY:
+        specs = []
+        day = begin
+        for payday in pay_split(year, month, begin, pay_days):
+            specs.append(WindowSpec(day, payday - timedelta(days=1)))
+            day = payday
+        specs.append(WindowSpec(day, end))
+        return specs
+    return [WindowSpec(begin, end)]
 
 
 def window_id(year: int, month: int, line: str, spec: WindowSpec) -> str:
@@ -303,15 +366,21 @@ def _take(amounts: List[Decimal], need: Decimal) -> Tuple[List[Decimal], Decimal
         return amounts, max(ZERO, need)
     if need >= have:
         return [ZERO for _ in amounts], need - have
-    keep = _allocate_cents(have - need, amounts)
+    keep = [part.quantize(CENT) for part in _allocate_cents(have - need, amounts)]
     return keep, ZERO
 
 
 def line_windows(
-    item: LineWindowInput, year: int, month: int, today: date
+    item: LineWindowInput,
+    year: int,
+    month: int,
+    today: date,
+    start: Optional[date] = None,
 ) -> Optional[LineWindows]:
     """One line's windows this month; None when it gets none (a reserve, a
-    rejected proposal, a limit with no dates, an ended month)."""
+    rejected proposal, a limit with no dates, an ended month). MITA's
+    proposals start on ``start`` (the plan's first day); spending recorded
+    before it still counts on the line, out of the open windows."""
     end = last_day(year, month)
     if end < today:
         return None
@@ -329,7 +398,10 @@ def line_windows(
         rationale = rationale_for(item.line, item.rhythm)
         if rationale is None:
             return None
-        specs = proposed_specs(rationale, year, month, today)
+        first = date(year, month, 1)
+        begin = start if start is not None and start > first else first
+        rationale = rationale_with_paydays(rationale, year, month, begin, item.pay_days)
+        specs = proposed_specs(rationale, year, month, start, item.pay_days)
     if item.planned <= ZERO:
         return None
     shares = _shares(specs, item.planned)
@@ -418,11 +490,18 @@ def line_windows(
         withheld=withheld,
         over_by=over_by,
         stale_decision=stale,
+        spent_before=sum(
+            (v for d, v in item.spent_by_day.items() if d < specs[0].start), ZERO
+        ),
     )
 
 
 def month_windows(
-    items: Sequence[LineWindowInput], year: int, month: int, today: date
+    items: Sequence[LineWindowInput],
+    year: int,
+    month: int,
+    today: date,
+    start: Optional[date] = None,
 ) -> MonthWindows:
     lines: List[LineWindows] = []
     limit_only: List[str] = []
@@ -434,7 +513,7 @@ def month_windows(
         if item.decision == DECISION_REJECTED:
             rejected.append(item.line)
             continue
-        found = line_windows(item, year, month, today)
+        found = line_windows(item, year, month, today, start)
         if found is not None and found.windows:
             lines.append(found)
     return MonthWindows(
@@ -443,6 +522,7 @@ def month_windows(
         lines=tuple(lines),
         limit_only=tuple(sorted(limit_only)),
         rejected=tuple(sorted(rejected)),
+        start=start,
     )
 
 

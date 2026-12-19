@@ -889,7 +889,46 @@ WINDOW_QUESTIONS = {
         "change it, keep only a monthly limit, or reject?"
     ),
     "user_windows": "Your own periods for {label}: {amounts}. Keep them or change them?",
+    "until_next_payday": (
+        "MITA suggests one period for {label} per paycheck ({amounts}), each "
+        "lasting until your next payday. Keep them, change them, keep only a "
+        "monthly limit, or reject?"
+    ),
 }
+
+
+def us_day(day) -> str:
+    """en-US (owner override 2026-12-19): "Dec 18", never "18 Dec"."""
+    return f"{day:%b} {day.day}"
+
+
+# A plan begun after the 1st: MITA neither locks the earlier part of the
+# month away nor assumes it was unspent — it asks (owner brief 2026-12-19,
+# §3: the minimum missing cash-flow fact).
+EARLIER_SPENDING_QUESTION = (
+    "This month's plan began on {start}. If you already spent on {labels} "
+    "this month before that without recording it, tell me roughly how much "
+    "and I'll record it, so the periods hold only what is left."
+)
+
+
+def earlier_spending_question(windows, labels_of) -> Optional[str]:
+    """The cash-flow question for a plan begun mid-month, or None: only for
+    lines still on MITA's proposal with nothing recorded before the start."""
+    if windows is None or windows.start is None:
+        return None
+    names = [
+        labels_of(line.line)
+        for line in windows.lines
+        if line.spent_before == ZERO
+        and line.decision not in ("accepted", "changed")
+        and not line.stale_decision
+    ]
+    if not names:
+        return None
+    return EARLIER_SPENDING_QUESTION.format(
+        start=us_day(windows.start), labels=", ".join(names)
+    )
 
 
 def plan_revision(cal: CalendarMonth) -> str:
@@ -931,7 +970,7 @@ def windows_out(ctx: UserContext, cal: CalendarMonth) -> Optional[CalendarWindow
                 )
             )
         amounts = ", ".join(
-            f"{w.start:%d %b}–{w.end:%d %b} {money(w.original_allocation)}"
+            f"{us_day(w.start)}–{us_day(w.end)} {money(w.original_allocation)}"
             for w in line.windows
         )
         lines.append(
@@ -945,6 +984,7 @@ def windows_out(ctx: UserContext, cal: CalendarMonth) -> Optional[CalendarWindow
                 held=money(line.held),
                 withheld=money(line.withheld),
                 over_by=money(line.over_by),
+                spent_before_start=money(line.spent_before),
                 # a stale answer is no longer applied: MITA proposes again
                 decision=(  # type: ignore[arg-type]
                     None
@@ -958,9 +998,7 @@ def windows_out(ctx: UserContext, cal: CalendarMonth) -> Optional[CalendarWindow
                     label=label,
                     count=len(line.windows),
                     amounts=amounts + f" {ctx.currency}",
-                    end=(
-                        line.windows[-1].end.strftime("%d %b") if line.windows else ""
-                    ),
+                    end=(us_day(line.windows[-1].end) if line.windows else ""),
                 ),
             )
         )
@@ -972,6 +1010,8 @@ def windows_out(ctx: UserContext, cal: CalendarMonth) -> Optional[CalendarWindow
         lines=lines,
         limit_only=list(found.limit_only),
         rejected=list(found.rejected),
+        plan_started_on=found.start,
+        earlier_spending_question=earlier_spending_question(found, category_label),
         note=WINDOWS_NOTE,
     )
 

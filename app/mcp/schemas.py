@@ -2795,7 +2795,11 @@ class CalendarSuggestionsOut(_Out):
 
 WindowStatus = Literal["proposed", "accepted", "changed", "closed"]
 WindowRationale = Literal[
-    "weekly_staple", "flexible_until_month_end", "occasional_one_period", "user_windows"
+    "weekly_staple",
+    "flexible_until_month_end",
+    "occasional_one_period",
+    "user_windows",
+    "until_next_payday",
 ]
 WindowLimit = Literal[
     "line_share",
@@ -2845,8 +2849,10 @@ class WindowOut(_Out):
         description=(
             "Why these dates: weekly_staple — bought again and again, a period a "
             "week; flexible_until_month_end — a few times a month, one period to "
-            "the month's end; occasional_one_period — an occasional purchase, one "
-            "longer period; user_windows — the user's own."
+            "the month's end; until_next_payday — a few times a month for a user "
+            "paid twice a month: a period per paycheck, each until the next "
+            "payday; occasional_one_period — an occasional purchase, one longer "
+            "period; user_windows — the user's own."
         )
     )
     limiting_factor: WindowLimit = Field(
@@ -2874,6 +2880,10 @@ class WindowLineOut(_Out):
     )
     withheld: Money = money_field("What unpaid bills and savings need first.")
     over_by: Money = money_field("Spent beyond the whole line (shown apart).")
+    spent_before_start: Money = money_field(
+        "Recorded on the line before its first period (a plan begun after the "
+        "1st): it counts, out of the open periods."
+    )
     decision: Optional[Literal["accepted", "changed"]] = None
     stale_decision: bool = Field(
         description="The user's own periods no longer add up to the line (the plan changed): MITA proposes again."
@@ -2908,6 +2918,22 @@ class CalendarWindowsOut(_Out):
     )
     rejected: List[str] = Field(
         description="Lines whose proposed periods the user rejected this month (never proposed again)."
+    )
+    plan_started_on: Optional[dt.date] = Field(
+        default=None,
+        description=(
+            "The day this month's plan was first saved, when after the 1st: "
+            "MITA's proposed periods start then — never a period that ended "
+            "before the plan existed. null = from the 1st."
+        ),
+    )
+    earlier_spending_question: Optional[str] = Field(
+        default=None,
+        description=(
+            "For a plan begun after the 1st: MITA does not assume the earlier "
+            "part of the month was unspent — ask this once; record what the "
+            "user says they spent (add_transaction, dated before the start)."
+        ),
     )
     note: str
 
@@ -2960,6 +2986,13 @@ class SpendingNowOut(_Out):
     date: dt.date = Field(description="The user's local today.")
     currency: str
     plan_status: PlanStatus
+    plan_started_on: Optional[dt.date] = Field(
+        default=None,
+        description=(
+            "The day this month's plan was first saved, when after the 1st: "
+            "periods start then, and spending recorded earlier still counts."
+        ),
+    )
     available_now: Optional[Money] = Field(
         pattern=MONEY_PATTERN,
         description=(

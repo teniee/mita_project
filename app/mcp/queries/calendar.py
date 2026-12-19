@@ -388,6 +388,9 @@ class CalendarMonth:
     # days for — proposed by MITA, or the user's own — from the same capped
     # line money as the suggestions; never stored as purchases
     windows: Optional[MonthWindows] = None
+    # the day this month's plan was first saved, when after the 1st (2.12):
+    # MITA's periods start then; spending recorded earlier still counts
+    plan_started: Optional[date] = None
 
     def _sum(self, group: Optional[str], attr: str) -> Decimal:
         return sum(
@@ -719,6 +722,8 @@ def build_calendar(
     stated_dates: Optional[Mapping[str, bool]] = None,
     history: Optional[Mapping[str, Cadence]] = None,
     window_decisions: Optional[Mapping[str, Tuple[str, Tuple[WindowSpec, ...]]]] = None,
+    plan_saved_on: Optional[date] = None,
+    pay_days: Sequence[int] = (),
 ) -> CalendarMonth:
     """The calendar of one month from per-(local day, plan line) plan and
     spend. Pure: no I/O, no clock. ``replaces``: the user's own lines and
@@ -931,6 +936,7 @@ def build_calendar(
     )
     suggestions = None
     windows = None
+    started = None
     if plan_generated and position != "past":
         history = history or {}
         # a planned line's money on each date as the stored plan holds it
@@ -966,8 +972,17 @@ def build_calendar(
         ]
         limit = forecast.left_to_spend if forecast is not None else None
         suggestions = month_suggestions(items, year, month, today, limit)
+        started = plan_start(year, month, plan_saved_on)
         windows = _windows(
-            suggestions, items, spent_on, window_decisions or {}, year, month, today
+            suggestions,
+            items,
+            spent_on,
+            window_decisions or {},
+            year,
+            month,
+            today,
+            started,
+            pay_days,
         )
     return CalendarMonth(
         year=year,
@@ -984,6 +999,7 @@ def build_calendar(
         reminders=reminders,
         suggestions=suggestions,
         windows=windows,
+        plan_started=started,
     )
 
 
@@ -995,10 +1011,14 @@ def _windows(
     year: int,
     month: int,
     today: date,
+    started: Optional[date] = None,
+    pay_days: Sequence[int] = (),
 ) -> MonthWindows:
     """Windows for the everyday lines the suggestions hold with no date
     because MITA does not know how often the user spends on them: never for a
-    line with stated days or a habit, never for a reserve."""
+    line with stated days or a habit, never for a reserve. MITA's proposals
+    start on ``started`` (the day the month's plan was first saved), never
+    before the plan existed."""
     by_line = {item.line: item for item in items}
     inputs = []
     for line in suggestions.lines:
@@ -1026,9 +1046,21 @@ def _windows(
                 money=line.held,
                 decision=decision,
                 user_specs=specs,
+                pay_days=tuple(pay_days),
             )
         )
-    return month_windows(inputs, year, month, today)
+    return month_windows(inputs, year, month, today, start=started)
+
+
+def plan_start(year: int, month: int, saved_on: Optional[date]) -> Optional[date]:
+    """The day this month's plan began, inside the month: the day it was first
+    saved in ChatGPT when that is after the 1st, else None (the 1st)."""
+    if saved_on is None:
+        return None
+    first, last = month_days(year, month)
+    if saved_on <= first or saved_on > last:
+        return None
+    return saved_on
 
 
 # --- from the database ----------------------------------------------------------
@@ -1165,6 +1197,9 @@ def calendar_month(
         window_decisions=(
             window_decisions(db, ctx, year, month) if history is not None else None
         ),
+        plan_saved_on=view.saved_on,
+        # stated paydays split a few-times-a-month line per paycheck (2.12)
+        pay_days=ctx.pay_days if ctx.pay_frequency == "twice_monthly" else (),
     )
 
 

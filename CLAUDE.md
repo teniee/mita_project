@@ -1761,6 +1761,24 @@ Rules:
     purchases with their "until" dates, what is held from ended periods (a
     question, never assumed on hand), the safe average apart and named; MITA
     never sees a bank balance. Never 31 × 6.45.
+    **A plan begun mid-month** (owner brief 2026-12-19, §3): MITA's
+    proposals start on the day the month's plan was FIRST saved in ChatGPT
+    (`_mita_plan_saved_on_v1`, stamped by `replace_month_plan(saved_on=…)`
+    with the MCP's clock and kept by later saves; `MonthPlan.saved_on`):
+    weekly from that day (Dec 18 → 18–24, 25–31; fewer than four days left
+    join the week before), never a period that ended before the plan
+    existed, so no money is locked in one. Spending recorded earlier counts
+    (`spent_before_start`), out of the open periods. MITA does not assume
+    the earlier part of the month was unspent either: while a line is still
+    MITA's proposal with nothing recorded before the start,
+    `earlier_spending_question` (calendar windows, `get_spending_now`) asks
+    once and the answer is recorded as expenses. A month the rollover or the
+    app laid out has no stamp: periods from the 1st, ended ones held. Users
+    paid twice a month (stated paydays) get one period per paycheck for
+    spending a few times a month (`until_next_payday`), each lasting until
+    the next payday. Reconciled after each change across preview, saved
+    plan, status, forecast, summary, calendar and spending-now
+    (`test_every_surface_agrees_after_each_change`).
   - **Calendar v8** (`ui://mita/financial-calendar-v8.html`, payload version
     3 unchanged — `windows` is additive): periods in "Today", a bar on each
     period's first date (`.pstart` / `.mper` — never the bill reminder band

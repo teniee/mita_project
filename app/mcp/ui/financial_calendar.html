@@ -1323,6 +1323,10 @@ button.mcell:focus-visible{outline:3px solid #6B73FF;outline-offset:1px}
       el("h2", { id: "periods-title", text: "Periods" }),
       el("p", { class: "note", text: "A period is a share of one budget in time — not a purchase and not a limit for a day. MITA suggests periods for budgets with no days you named; keep, change or reject them in the chat." })
     ]);
+    if (all.plan_started_on) {
+      // a plan begun after the 1st: no period before it; earlier spending counts
+      box.appendChild(el("p", { class: "note", id: "plan-started", text: "This month's plan began on " + periodDate.format(parseDate(all.plan_started_on)) + ", so periods start then. Spending you recorded earlier this month still counts." }));
+    }
     lines.forEach(function (line) {
       box.appendChild(el("h3", { "data-line": line.line, text: line.line_label + " · " + money(line.remaining, cur) + " left of " + money(line.planned, cur) }));
       box.appendChild(periodRows(all.items.filter(function (w) { return w.line === line.line; }), cur, false));

@@ -38,7 +38,13 @@ from app.mcp.schemas import (
     SpendingNowOut,
     SpendingWindowsSetOut,
 )
-from app.mcp.serializers import money, optional_money, plan_revision, windows_out
+from app.mcp.serializers import (
+    earlier_spending_question,
+    money,
+    optional_money,
+    plan_revision,
+    windows_out,
+)
 from app.mcp.tools.calendar import Month, Year, _match_category
 from app.mcp.tools.common import (
     NO_MONEY_MOVEMENT,
@@ -212,18 +218,20 @@ def _now_out(user_ctx, cal) -> SpendingNowOut:
                 "never added to available_now."
             ),
         )
-    question = None
+    questions: List[str] = []
     if held_ended > ZERO and windows is not None:
         names = ", ".join(
             category_label(line.line) for line in windows.lines if line.held > ZERO
         )
-        question = (
+        questions.append(
             f"{money(held_ended)} {user_ctx.currency} is left from periods that "
             f"ended ({names}). Did you spend it without recording it? If not, MITA "
             "can move it into the current period."
         )
-    elif not items:
-        question = None
+    earlier = earlier_spending_question(windows, category_label)
+    if earlier is not None:
+        questions.append(earlier)
+    question = " ".join(questions) or None
     notes: List[str] = []
     if not items:
         notes.append(
@@ -241,6 +249,7 @@ def _now_out(user_ctx, cal) -> SpendingNowOut:
         date=today,
         currency=user_ctx.currency,
         plan_status="generated",
+        plan_started_on=windows.start if windows is not None else None,
         available_now=money(available),
         items=items,
         no_dates=no_dates,
