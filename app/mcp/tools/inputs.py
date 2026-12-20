@@ -116,8 +116,9 @@ PATTERN_LINE_HELP = (
 PATTERN_KIND_HELP = (
     "planned: the user buys on known days (groceries every Wednesday) — MITA "
     "splits the line's monthly amount over those real dates; flexible: no fixed "
-    "purchase days (coffee, cigarettes, walks) — a monthly limit with daily "
-    "guidance, never invented purchases; not_applicable: one of MITA's lines the "
+    "purchase days (coffee, cigarettes, walks) — a monthly limit MITA may split "
+    "into periods it proposes (what is left until a date), never invented "
+    "purchases and never an amount a day; not_applicable: one of MITA's lines the "
     "user says they do not have (no medical insurance, no public transport) — "
     "MITA leaves it out of the plan. Only what the user said; never guess."
 )

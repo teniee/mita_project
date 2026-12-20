@@ -211,7 +211,8 @@ async def run(base: str, database_url: Optional[str]) -> None:
                 f"{draft['unallocated']} {draft['savings_allocation']}",
             )
             saved = await s.call(
-                "save_monthly_budget", {"draft_token": draft["draft_token"]}
+                "save_monthly_budget",
+                {"draft_token": draft["draft_token"], "preliminary_confirmed": True},
             )
             check("the budget is saved", saved["status"] == "saved")
 
@@ -369,7 +370,10 @@ async def run(base: str, database_url: Optional[str]) -> None:
                 draft["unallocated"] == unallocated,
                 draft["unallocated"],
             )
-            await s.call("save_monthly_budget", {"draft_token": draft["draft_token"]})
+            await s.call(
+                "save_monthly_budget",
+                {"draft_token": draft["draft_token"], "preliminary_confirmed": True},
+            )
             cal, payload = await month(s)
             lines = lines_of(cal)
             by_date = day_lines(payload)

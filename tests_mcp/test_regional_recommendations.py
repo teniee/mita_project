@@ -340,7 +340,10 @@ async def test_d_the_users_fuel_is_kept_and_the_reference_is_beside_it(
     await call(m, token, "update_financial_profile", {"regional_comparisons": True})
     again = await call(m, token, "preview_monthly_budget", own)
     saved = await call(
-        m, token, "save_monthly_budget", {"draft_token": again["draft_token"]}
+        m,
+        token,
+        "save_monthly_budget",
+        {"draft_token": again["draft_token"], "preliminary_confirmed": True},
     )
     assert saved["status"] == "saved"
     stored = await plan_totals(connection, user)

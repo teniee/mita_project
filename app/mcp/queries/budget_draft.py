@@ -261,6 +261,10 @@ class BudgetDraft:
     personalization: str = "preliminary"
     payments_state: str = "unknown"
     spending_state: str = "unknown"
+    # the topics a personalized budget needs that are unknown or only partly
+    # known (``SetupState.unknown_required_topics``): a draft with any is
+    # saved only after the user chose a preliminary plan
+    open_topics: Tuple[str, ...] = ()
     # saved payments first due after this month (MB-1): (name, first date) —
     # saved, so the user did answer, but nothing of this month's
     starts_later: Tuple[Tuple[str, date], ...] = ()
@@ -270,6 +274,13 @@ class BudgetDraft:
     @property
     def user_lines(self) -> FrozenSet[str]:
         return frozenset(self.allocation.manual)
+
+    @property
+    def needs_choice(self) -> bool:
+        """Saving this draft would make a preliminary plan the user did not
+        choose: a required topic is still unknown or only partly known (a
+        skipped one is the user's choice)."""
+        return bool(self.open_topics)
 
     @property
     def user_set_total(self) -> Decimal:
@@ -542,6 +553,14 @@ def _digest(
     return hashlib.sha256(text.encode()).digest()
 
 
+SAVINGS_NOT_BELOW_INCOME = (
+    "The user's monthly savings target ({savings}) is not less than their "
+    "stated monthly net income ({income}): nothing would be left for bills or "
+    "spending, so MITA prepared nothing. Tell the user both amounts and ask "
+    "which to change (update_financial_profile); never lower the target "
+    "yourself and never treat it as zero."
+)
+
 PLAN_DOES_NOT_FIT = (
     "The user's own budget lines, their bills and fixed payments and their "
     "savings target add up to more than their stated monthly net income "
@@ -636,8 +655,21 @@ def build_draft(
         )
     income = ctx.stated_monthly_income
     savings = setup_queries.known_monthly_savings(ctx) or ZERO
-    if savings >= income:
-        savings = ZERO  # the same clamp the rollover path applies
+    if savings > ZERO and savings >= income:
+        # Never a stated target silently turned into zero (owner brief
+        # 2026-12-20, §2; the rollover's clamp did that here): a target the
+        # income cannot leave room beside is the user's choice to change.
+        raise ValidationError(
+            SAVINGS_NOT_BELOW_INCOME.format(
+                savings=format(savings, "f"), income=format(income, "f")
+            ),
+            details={
+                "reason": "savings_not_below_income",
+                "currency": ctx.currency,
+                "monthly_savings_target": format(savings, "f"),
+                "monthly_net_income": format(income, "f"),
+            },
+        )
     obligations = obligations_for_month(db, ctx, year, month)
     starts_later = payments_starting_after(db, ctx, year, month)
     fixed: Dict[str, Decimal] = {}
@@ -830,24 +862,18 @@ def build_draft(
         )
         if saved and compared.get(category) != allocation.allocations.get(category)
     )
-    payments_state = (
-        "answered"
-        if obligations or starts_later
-        else {
-            setup_queries.ANSWER_NONE: "none",
-            setup_queries.ANSWER_SKIPPED: "skipped",
-        }.get(answers.get(setup_queries.TOPIC_REGULAR_PAYMENTS), "unknown")
-    )
-    spending_answer = answers.get(setup_queries.TOPIC_EVERYDAY_SPENDING)
-    spending_state = (
-        "described"
-        if spending_answer == setup_queries.ANSWER_DESCRIBED
-        else (
-            "skipped"
-            if spending_answer == setup_queries.ANSWER_SKIPPED
-            else ("partially_known" if (stored or lines) else "unknown")
-        )
-    )
+    # One decision for setup, preview, save and reconnect (owner brief
+    # 2026-12-20, §2): the topics are judged by get_setup_status's own rule
+    # (``SetupState``), never a second one here — before, one saved bill
+    # made regular payments "answered" in the draft while setup said
+    # "partially_known", a skip with a bill saved became "answered", and
+    # "described" with no bill was "unknown" here but "none" in setup.
+    state = setup_queries.setup_state(db, ctx)
+    payments_state = state.topic_state(setup_queries.TOPIC_REGULAR_PAYMENTS)
+    spending_state = state.topic_state(setup_queries.TOPIC_EVERYDAY_SPENDING)
+    if spending_state == setup_queries.STATE_UNKNOWN and (stored or lines):
+        # what the user says in this very preview (their lines, patterns)
+        spending_state = setup_queries.STATE_PARTIAL
     return BudgetDraft(
         year=year,
         month=month,
@@ -877,11 +903,12 @@ def build_draft(
         unconfirmed=unconfirmed,
         personalization=(
             "personalized"
-            if payments_state in ("answered", "none") and spending_state == "described"
+            if state.budget_readiness == setup_queries.READINESS_PERSONALIZED
             else "preliminary"
         ),
         payments_state=payments_state,
         spending_state=spending_state,
+        open_topics=tuple(state.unknown_required_topics),
         starts_later=starts_later,
         evidence=found,
     )

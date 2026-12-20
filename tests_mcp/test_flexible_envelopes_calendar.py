@@ -43,6 +43,7 @@ from app.mcp.queries.calendar import build_calendar
 from app.mcp.serializers import WIDGET_PAYLOAD_VERSION
 from app.mcp.ui import CALENDAR_URI, calendar_html
 from tests_mcp.conftest import structured
+from tests_mcp.test_money_consistency import without_averages
 
 D = Decimal
 ZERO = D("0.00")
@@ -144,21 +145,30 @@ async def november(
         arguments["spending_patterns"] = patterns
     draft = await call(m, token, "preview_monthly_budget", arguments)
     saved = await call(
-        m, token, "save_monthly_budget", {"draft_token": draft["draft_token"]}
+        m,
+        token,
+        "save_monthly_budget",
+        {"draft_token": draft["draft_token"], "preliminary_confirmed": True},
     )
     assert saved["status"] == "saved"
     return user, token, draft
 
 
 class Month:
-    """One month as both calendar tools return it: the data the model reads
-    and the payload only the component gets."""
+    """One month as both calendar tools return it. ``data`` is the month the
+    component gets (``payload["month"]``): the model's month plus the daily
+    averages its "Daily average" switch draws (off by default) — ``see``
+    checks the two are otherwise equal. ``model`` is exactly what the model
+    reads by default, with no average a day (owner brief 2026-12-20, §1)."""
 
-    def __init__(self, data: dict, view: dict, payload: dict, text_shown: str):
+    def __init__(
+        self, data: dict, view: dict, payload: dict, text_shown: str, model: dict
+    ):
         self.data = data
         self.view = view
         self.payload = payload
         self.text = text_shown
+        self.model = model
 
     @property
     def summary(self) -> dict:
@@ -209,8 +219,18 @@ async def see(m, token, year: int = 2026, month: int = 11) -> Month:
     # (economic-personalization.md). A flexible budget's daily share is still
     # never in it.
     assert data_result.meta["mita/calendar"] == payload
-    assert payload["month"] == data
-    return Month(data, structured(view_result), payload, view_result.content[0].text)
+    # The component also gets the daily averages for its "Daily average"
+    # switch (off by default); the model gets them only on request (owner
+    # brief 2026-12-20, §1). Otherwise the same month.
+    assert (payload["month"]["averages"], data["averages"]) == ("included", "omitted")
+    assert without_averages(payload["month"]) == without_averages(data)
+    return Month(
+        payload["month"],
+        structured(view_result),
+        payload,
+        view_result.content[0].text,
+        data,
+    )
 
 
 async def stored_rows(connection, user, year: int = 2026, month: int = 11) -> dict:
@@ -716,7 +736,13 @@ async def test_the_contract_keeps_the_four_kinds_apart(mcp, seed, connection):
     # 2026-12-09: arithmetic, never a recommendation, off by default)
     assert "a day on average" not in seen.text and "never an amount a day" in seen.text
     assert "each date also has its own plan" not in seen.text
-    assert seen.view["summary"] == summary
+    # the show tool's summary is the model's (no average a day, owner brief
+    # 2026-12-20, §1); the component's adds the averages for its switch
+    assert seen.view["summary"] == seen.model["summary"]
+    assert all(
+        seen.model["summary"][k] is None
+        for k in ("average_per_day", "flexible_per_day", "flexible_per_day_capped")
+    )
 
 
 async def test_the_published_schema_says_what_each_amount_is(mcp, seed):
@@ -737,7 +763,11 @@ async def test_the_published_schema_says_what_each_amount_is(mcp, seed):
     )
     assert "planned_scheduled_everyday" in day
     assert "a flexible budget never makes a date planned" in day["state"]["description"]
-    assert "Analysis only" in line["planned_per_day"]["description"]
+    assert (
+        "null unless the user asked for an average"
+        in line["planned_per_day"]["description"]
+    )
+    assert "never a daily limit" in line["planned_per_day"]["description"]
     assert "not a limit or a target for any date" in line["left_per_day"]["description"]
     assert "on no date" in line["spending_type"]["description"]
     assert (
@@ -805,7 +835,12 @@ async def test_every_month_length_is_exact_and_free_of_daily_shares(
             "spending_patterns": [COFFEE_DAILY],
         },
     )
-    await call(m, token, "save_monthly_budget", {"draft_token": draft["draft_token"]})
+    await call(
+        m,
+        token,
+        "save_monthly_budget",
+        {"draft_token": draft["draft_token"], "preliminary_confirmed": True},
+    )
     seen = await see(m, token, year, month)
     assert len(seen.data["days"]) == days
 

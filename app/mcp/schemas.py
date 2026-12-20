@@ -1372,7 +1372,11 @@ class UsReferenceInputsOut(_Out):
         description="The month before rounding to whole dollars."
     )
     series: List[str] = Field(
-        description="The FRED series ids of the BLS inputs (fred.stlouisfed.org)."
+        description=(
+            "Where the BLS inputs come from: FRED series ids "
+            "(fred.stlouisfed.org), or the row and column of BLS's Table 1101 "
+            "for an item FRED does not carry (fuel)."
+        )
     )
 
 
@@ -1425,9 +1429,9 @@ class SpendingReferenceOut(_Out):
     ] = Field(
         default=None,
         description=(
-            "Whose average it is: every household, (fuel) only households that "
-            "bought any, or the households of the user's national income fifth "
-            "(income_fifth)."
+            "Whose average it is: every household, (fuel in Europe) only "
+            "households that bought any, or the households of the user's income "
+            "fifth (income_fifth; in the US BLS's income group)."
         ),
     )
     income_fifth: Optional[int] = Field(
@@ -1821,6 +1825,7 @@ class AllocationOut(_Out):
     )
     per_day: Optional[Money] = Field(
         description=(
+            "Null unless the user asked for an average (include_averages). "
             "For flexible lines: the monthly amount ÷ the days of the month, exact — "
             "an arithmetic even split, not a purchase, a plan for a date or a "
             "personalized recommendation. Never present it as what the user can "
@@ -1917,6 +1922,23 @@ class PersonalizationOut(_Out):
     )
     regular_payments: TopicState = Field(description=TOPIC_STATE_DESCRIPTION)
     everyday_spending: TopicState = Field(description=TOPIC_STATE_DESCRIPTION)
+    open_topics: List[str] = Field(
+        default_factory=list,
+        description=(
+            "The topics a personalized budget needs that are still unknown or "
+            "only partly known — the same rule as get_setup_status. Ask them; "
+            "unknown is never zero or none."
+        ),
+    )
+    save_needs_choice: bool = Field(
+        default=False,
+        description=(
+            "true: saving this draft makes a preliminary plan, so "
+            "save_monthly_budget refuses it unless the user chose to keep it as "
+            "a first draft (preliminary_confirmed=true). A skipped topic is "
+            "already the user's choice."
+        ),
+    )
 
 
 class VariableIncomeOut(_Out):
@@ -2396,6 +2418,7 @@ class CalendarSummaryOut(_Out):
             "scheduled on a date is in days[].planned_scheduled). Null — not applicable, "
             "never 0.00 — when no day is left after today (the month's last day: then "
             "left_to_spend is what is left today), for a past month or without a plan."
+            " Null unless the user asked for an average (get_calendar_month include_averages) — analytics only."
         ),
         pattern=MONEY_PATTERN,
     )
@@ -2449,12 +2472,13 @@ class CalendarSummaryOut(_Out):
             "all on one day or none. The calendar shows it on today and each date "
             "ahead as a separate labeled layer, 'average left per day' — never part "
             "of planned_scheduled or scheduled_after_today. Null for a month without "
-            "flexible budgets or one that ended."
+            "flexible budgets or one that ended, and null unless the user asked for "
+            "an average (get_calendar_month include_averages) — analytics only."
         ),
         pattern=MONEY_PATTERN,
     )
     flexible_per_day_rounded: Optional[str] = Field(
-        description="flexible_per_day in whole currency units, for a short summary.",
+        description="flexible_per_day in whole currency units; null unless the user asked for an average.",
         pattern=r"^\d+$",
     )
     flexible_per_day_capped: Optional[bool] = Field(
@@ -2537,6 +2561,8 @@ class CalendarLineOut(_Out):
     )
     left_per_day: Optional[Money] = Field(
         description=(
+            "Analytics only, null unless the user asked for an average "
+            "(include_averages). "
             "For flexible lines of a month not ended: what is left on the line ÷ the "
             "days left (today included) — '$100 left over 20 days is about $5 a day "
             "on average'. "
@@ -2549,11 +2575,11 @@ class CalendarLineOut(_Out):
         pattern=MONEY_PATTERN,
     )
     left_per_day_rounded: Optional[str] = Field(
-        description="left_per_day in whole currency units, for a short summary ('about $4 a day').",
+        description="left_per_day in whole currency units, only when the user asked for an average; null otherwise.",
         pattern=r"^\d+$",
     )
     left_per_week: Optional[Money] = Field(
-        description="For flexible lines: left_per_day × 7 (all that is left when under a week remains).",
+        description="For flexible lines: left_per_day × 7 (all that is left when under a week remains). Null unless the user asked for an average.",
         pattern=MONEY_PATTERN,
     )
     purchase_dates_stated: Optional[bool] = Field(
@@ -2561,18 +2587,21 @@ class CalendarLineOut(_Out):
     )
     pace_per_day: Optional[Money] = Field(
         description=(
-            "For flexible lines: spent so far ÷ days elapsed (the forecast engine's "
-            "pace). Compare with planned_per_day, the even pace — an average, not a "
-            "recommendation or a limit."
+            "Analytics only, null unless the user asked for an average "
+            "(include_averages). For flexible lines: spent so far ÷ days elapsed "
+            "(the forecast engine's pace) — an average, not a recommendation or a "
+            "limit."
         ),
         pattern=MONEY_PATTERN,
     )
     planned_per_day: Optional[Money] = Field(
         description=(
-            "For flexible lines: the month's amount ÷ the days of the month — the "
-            "even pace pace_per_day is compared with (the forecast engine's figure). "
-            "Analysis only: nothing is planned, scheduled or due at this amount on "
-            "any date, and it is not a daily limit."
+            "Legacy analytics field, null unless the user asked for an average "
+            "(include_averages). For flexible lines: the month's amount ÷ the days "
+            "of the month — the even pace pace_status compares with. Nothing is "
+            "planned, scheduled or due at this amount on any date; never what to "
+            "spend on a day and never a daily limit ($200 of fuel is not $6.45 a "
+            "day)."
         ),
         pattern=MONEY_PATTERN,
     )
@@ -2748,10 +2777,20 @@ class SuggestionLineOut(_Out):
     suggested: Money = money_field("The line's suggestions added up.")
     held: Money = money_field(
         "What is left of the line with no date: a reserve, a line MITA has no "
-        "cadence for, or one whose days this month have passed."
+        "cadence for, one whose days this month have passed, or (before_plan_"
+        "start) what its purchase dates before this month's plan began hold — "
+        "MITA does not know whether those purchases were made: ask once; if "
+        "they were, record them; if not, agree the days still ahead and save "
+        "them as the user's days. Never moved onto the dates ahead by MITA."
     )
     held_reason: Optional[
-        Literal["reserve", "no_cadence", "no_occasion_left", "over_safe_to_spend"]
+        Literal[
+            "reserve",
+            "no_cadence",
+            "no_occasion_left",
+            "over_safe_to_spend",
+            "before_plan_start",
+        ]
     ] = None
     withheld: Money = money_field(
         "What the suggestions leave out because unpaid bills, savings or "
@@ -2949,10 +2988,31 @@ class SpendingNowItemOut(_Out):
             "their own habit."
         )
     )
-    amount: Money = money_field("What is available on it now.")
+    amount: Money = money_field(
+        "What is available on it now, until 'until' — never an amount for "
+        "today alone and never added to line_planned."
+    )
     until: dt.date = Field(description="The last date this amount is for.")
     source: Literal["mita_proposal", "user_changed", "stated", "proposed", "history"]
     window_id: Optional[str] = None
+    period: Optional[Literal["proposed", "kept", "own"]] = Field(
+        default=None,
+        description=(
+            "For a period: proposed (MITA suggests it; nothing confirmed), kept "
+            "(MITA's period the user accepted) or own (the user's own dates or "
+            "amounts). Null for a dated purchase."
+        ),
+    )
+    line_planned: Optional[Money] = Field(
+        default=None,
+        pattern=MONEY_PATTERN,
+        description="The budget line's monthly limit (its plan for the month).",
+    )
+    line_left_this_month: Optional[Money] = Field(
+        default=None,
+        pattern=MONEY_PATTERN,
+        description="What is left of the line this month (all its periods together).",
+    )
 
 
 class SpendingNowLimitOut(_Out):
@@ -3023,7 +3083,21 @@ class SpendingNowOut(_Out):
     )
     bills_due_soon: List[SpendingNowBillOut]
     average: Optional[SpendingNowAverageOut] = Field(
-        description="A reference with its own divisor and dates — never added to available_now."
+        description=(
+            "Only when the user asked for an average (include_average): a "
+            "reference with its own divisor and dates — never added to "
+            "available_now. Null otherwise."
+        )
+    )
+    say: List[str] = Field(
+        default_factory=list,
+        description=(
+            "What MITA says about today — the same sentences as "
+            "show_financial_calendar and get_calendar_month.today_summary, e.g. "
+            "'MITA suggests <amount> for <budget> through <date>. Your monthly "
+            "<budget> limit is <limit>.' Say them as they are; empty without a "
+            "saved plan."
+        ),
     )
     balance_known: bool = Field(
         description="False: MITA does not see the user's bank balance or cash."
@@ -3097,6 +3171,28 @@ class CalendarMonthOut(_Out):
             "or the user's own. Null for an ended month or a month without a plan."
         ),
     )
+    averages: Literal["omitted", "included"] = Field(
+        default="omitted",
+        description=(
+            "omitted (default): every average a day (left_per_day, "
+            "left_per_week, pace_per_day, planned_per_day, flexible_per_day, "
+            "average_per_day) is null — MITA never offers a budget divided by "
+            "days; included: the user asked for an average (include_averages), "
+            "analytics only, never what to spend on a date."
+        ),
+    )
+    today_summary: Optional[List[str]] = Field(
+        default=None,
+        description=(
+            "What MITA says about today, the same sentences as "
+            "show_financial_calendar's text and get_spending_now.say: the "
+            "periods open today (what is left in each until its last date, with "
+            "the budget's monthly limit — never an amount for today alone and "
+            "never added to that limit), purchases dated today, money held from "
+            "periods that ended, monthly limits with no dates, reserves and what "
+            "changes next. Null unless this is the current month with a saved plan."
+        ),
+    )
 
 
 class CalendarViewOut(_Out):
@@ -3115,8 +3211,25 @@ class CalendarViewOut(_Out):
     reminders: List[CalendarBillOut] = Field(
         description="get_calendar_month reminders: bills due soon, due today or past due and not paid."
     )
+    today_summary: Optional[List[str]] = Field(
+        default=None,
+        description=(
+            "What MITA says about today, the same sentences as "
+            "show_financial_calendar's text and get_spending_now.say: the "
+            "periods open today (what is left in each until its last date, with "
+            "the budget's monthly limit — never an amount for today alone and "
+            "never added to that limit), purchases dated today, money held from "
+            "periods that ended, monthly limits with no dates, reserves and what "
+            "changes next. Null unless this is the current month with a saved plan."
+        ),
+    )
     shown: str = Field(
-        description="What the user now sees. The figures on screen are MITA's, not the arguments'."
+        description=(
+            "What MITA sent to be shown. MITA cannot see whether the host drew "
+            "it: if the calendar does not appear, show it again or read "
+            "get_calendar_month — never save again. The figures are MITA's, "
+            "not the arguments'."
+        )
     )
     notes: List[str]
 

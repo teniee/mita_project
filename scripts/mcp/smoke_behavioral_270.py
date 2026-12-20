@@ -186,7 +186,8 @@ async def run(base: str, database_url: Optional[str]) -> None:
                 == D(freed["total"]),
             )
             saved = await s.call(
-                "save_monthly_budget", {"draft_token": draft["draft_token"]}
+                "save_monthly_budget",
+                {"draft_token": draft["draft_token"], "preliminary_confirmed": True},
             )
             check("the reviewed month saved", saved["status"] == "saved")
 

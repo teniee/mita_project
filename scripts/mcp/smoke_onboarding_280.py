@@ -312,7 +312,9 @@ async def run(base: str, database_url: Optional[str], expect: bool = False) -> N
                 calendar["plan_status"],
             )
             saved = await call(
-                a, "save_monthly_budget", {"draft_token": a_draft["draft_token"]}
+                a,
+                "save_monthly_budget",
+                {"draft_token": a_draft["draft_token"], "preliminary_confirmed": True},
             )
             check(
                 "the reviewed plan is saved after the yes", saved["status"] == "saved"

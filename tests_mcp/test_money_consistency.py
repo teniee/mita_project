@@ -254,13 +254,24 @@ async def look(
     args = {"year": 2026, "month": month}
     status = structured(await m.call(token, "get_budget_status", args))
     forecast = structured(await m.call(token, "get_budget_forecast", args))
-    cal = structured(await m.call(token, "get_calendar_month", args))
+    default = structured(await m.call(token, "get_calendar_month", args))
+    # The averages a day are analytics, read only on request (owner brief
+    # 2026-12-20, §1: never a budget divided by days by default). The checks
+    # below compare them with the forecast, so this read asks for them; the
+    # default read must leave them out and be otherwise the same month.
+    cal = structured(
+        await m.call(token, "get_calendar_month", {**args, "include_averages": True})
+    )
     view = structured(await m.call(token, "show_financial_calendar", args))
     rows = await plan_rows(connection, user, month)
     summary = cal["summary"]
+    assert (default["averages"], cal["averages"]) == ("omitted", "included")
+    for key in AVERAGE_FIELDS:
+        assert default["summary"][key] is None, key
+    assert without_averages(default) == without_averages(cal)
 
     # The render tool and the data tool are one calculation.
-    assert view["summary"] == summary
+    assert view["summary"] == default["summary"]
     assert view["plan_status"] == cal["plan_status"] == status["plan_status"]
     # Spending is the ledger everywhere.
     assert status["total_spent"] == summary["total_spent"]
@@ -354,6 +365,35 @@ async def look(
         assert status["today"]["everyday_planned"] == cal_today["planned_everyday"]
         assert status["today"]["everyday_spent"] == cal_today["spent_everyday"]
     return Look(status, forecast, cal, view, rows)
+
+
+# Daily averages: in get_calendar_month only with include_averages
+AVERAGE_FIELDS = (
+    "average_per_day",
+    "flexible_per_day",
+    "flexible_per_day_rounded",
+    "flexible_per_day_capped",
+)
+LINE_AVERAGE_FIELDS = (
+    "left_per_day",
+    "left_per_day_rounded",
+    "left_per_week",
+    "pace_per_day",
+    "planned_per_day",
+)
+
+
+def without_averages(month: dict) -> dict:
+    """The month as the model gets it by default (no averages)."""
+    out = {k: v for k, v in month.items() if k not in ("averages",)}
+    out["summary"] = {
+        k: v for k, v in month["summary"].items() if k not in AVERAGE_FIELDS
+    }
+    out["categories"] = [
+        {k: v for k, v in line.items() if k not in LINE_AVERAGE_FIELDS}
+        for line in month.get("categories", [])
+    ]
+    return out
 
 
 def money(look: Look, *keys: str) -> Tuple[str, ...]:
@@ -1029,7 +1069,9 @@ async def test_f8_review_month(mcp, seed, connection):
     )
     structured(
         await m.call(
-            token, "save_monthly_budget", {"draft_token": preview["draft_token"]}
+            token,
+            "save_monthly_budget",
+            {"draft_token": preview["draft_token"], "preliminary_confirmed": True},
         )
     )
     structured(

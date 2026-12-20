@@ -54,6 +54,7 @@ from app.mcp.schemas import (
     WindowLineOut,
     WindowOut,
 )
+from app.mcp.today_words import today_sentences
 from app.services.core.engine import spending_rhythm as rhythm_engine
 from app.services.obligation_lines import is_bill_key
 
@@ -553,9 +554,16 @@ NOTE_MONTH_ENDED = "The month has ended, so there is no daily average for it."
 WIDGET_PAYLOAD_VERSION = 3
 
 
-def calendar_summary_out(cal: CalendarMonth) -> CalendarSummaryOut:
+def calendar_summary_out(
+    cal: CalendarMonth, averages: bool = False
+) -> CalendarSummaryOut:
+    """The month's summary. ``averages``: the averages a day
+    (``average_per_day``, ``flexible_per_day``) only when the user asked for
+    an average, or for the component (its "Daily average" switch, off by
+    default); otherwise null — never a budget divided by days by default
+    (owner brief 2026-12-20, §1)."""
     planned = cal.plan_generated
-    flexible_day = cal.flexible_per_day if planned else None
+    flexible_day = cal.flexible_per_day if planned and averages else None
     forecast = cal.forecast
     month_open = cal.position != "past"
     left = (
@@ -584,7 +592,7 @@ def calendar_summary_out(cal: CalendarMonth) -> CalendarSummaryOut:
         left_to_spend=optional_money(left),
         average_per_day=(
             optional_money(forecast.safe_daily_limit)
-            if forecast is not None and month_open
+            if forecast is not None and month_open and averages
             else None
         ),
         days_elapsed=sum(1 for d in cal.days if d.kind != "future"),
@@ -610,7 +618,9 @@ def calendar_summary_out(cal: CalendarMonth) -> CalendarSummaryOut:
             if flexible_day is not None
             else None
         ),
-        flexible_per_day_capped=cal.flexible_per_day_capped if planned else None,
+        flexible_per_day_capped=(
+            cal.flexible_per_day_capped if planned and averages else None
+        ),
     )
 
 
@@ -661,9 +671,10 @@ def _day_out(day) -> CalendarDayOut:
     )
 
 
-def _line_out(line) -> CalendarLineOut:
-    per_day, per_week = line.guidance()
+def _line_out(line, averages: bool = False) -> CalendarLineOut:
+    per_day, per_week = line.guidance() if averages else (None, None)
     flexible = line.spending_type == "flexible"
+    analytics = flexible and averages
     return CalendarLineOut(
         category=line.key,
         category_label=line.label,
@@ -690,8 +701,8 @@ def _line_out(line) -> CalendarLineOut:
         purchase_dates_stated=(
             line.purchase_dates_stated if line.spending_type == "planned" else None
         ),
-        pace_per_day=optional_money(line.pace_per_day if flexible else None),
-        planned_per_day=optional_money(line.planned_per_day if flexible else None),
+        pace_per_day=optional_money(line.pace_per_day if analytics else None),
+        planned_per_day=optional_money(line.planned_per_day if analytics else None),
         pace_status=line.pace_status,  # type: ignore[arg-type]
         days_until_exhausted=line.days_until_exhausted if flexible else None,
     )
@@ -1017,8 +1028,13 @@ def windows_out(ctx: UserContext, cal: CalendarMonth) -> Optional[CalendarWindow
 
 
 def calendar_month_out(
-    ctx: UserContext, cal: CalendarMonth, refs: Optional[Mapping] = None
+    ctx: UserContext,
+    cal: CalendarMonth,
+    refs: Optional[Mapping] = None,
+    *,
+    averages: bool = False,
 ) -> CalendarMonthOut:
+    summary = today_sentences(cal, ctx.currency)
     return CalendarMonthOut(
         year=cal.year,
         month=cal.month,
@@ -1028,8 +1044,12 @@ def calendar_month_out(
         today=cal.today,
         plan_status="generated" if cal.plan_generated else "not_generated",
         method=CALENDAR_METHOD,
-        summary=calendar_summary_out(cal),
-        categories=[_line_out(line) for line in cal.lines],
+        summary=calendar_summary_out(cal, averages),
+        averages="included" if averages else "omitted",
+        today_summary=(
+            summary if cal.plan_generated and cal.position == "current" else None
+        ),
+        categories=[_line_out(line, averages) for line in cal.lines],
         days=[_day_out(day) for day in cal.days],
         bills=[_bill_out(bill, refs) for bill in cal.bills],
         reminders=[_bill_out(bill, refs) for bill in cal.reminders],
@@ -1068,7 +1088,11 @@ def calendar_widget_payload(
         "version": WIDGET_PAYLOAD_VERSION,
         # Version 3: the month as get_calendar_month returns it, suggestions
         # included (component v6 draws them once the model passed review).
-        "month": calendar_month_out(ctx, cal, refs).model_dump(mode="json"),
+        # the component's own copy keeps the averages for its "Daily
+        # average" switch (off by default); the model's copy leaves them out
+        "month": calendar_month_out(ctx, cal, refs, averages=True).model_dump(
+            mode="json"
+        ),
         "day_lines": day_lines,
         "bill_lines": [bill.line for bill in cal.bills],
     }
@@ -1093,6 +1117,11 @@ def calendar_view_out(
         focus_date=focus_date,
         category=category,
         summary=calendar_summary_out(cal),
+        today_summary=(
+            today_sentences(cal, ctx.currency)
+            if cal.plan_generated and cal.position == "current"
+            else None
+        ),
         reminders=[_bill_out(bill, refs) for bill in cal.reminders],
         shown=shown,
         notes=list(notes) + _calendar_notes(ctx, cal),

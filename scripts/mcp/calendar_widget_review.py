@@ -195,7 +195,9 @@ def seed(mcp: McpBridge, today: date) -> None:
     for month in (today.strftime("%Y-%m"), nxt.strftime("%Y-%m")):
         preview = mcp.ok("preview_monthly_budget", {"month": month})
         token = preview["structuredContent"]["draft_token"]
-        mcp.ok("save_monthly_budget", {"draft_token": token})
+        mcp.ok(
+            "save_monthly_budget", {"draft_token": token, "preliminary_confirmed": True}
+        )
     mcp.ok(
         "create_savings_goal",
         {

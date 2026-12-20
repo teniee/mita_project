@@ -176,7 +176,9 @@ async def test_saved_plan_is_exactly_the_reviewed_plan(
     preview = structured(await m.call(token, "preview_monthly_budget", {}))
     saved = structured(
         await m.call(
-            token, "save_monthly_budget", {"draft_token": preview["draft_token"]}
+            token,
+            "save_monthly_budget",
+            {"draft_token": preview["draft_token"], "preliminary_confirmed": True},
         )
     )
     assert saved["status"] == "saved" and saved["month"] == "2026-10"
@@ -251,11 +253,19 @@ async def test_saving_the_same_draft_twice_changes_nothing(m, ana, connection):
     token = m.token(ana)
     draft = structured(await m.call(token, "preview_monthly_budget", {}))["draft_token"]
     first = structured(
-        await m.call(token, "save_monthly_budget", {"draft_token": draft})
+        await m.call(
+            token,
+            "save_monthly_budget",
+            {"draft_token": draft, "preliminary_confirmed": True},
+        )
     )
     rows = await plan_rows(connection, ana)
     again = structured(
-        await m.call(token, "save_monthly_budget", {"draft_token": draft})
+        await m.call(
+            token,
+            "save_monthly_budget",
+            {"draft_token": draft, "preliminary_confirmed": True},
+        )
     )
     assert (first["status"], again["status"]) == ("saved", "already_saved")
     assert await plan_rows(connection, ana) == rows
@@ -280,11 +290,17 @@ async def test_forged_foreign_and_expired_drafts_are_refused(
         ("not-a-draft-token", token),
         (draft, m.token(bob)),  # Ana's draft in Bob's hands
     ):
-        result = await m.call(who, "save_monthly_budget", {"draft_token": bogus})
+        result = await m.call(
+            who,
+            "save_monthly_budget",
+            {"draft_token": bogus, "preliminary_confirmed": True},
+        )
         assert result.is_error and INVALID_DRAFT in result.content[0].text
     later = mcp.at(NOW + budget_draft.DRAFT_TTL + timedelta(minutes=1))
     expired = await later.call(
-        later.token(ana), "save_monthly_budget", {"draft_token": draft}
+        later.token(ana),
+        "save_monthly_budget",
+        {"draft_token": draft, "preliminary_confirmed": True},
     )
     assert expired.is_error and EXPIRED_DRAFT in expired.content[0].text
     assert (
@@ -297,7 +313,11 @@ async def test_changed_inputs_invalidate_the_preview(m, ana, connection):
     token = m.token(ana)
     draft = structured(await m.call(token, "preview_monthly_budget", {}))["draft_token"]
     await m.call(token, "update_financial_profile", {"monthly_net_income": 2600})
-    result = await m.call(token, "save_monthly_budget", {"draft_token": draft})
+    result = await m.call(
+        token,
+        "save_monthly_budget",
+        {"draft_token": draft, "preliminary_confirmed": True},
+    )
     assert result.is_error and CHANGED_DRAFT in result.content[0].text
     assert await plan_rows(connection, ana) == []
 
@@ -311,7 +331,11 @@ async def test_recording_an_expense_does_not_invalidate_the_preview(m, ana, conn
         {"amount": "36.80", "category": "groceries", "idempotency_key": new_key()},
     )
     saved = structured(
-        await m.call(token, "save_monthly_budget", {"draft_token": draft})
+        await m.call(
+            token,
+            "save_monthly_budget",
+            {"draft_token": draft, "preliminary_confirmed": True},
+        )
     )
     assert saved["status"] == "saved"
     # The expense is accrued against the newly saved plan.
@@ -343,7 +367,9 @@ async def test_replacing_a_plan_keeps_goal_reservations_and_reaccrues_spend(
     )
     saved = structured(
         await m.call(
-            token, "save_monthly_budget", {"draft_token": preview["draft_token"]}
+            token,
+            "save_monthly_budget",
+            {"draft_token": preview["draft_token"], "preliminary_confirmed": True},
         )
     )
     assert saved["status"] == "replaced"
@@ -380,7 +406,11 @@ async def test_next_month_can_be_planned_but_not_later_or_earlier(m, ana, connec
     )
     assert nxt["month"] == "2026-11" and nxt["days_remaining"] is None
     saved = structured(
-        await m.call(token, "save_monthly_budget", {"draft_token": nxt["draft_token"]})
+        await m.call(
+            token,
+            "save_monthly_budget",
+            {"draft_token": nxt["draft_token"], "preliminary_confirmed": True},
+        )
     )
     assert saved["month"] == "2026-11"
     for bad in ("2026-12", "2026-09", "2026-13"):
@@ -398,7 +428,9 @@ async def test_a_draft_cannot_be_saved_after_its_month_ended(mcp, ana, connectio
         datetime(2026, 10, 31, 22, 10, tzinfo=timezone.utc)
     )  # 1 Nov in Sofia
     result = await after.call(
-        after.token(ana), "save_monthly_budget", {"draft_token": draft}
+        after.token(ana),
+        "save_monthly_budget",
+        {"draft_token": draft, "preliminary_confirmed": True},
     )
     assert result.is_error and "current month" in result.content[0].text
     assert await plan_rows(connection, ana) == []
@@ -576,13 +608,17 @@ async def test_budget_writes_are_isolated_and_need_the_write_scope(
         await m.call(token, "preview_monthly_budget", {})
     )  # read scope suffices
     denied = await m.call(
-        token, "save_monthly_budget", {"draft_token": preview["draft_token"]}
+        token,
+        "save_monthly_budget",
+        {"draft_token": preview["draft_token"], "preliminary_confirmed": True},
     )
     assert denied.structured_content["error"]["category"] == "forbidden"
     full = m.token(ana)
     structured(
         await m.call(
-            full, "save_monthly_budget", {"draft_token": preview["draft_token"]}
+            full,
+            "save_monthly_budget",
+            {"draft_token": preview["draft_token"], "preliminary_confirmed": True},
         )
     )
     assert await plan_rows(connection, bob) == bob_plan_before

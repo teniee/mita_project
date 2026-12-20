@@ -947,6 +947,16 @@ def build_calendar(
         for (day, code), amount in planned.items():
             if kinds.get(code) == "planned":
                 held_on[line_key(code, buckets)][day] += amount
+        started = plan_start(year, month, plan_saved_on)
+
+        def before_start(key: str) -> Decimal:
+            if started is None:
+                return ZERO
+            return sum(
+                (a for (day, k), a in spent_on.items() if k == key and day < started),
+                ZERO,
+            )
+
         items = [
             LineInput(
                 line=line.key,
@@ -966,13 +976,14 @@ def build_calendar(
                     if line.spending_type == "planned"
                     else ()
                 ),
+                started=started,
+                spent_before_start=before_start(line.key),
             )
             for line in lines
             if line.group == GROUP_EVERYDAY and line.planned > ZERO
         ]
         limit = forecast.left_to_spend if forecast is not None else None
         suggestions = month_suggestions(items, year, month, today, limit)
-        started = plan_start(year, month, plan_saved_on)
         windows = _windows(
             suggestions,
             items,
@@ -983,6 +994,9 @@ def build_calendar(
             today,
             started,
             pay_days,
+            laid_out=frozenset(
+                line.key for line in lines if line.spending_type == "legacy"
+            ),
         )
     return CalendarMonth(
         year=year,
@@ -1013,12 +1027,15 @@ def _windows(
     today: date,
     started: Optional[date] = None,
     pay_days: Sequence[int] = (),
+    laid_out: frozenset = frozenset(),
 ) -> MonthWindows:
     """Windows for the everyday lines the suggestions hold with no date
     because MITA does not know how often the user spends on them: never for a
-    line with stated days or a habit, never for a reserve. MITA's proposals
-    start on ``started`` (the day the month's plan was first saved), never
-    before the plan existed."""
+    line with stated days or a habit, never for a reserve, and never for a
+    line of a legacy month (``laid_out``: its stored layout is already on
+    every date, so periods would show the same money twice — owner brief
+    2026-12-20). MITA's proposals start on ``started`` (the day the month's
+    plan was first saved), never before the plan existed."""
     by_line = {item.line: item for item in items}
     inputs = []
     for line in suggestions.lines:
@@ -1026,6 +1043,8 @@ def _windows(
             continue  # dated: the user's days or their own habit
         if line.held_reason not in (HELD_NO_CADENCE, None):
             continue  # a reserve
+        if line.line in laid_out:
+            continue  # a legacy month's layout: on its dates already
         item = by_line.get(line.line)
         if item is None:
             continue

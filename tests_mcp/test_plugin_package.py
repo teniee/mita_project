@@ -353,6 +353,14 @@ def test_skill_names_only_published_tools():
         "left_per_day",  # a field of a calendar line (an average)
         "average_per_day",  # a field of the calendar's summary (an average)
         "flexible_per_day",  # a field of the calendar's summary (an average)
+        # owner brief 2026-12-20, §1-§2
+        "say",  # a field of get_spending_now's result
+        "today_summary",  # a field of get_calendar_month's result
+        "include_averages",  # an argument of get_calendar_month / the preview
+        "planned_per_day",  # a field of a calendar line (analytics only)
+        "preliminary_confirmed",  # an argument of save_monthly_budget
+        "open_topics",  # a field of the preview's personalization
+        "save_needs_choice",  # a field of the preview's personalization
     }
     assert named and named <= set(PUBLISHED_TOOLS), named - set(PUBLISHED_TOOLS)
 

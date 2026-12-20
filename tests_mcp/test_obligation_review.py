@@ -63,7 +63,10 @@ async def account(mcp, seed, *, rent_amount="700.00", name="Rent"):
 async def saved_december(m, token):
     draft = await call(m, token, "preview_monthly_budget")
     saved = await call(
-        m, token, "save_monthly_budget", {"draft_token": draft["draft_token"]}
+        m,
+        token,
+        "save_monthly_budget",
+        {"draft_token": draft["draft_token"], "preliminary_confirmed": True},
     )
     assert saved["status"] in ("saved", "replaced"), saved
     return draft
@@ -184,7 +187,10 @@ async def test_not_mine_keeps_the_saved_reserve_until_a_corrected_plan(mcp, seed
     assert corrected["fixed_obligations_total"] == "0.00"
     assert corrected["fixed_obligations"] == []
     await call(
-        m, token, "save_monthly_budget", {"draft_token": corrected["draft_token"]}
+        m,
+        token,
+        "save_monthly_budget",
+        {"draft_token": corrected["draft_token"], "preliminary_confirmed": True},
     )
     assert await held(m, token) == "0.00"
 

@@ -394,7 +394,10 @@ async def test_the_reference_profile_keeps_its_five_kinds_of_money_apart(mcp, se
     assert draft["savings_allocation"] == "500.00"
     assert draft["unallocated"] == "380.00"
     saved = await call(
-        m2, token, "save_monthly_budget", {"draft_token": draft["draft_token"]}
+        m2,
+        token,
+        "save_monthly_budget",
+        {"draft_token": draft["draft_token"], "preliminary_confirmed": True},
     )
     assert saved["status"] == "saved"
 

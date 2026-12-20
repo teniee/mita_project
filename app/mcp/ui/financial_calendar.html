@@ -371,9 +371,9 @@ h1,h2,h3,p,dl,dd,ul{margin:0}
 .next{margin-top:10px;font-size:13px;line-height:1.5;color:var(--color-text-primary)}
 .next .sdot{margin:0 7px 1px 0}
 .sugg .note{margin-top:6px}
-.sugg details.held{margin-top:10px;font-size:13px;color:var(--color-text-secondary)}
-.sugg details.held summary{cursor:pointer;padding:7px 0;font-weight:650;color:var(--color-text-primary)}
-.sugg details.held summary::marker{color:var(--color-text-secondary)}
+.sugg details.held,.sugg details.before-start{margin-top:10px;font-size:13px;color:var(--color-text-secondary)}
+.sugg details.held summary,.sugg details.before-start summary{cursor:pointer;padding:7px 0;font-weight:650;color:var(--color-text-primary)}
+.sugg details.held summary::marker,.sugg details.before-start summary::marker{color:var(--color-text-secondary)}
 .todaybox{margin-top:12px;padding:12px 14px;border-radius:var(--border-radius-lg);background:var(--color-background-secondary)}
 .todaybox h2,.iday h2{font-size:12px;font-weight:750;color:var(--color-text-secondary);text-transform:uppercase;letter-spacing:.05em}
 .todaybox .billrows li,.iday .billrows li{padding:7px 0}
@@ -1256,10 +1256,55 @@ button.mcell:focus-visible{outline:3px solid #6B73FF;outline-offset:1px}
     if (!all) return null;
     return all.lines.filter(function (l) { return l.category === key; })[0] || null;
   }
+  // Budgets whose money is shown where it is, never again as "no date yet"
+  // (owner brief 2026-12-20, §1): split into periods, kept by the user as a
+  // monthly limit with no dates or with no periods, or laid out on every
+  // date by a legacy month. The same money is never listed twice.
+  function placedElsewhere(month) {
+    var periods = periodsOf(month);
+    var keys = periods ? periods.lines.map(function (l) { return l.line; }).concat(periods.limit_only, periods.rejected) : [];
+    (month.categories || []).forEach(function (c) { if (c.spending_type === "legacy") keys.push(c.category); });
+    return keys;
+  }
   function heldLines(month) {
     var all = suggestionsOf(month);
     if (!all) return [];
-    return all.lines.filter(function (l) { return cents(l.held) > 0 && (!state.filter || l.category === state.filter); });
+    var elsewhere = placedElsewhere(month);
+    return all.lines.filter(function (l) { return cents(l.held) > 0 && l.held_reason !== "before_plan_start" && elsewhere.indexOf(l.category) < 0 && (!state.filter || l.category === state.filter); });
+  }
+  function joinNames(names) {
+    if (names.length <= 2) return names.join(" and ");
+    return names.slice(0, -1).join(", ") + " and " + names[names.length - 1];
+  }
+  // A plan begun mid-month (owner brief 2026-12-20, §3): what a planned
+  // budget's purchase dates before it hold — made or not, MITA does not know,
+  // and never moves that money onto the dates ahead. Not "no date yet": the
+  // dates passed before the plan began. The same facts as the chat
+  // (today_words.before_start_questions): the plan's first day, those dates
+  // of the budget's purchase dates, the money held for them.
+  function beforeStart(month) {
+    var all = suggestionsOf(month);
+    var periods = periodsOf(month);
+    var start = periods && periods.plan_started_on;
+    if (!all || !start) return [];
+    var found = [];
+    all.lines.forEach(function (l) {
+      if (l.held_reason !== "before_plan_start" || cents(l.held) <= 0) return;
+      if (state.filter && l.category !== state.filter) return;
+      var line = lineByKey(l.category);
+      var purchases = (line && line.purchases) || [];
+      var days = purchases.map(function (p) { return p.date; }).filter(function (d) { return d < start; }).sort();
+      if (!days.length) return;
+      found.push({ held: l, start: start, days: days, count: purchases.length });
+    });
+    return found;
+  }
+  function beforeStartDays(item) {
+    return joinNames(item.days.map(function (d) { return periodDate.format(parseDate(d)); }));
+  }
+  function beforeStartText(item, cur) {
+    var one = item.days.length === 1;
+    return item.held.category_label + ": this month's plan began on " + periodDate.format(parseDate(item.start)) + ", after " + item.days.length + " of its " + item.count + " purchase dates (" + beforeStartDays(item) + "). MITA does not know whether " + (one ? "that purchase was" : "those purchases were") + " made, so " + money(item.held.held, cur) + " is held for " + (one ? "it" : "them") + " and never moved onto the dates ahead by MITA. If " + (one ? "it was" : "they were") + " made, record " + (one ? "it" : "them") + "; if not, tell MITA which days are still ahead.";
   }
 
   // ---------------------------------------------------------------------
@@ -1298,14 +1343,24 @@ button.mcell:focus-visible{outline:3px solid #6B73FF;outline-offset:1px}
     var line = lineByKey(key);
     return line ? line.category_label : key;
   }
-  function periodRows(list, cur, withLabel) {
+  function periodLine(key) {
+    var all = periodsOf(state.payload.month);
+    return all ? all.lines.filter(function (l) { return l.line === key; })[0] || null : null;
+  }
+  // ``monthly``: today's rows also say the budget's monthly limit, as the
+  // chat does — "MITA suggests <amount> for <budget> through <date>. Your
+  // monthly <budget> limit is <amount>." A period's money is what is left in it until
+  // its last date: never for today alone, never added to the limit.
+  function periodRows(list, cur, withLabel, monthly) {
     var rows = el("ul", { class: "prows" });
     list.forEach(function (w) {
       var ended = w.status === "closed";
+      var line = monthly ? periodLine(w.line) : null;
+      var limit = line ? " · monthly limit " + money(line.planned, cur) + (cents(line.spent) > 0 ? ", " + money(cents(line.remaining) < 0 ? "0.00" : line.remaining, cur) + " left this month" : "") : "";
       rows.appendChild(el("li", { class: ended ? "closed" : null, "data-window": w.window_id }, [
         el("span", { class: "nm", text: (withLabel ? w.line_label + " · " : "") + periodRange(w) }),
         el("span", { class: "amtc num", text: ended ? "ended" : money(w.remaining, cur) + " left" }),
-        el("span", { class: "sub", text: periodWho(w) + " · " + money(w.original_allocation, cur) + " for the period" + (cents(w.spent_in_window) > 0 ? ", spent " + money(w.spent_in_window, cur) : "") + (cents(w.over) > 0 ? ", " + money(w.over, cur) + " over its share" : "") + (ended ? "" : " · until " + dayShort.format(parseDate(w.local_end))) })
+        el("span", { class: "sub", text: periodWho(w) + " · " + money(w.original_allocation, cur) + " for the period" + (cents(w.spent_in_window) > 0 ? ", spent " + money(w.spent_in_window, cur) : "") + (cents(w.over) > 0 ? ", " + money(w.over, cur) + " over its share" : "") + (ended ? "" : " · until " + dayShort.format(parseDate(w.local_end))) + limit })
       ]));
     });
     return rows;
@@ -1360,6 +1415,7 @@ button.mcell:focus-visible{outline:3px solid #6B73FF;outline-offset:1px}
     return "from your own records" + (times ? " (about " + plural(times, "time", "times") + " a month)" : "");
   }
   function heldWhy(line) {
+    if (line.held_reason === "before_plan_start") return "held for its purchase dates before this month's plan began";
     if (line.held_reason === "reserve") return "kept as a reserve, with no date";
     if (line.held_reason === "over_safe_to_spend") return "more than is safe to spend now";
     if (line.held_reason === "no_occasion_left") return "no day of it left this month";
@@ -1383,8 +1439,7 @@ button.mcell:focus-visible{outline:3px solid #6B73FF;outline-offset:1px}
   function undated(month) {
     var all = suggestionsOf(month);
     if (!all) return [];
-    var periods = periodsOf(month);
-    var answered = periods ? periods.lines.map(function (l) { return l.line; }).concat(periods.limit_only, periods.rejected) : [];
+    var answered = placedElsewhere(month);
     return all.lines.filter(function (l) {
       return cents(l.held) > 0 && l.held_reason === "no_cadence" && answered.indexOf(l.category) < 0 && (!state.filter || l.category === state.filter);
     });
@@ -1748,6 +1803,61 @@ button.mcell:focus-visible{outline:3px solid #6B73FF;outline-offset:1px}
     });
     return list;
   }
+  // The rest of what MITA says about today, the same facts as the chat
+  // (get_calendar_month.today_summary, get_spending_now.say): why nothing
+  // is dated, money held from periods that ended or for bills first, the
+  // user's choices, reserves, a legacy month's layout and the next periods.
+  // Sums of MITA's own cents only.
+  function todayFacts(month, box, items, openToday) {
+    var cur = month.currency;
+    var periods = periodsOf(month);
+    var visible = function (key) { return !state.filter || key === state.filter; };
+    var lines = periods ? periods.lines.filter(function (l) { return visible(l.line); }) : [];
+    var named = state.filter && lineByKey(state.filter) ? " for " + lineByKey(state.filter).category_label : "";
+    var datedThisMonth = nextSuggestions(month, 1, null).length > 0;
+    if (!items.length && lines.length && !datedThisMonth) {
+      box.appendChild(el("p", { class: "note", id: "today-why", text: "No purchase has a date this month: no days were named for " + (state.filter ? "this budget" : "these budgets") + ", so MITA splits " + (state.filter ? "it" : "them") + " into periods instead." }));
+    } else if (!items.length && !openToday.length) {
+      box.appendChild(el("p", { class: "note", id: "today-none", text: "Nothing is dated today and no period is open today" + named + "." }));
+    }
+    var ended = lines.filter(function (l) { return cents(l.held) > 0; });
+    if (ended.length) {
+      var heldTotal = ended.reduce(function (sum, l) { return sum + cents(l.held); }, 0);
+      box.appendChild(el("p", { class: "note", id: "today-held", text: moneyCents(heldTotal, cur) + " left from periods that ended (" + joinNames(ended.map(function (l) { return l.line_label; })) + ") is held: MITA does not assume it is still on hand. Tell MITA if you spent it." }));
+    }
+    beforeStart(month).forEach(function (item) {
+      box.appendChild(el("p", { class: "note", "data-before-start": item.held.category, text: beforeStartText(item, cur) }));
+    });
+    var withheld = lines.reduce(function (sum, l) { return sum + cents(l.withheld); }, 0);
+    if (withheld > 0) {
+      box.appendChild(el("p", { class: "note", id: "today-withheld", text: "Bills not paid yet and savings come first, so " + moneyCents(withheld, cur) + " of " + (state.filter ? "this budget" : "these budgets") + " is held for them and is not in the periods." }));
+    }
+    if (periods) {
+      var left = function (key) { var line = lineByKey(key); return line ? money(cents(line.remaining) < 0 ? "0.00" : line.remaining, cur) : ""; };
+      periods.limit_only.filter(visible).forEach(function (key) {
+        box.appendChild(el("p", { class: "note", "data-choice": "limit_only", text: lineLabel(key) + ": a monthly limit with no dates, as you chose — " + left(key) + " left this month." }));
+      });
+      periods.rejected.filter(visible).forEach(function (key) {
+        box.appendChild(el("p", { class: "note", "data-choice": "rejected", text: lineLabel(key) + ": no periods this month, as you chose — " + left(key) + " left this month." }));
+      });
+    }
+    var legacy = (month.categories || []).filter(function (c) { return c.spending_type === "legacy" && c.group === "everyday" && cents(c.planned) > 0 && visible(c.category); });
+    if (legacy.length) {
+      box.appendChild(el("p", { class: "note", id: "today-legacy", text: joinNames(legacy.map(function (c) { return c.category_label; })) + ": this month was laid out before MITA asked how you spend, so its plan keeps an amount on every date for " + (legacy.length === 1 ? "it" : "them") + ". Saving the month again replaces that with what you say." }));
+    }
+    var all = suggestionsOf(month);
+    var reserves = all ? all.lines.filter(function (l) { return cents(l.held) > 0 && l.held_reason === "reserve" && visible(l.category); }) : [];
+    if (reserves.length) {
+      var kept = reserves.reduce(function (sum, l) { return sum + cents(l.held); }, 0);
+      box.appendChild(el("p", { class: "note", id: "today-reserves", text: joinNames(reserves.map(function (l) { return l.category_label; })) + ": kept as a reserve with no date (" + moneyCents(kept, cur) + ")." }));
+    }
+    var ahead = periodItems(month).filter(function (w) { return w.status !== "closed" && w.local_start > month.today; });
+    if (ahead.length) {
+      var first = ahead.reduce(function (min, w) { return w.local_start < min ? w.local_start : min; }, ahead[0].local_start);
+      var starting = ahead.filter(function (w) { return w.local_start === first; }).sort(function (a, b) { return a.line_label < b.line_label ? -1 : a.line_label > b.line_label ? 1 : 0; });
+      box.appendChild(el("p", { class: "next", id: "next-periods", text: "Next: from " + periodDate.format(parseDate(first)) + ", " + starting.map(function (w) { return w.line_label + " " + money(w.remaining, cur) + " until " + periodDate.format(parseDate(w.local_end)); }).join("; ") + "." }));
+    }
+  }
   function todayBlock(month) {
     if (month.plan_status !== "generated" || month.month_position === "past" || !suggestionsOf(month)) return null;
     var cur = month.currency;
@@ -1760,13 +1870,11 @@ button.mcell:focus-visible{outline:3px solid #6B73FF;outline-offset:1px}
       var openToday = periodsOpenOn(month.today);
       if (items.length) box.appendChild(suggestionRows(items, dayOf(month, month.today), cur));
       if (openToday.length) {
-        var periodsToday = periodRows(openToday, cur, true);
+        var periodsToday = periodRows(openToday, cur, true, true);
         periodsToday.id = "today-periods";
         box.appendChild(periodsToday);
       }
-      if (!items.length && !openToday.length) {
-        box.appendChild(el("p", { class: "note", id: "today-none", text: "Nothing suggested for today" + (state.filter && lineByKey(state.filter) ? " in " + lineByKey(state.filter).category_label : "") + "." }));
-      }
+      todayFacts(month, box, items, openToday);
     }
     var next = nextSuggestions(month, 2, current ? month.today : null);
     if (next.length) {
@@ -2291,8 +2399,10 @@ button.mcell:focus-visible{outline:3px solid #6B73FF;outline-offset:1px}
       // A flexible budget: its month, and its average left per day said to
       // be an average — exact here (MITA's left_per_day); a cell may round it.
       var hasDay = state.guide && line.left_per_day !== null && line.left_per_day !== undefined;
+      var openPeriod = month.month_position === "current" ? periodsOpenOn(month.today)[0] : null;
       text = "flexible budget · spent " + money(line.spent, cur) + " of " + money(line.planned, cur) + " this month · " + left +
         (hasDay ? " · ≈ " + money(line.left_per_day, cur) + " a day on average" : "") + " · no purchase dates" +
+        (openPeriod ? " · " + periodWho(openPeriod) + " " + money(openPeriod.remaining, cur) + " until " + periodDate.format(parseDate(openPeriod.local_end)) : "") +
         (hasDay && guideCapped(month) ? " · all flexible budgets together ≈ " + money(month.summary.flexible_per_day, cur) + " a day (the safe average)" : "");
     } else {
       text = "spent " + money(line.spent, cur) + " of " + money(line.planned, cur) + " planned · " + left;
@@ -2775,6 +2885,23 @@ button.mcell:focus-visible{outline:3px solid #6B73FF;outline-offset:1px}
       section.appendChild(el("details", { class: "held" }, [
         el("summary", { text: "No date yet: " + plural(held.length, "budget", "budgets") + ", " + moneyCents(total, cur) }),
         rows
+      ]));
+    }
+    var before = beforeStart(month);
+    if (before.length) {
+      var kept = before.reduce(function (sum, item) { return sum + cents(item.held.held); }, 0);
+      var list = el("ul", { class: "billrows" });
+      before.forEach(function (item) {
+        var one = item.days.length === 1;
+        list.appendChild(el("li", null, [
+          el("span", { class: "nm" }, [catIcon(item.held.category), el("span", { text: item.held.category_label })]),
+          el("span", { class: "amtc num", text: money(item.held.held, cur) }),
+          el("span", { class: "sub" }, [el("span", { text: beforeStartDays(item) + ", before the plan began: if " + (one ? "it was" : "they were") + " made, record " + (one ? "it" : "them") + "; if not, tell MITA which days are still ahead." })])
+        ]));
+      });
+      section.appendChild(el("details", { class: "before-start" }, [
+        el("summary", { text: "Held for dates before your plan began: " + plural(before.length, "budget", "budgets") + ", " + moneyCents(kept, cur) }),
+        list
       ]));
     }
     return section;

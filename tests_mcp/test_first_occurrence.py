@@ -127,7 +127,10 @@ async def onboarded(mcp, seed, when: datetime, bills=BILLS) -> Account:
 
 async def saved_budget(a: Account, month: str) -> dict:
     draft = await a("preview_monthly_budget", {"month": month, "budget_lines": LINES})
-    saved = await a("save_monthly_budget", {"draft_token": draft["draft_token"]})
+    saved = await a(
+        "save_monthly_budget",
+        {"draft_token": draft["draft_token"], "preliminary_confirmed": True},
+    )
     assert saved["status"] in ("saved", "replaced")
     return draft
 
@@ -564,10 +567,15 @@ async def test_the_last_day_shows_what_is_left_today_never_0_a_day(mcp, seed):
     summary = calendar["summary"]
     assert summary["average_per_day"] is None
     assert summary["left_to_spend"] == "1115.00"
-    # the flexible budgets' average for today alone: what they hold, never
+    # no average a day unless asked (owner brief 2026-12-20, §1); asked, the
+    # flexible budgets' average for today alone is what they hold, never
     # more than what is left today
-    assert summary["flexible_per_day"] == "1115.00"
-    assert summary["flexible_per_day_capped"] is False
+    assert summary["flexible_per_day"] is None
+    asked = await a(
+        "get_calendar_month", {"year": 2026, "month": 11, "include_averages": True}
+    )
+    assert asked["summary"]["flexible_per_day"] == "1115.00"
+    assert asked["summary"]["flexible_per_day_capped"] is False
     shown = await a.raw("show_financial_calendar", {"year": 2026, "month": 11})
     assert "last day of the month" in shown.content[0].text
     assert "1115.00 left today" in shown.content[0].text

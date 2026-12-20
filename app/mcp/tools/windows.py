@@ -45,6 +45,7 @@ from app.mcp.serializers import (
     plan_revision,
     windows_out,
 )
+from app.mcp.today_words import before_start_questions, period_kind, today_sentences
 from app.mcp.tools.calendar import Month, Year, _match_category
 from app.mcp.tools.common import (
     NO_MONEY_MOVEMENT,
@@ -71,9 +72,12 @@ NOW_DESCRIPTION = (
     "it has to last until) and the purchases dated today, from their saved "
     "plan, after unpaid bills and savings — plus what they spent today and this "
     "month, the bills held and coming up, and the basis. Present available_now "
-    "with its items and their until dates; never add a daily average to it "
-    "(average is a separate reference with its own days and dates, only if the "
-    "user asks for an average). MITA does not see the user's bank balance: "
+    "with its items and their until dates, as say words them ('MITA suggests "
+    "<amount> for <budget> through <date>. Your monthly <budget> limit is "
+    "<limit>.'): a period's amount lasts until its date — never an amount for "
+    "today alone and never added to the monthly limit. Never add a daily "
+    "average to it (average is null unless the user asks for one: "
+    "include_average). MITA does not see the user's bank balance: "
     "available_now is what the plan leaves, not cash on hand — say so when it "
     "matters and ask the question it returns. Without a saved plan every budget "
     "figure is null and only what was spent is shown. " + READ_ONLY_DISCLAIMER
@@ -114,7 +118,7 @@ def _first(year: int, month: int) -> date:
     return date(year, month, 1)
 
 
-def _now_out(user_ctx, cal) -> SpendingNowOut:
+def _now_out(user_ctx, cal, include_average: bool = False) -> SpendingNowOut:
     today = cal.today
     spent_today = sum((d.spent for d in cal.days if d.day == today), ZERO)
     spent_month = sum((d.spent for d in cal.days), ZERO)
@@ -165,7 +169,11 @@ def _now_out(user_ctx, cal) -> SpendingNowOut:
     windows = cal.windows
     held_ended = ZERO
     if windows is not None:
+        by_line = {lw.line: lw for lw in windows.lines}
         for w in windows.on(today):
+            if w.status == "closed":
+                continue
+            lw = by_line[w.line]
             items.append(
                 SpendingNowItemOut(
                     line=w.line,
@@ -175,6 +183,9 @@ def _now_out(user_ctx, cal) -> SpendingNowOut:
                     until=w.end,
                     source=w.source,  # type: ignore[arg-type]
                     window_id=w.window_id,
+                    period=period_kind(w),  # type: ignore[arg-type]
+                    line_planned=money(lw.planned),
+                    line_left_this_month=money(lw.remaining),
                 )
             )
         held_ended = windows.held
@@ -206,7 +217,7 @@ def _now_out(user_ctx, cal) -> SpendingNowOut:
     # is exactly get_budget_forecast.safe_daily_limit
     days_after = forecast.days_remaining
     average = None
-    if forecast.safe_daily_limit is not None and days_after > 0:
+    if include_average and forecast.safe_daily_limit is not None and days_after > 0:
         average = SpendingNowAverageOut(
             amount=money(forecast.safe_daily_limit),
             days=days_after,
@@ -231,6 +242,7 @@ def _now_out(user_ctx, cal) -> SpendingNowOut:
     earlier = earlier_spending_question(windows, category_label)
     if earlier is not None:
         questions.append(earlier)
+    questions.extend(before_start_questions(cal, user_ctx.currency))
     question = " ".join(questions) or None
     notes: List[str] = []
     if not items:
@@ -278,6 +290,7 @@ def _now_out(user_ctx, cal) -> SpendingNowOut:
         ),
         question=question,
         notes=notes,
+        say=today_sentences(cal, user_ctx.currency),
     )
 
 
@@ -293,12 +306,22 @@ def register(server: MCPServer, runtime: McpRuntime) -> None:
     )
     async def get_spending_now(
         ctx: Context,
+        include_average: Annotated[
+            bool,
+            Field(
+                description=(
+                    "Only when the user explicitly asks for an average a day: "
+                    "adds the safe average (a reference, never added to "
+                    "available_now). Leave false otherwise."
+                )
+            ),
+        ] = False,
     ) -> Annotated[CallToolResult, SpendingNowOut]:
         def body(session, user_ctx):
             cal = calendar_queries.calendar_month(
                 session, user_ctx, user_ctx.today.year, user_ctx.today.month
             )
-            return _now_out(user_ctx, cal)
+            return _now_out(user_ctx, cal, include_average)
 
         return await runtime.execute(
             "get_spending_now", FINANCE_READ, body, ctx=ctx, intent="spending_now"

@@ -684,7 +684,10 @@ def test_every_cent_in_28_29_30_and_31_day_months(year, month, days):
 
 async def save(m, token, draft):
     saved = await call(
-        m, token, "save_monthly_budget", {"draft_token": draft["draft_token"]}
+        m,
+        token,
+        "save_monthly_budget",
+        {"draft_token": draft["draft_token"], "preliminary_confirmed": True},
     )
     assert saved["status"] in ("saved", "replaced"), saved
     return saved

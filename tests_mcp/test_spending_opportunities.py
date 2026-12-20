@@ -289,7 +289,13 @@ async def test_what_can_i_spend_this_saturday_and_on_what(mcp, seed):
     assert D(month["suggestions"]["total"]) <= D(month["summary"]["left_to_spend"])
     # the model reads the same: what to say for a date comes from these
     shown = (await m.call(token, "show_financial_calendar", {})).content[0].text
-    assert "Next suggested: 2026-12-05 Fuel 50.00" in shown
+    assert (
+        "Next dated: Dec 5 Fuel €50.00; Dec 12 Entertainment €60.00; "
+        "Dec 12 Fuel €50.00." in shown
+    )
+    # a line with dates never gets periods for the same money (§3)
+    assert "for Fuel through" not in shown
+    assert "for Entertainment through" not in shown
     assert "never a budget divided by days" in shown
 
 
@@ -314,8 +320,19 @@ async def test_a_default_budget_suggests_nothing_it_was_not_told(mcp, seed):
     for line in month["suggestions"]["lines"]:
         assert line["held"] == line["remaining"]  # every cent held, none dated
     shown = (await m.call(token, "show_financial_calendar", {})).content[0].text
-    assert "MITA suggests nothing for today." in shown
-    assert "No date yet for " in shown and "ask how often" in shown
+    # no day was named: MITA proposes periods, says they are its own and why,
+    # and never a daily amount (owner brief 2026-12-20, §1 — this said "MITA
+    # suggests nothing for today" while the calendar showed MITA's periods)
+    assert "suggests nothing for today" not in shown
+    assert (
+        "No purchase has a date this month: no days were named for these "
+        "budgets, so MITA splits them into periods instead." in shown
+    )
+    assert (
+        "MITA suggests €16.88 for Fuel through Dec 7. Your monthly Fuel limit "
+        "is €67.50." in shown
+    )
+    assert "kept as a reserve with no date (€105.00)" in shown
 
 
 @pytest.mark.parametrize("amount", ["200.00", "120.00", "100.00", "320.00"])

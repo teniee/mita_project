@@ -72,7 +72,10 @@ async def preview(m, token, **arguments):
 
 async def save(m, token, draft):
     return await call(
-        m, token, "save_monthly_budget", {"draft_token": draft["draft_token"]}
+        m,
+        token,
+        "save_monthly_budget",
+        {"draft_token": draft["draft_token"], "preliminary_confirmed": True},
     )
 
 
@@ -215,7 +218,19 @@ async def test_cigarettes_are_a_flexible_limit_not_daily_purchases(
         cigarettes["pattern_source"] == "mita_default"
     )  # nothing stated, nothing invented
     assert cigarettes["purchases"] == []
-    assert (cigarettes["per_day"], cigarettes["per_day_rounded"]) == ("6.67", "7")
+    # no amount a day unless the user asks for an average (owner brief
+    # 2026-12-20, §1); asked, 200.00 / 30 as arithmetic
+    assert (cigarettes["per_day"], cigarettes["per_day_rounded"]) == (None, None)
+    asked = line(
+        await preview(
+            m2,
+            token,
+            budget_lines=[{"label": "Cigarettes", "amount": 200}],
+            include_averages=True,
+        ),
+        "my:Cigarettes",
+    )
+    assert (asked["per_day"], asked["per_day_rounded"]) == ("6.67", "7")
     await save(m2, token, draft)
 
     m3 = mcp.at(at(3))

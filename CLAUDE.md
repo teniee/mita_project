@@ -1703,7 +1703,8 @@ Rules:
     ratio). Recorded real responses in `tests_mcp/fixtures/regional`.
     Staging needs 0046 and an ingestion run (owner-authorised database step).
   - Tests: `tests_mcp/test_economic_personalization.py`.
-- **2.12 release (owner briefs 2026-12-18 and 2026-12-19, MCP 2.12.0,
+- **2.12 release (owner briefs 2026-12-18, 2026-12-19 and the finish brief
+  of 2026-12-20, MCP 2.12.0,
   migration 0047, component v8; branch `feat/chatgpt-release-2.12`; evidence:
   `docs/chatgpt-app/release-2.12/`).** US launch, en-US only (owner override
   2026-12-19: no Russian localization; Russian only in owner reports). Rules:
@@ -1811,28 +1812,93 @@ Rules:
     is provisional. `us_state` and the gross income live in
     `mcp_user_profiles` (0047) and are forgotten when the country changes.
     The state position itself sets no amount.
-  - **US amounts for MITA's own lines** (owner brief 2026-12-19, §2;
-    `app/regional/us_spending.py`, dataset `us_spending_2025.json` pinned by
-    SHA-256, built by `scripts/mcp/build_us_spending.py` from FRED's pages
-    of BLS CE 2025 — every value equals the owner's appendix, tested). The
-    same evidence slot as Europe (`line_evidence`, rank 3), never a second
-    engine: groceries (FOODHOME), dining out (FOODAWAY, by group only) and
-    clothing (APPAREL) = the CE annual mean of the household's NATIONAL
-    income fifth (ACS 2025 national limits on the stated gross income —
-    chosen apart from the state fifth; a range across a national limit uses
-    every consumer unit) × sqrt(household size ÷ the group's persons per
-    consumer unit) × the state's BEA RPP for that spending (goods / other
-    services) ÷ 100, applied once — the income is never deflated too — ÷ 12,
-    whole dollars. No state → no figure (`no_us_state`); from 2027 the 2025
-    dollars are refused (`prices_not_carried_forward`) until US prices are
-    held. Fuel has NO verified 2025 figure (no FRED series, bls.gov 403 for
-    automated requests; the retired GASOIL item is never used): a fuel line
-    keeps MITA's share and its `amount_basis.reference` says
-    `no_verified_figure`. The budget stays on the monthly NET income: the
-    weakest evidence gives way first; the user's own amounts never change.
-    US references carry their own inputs (`UsReferenceInputsOut`) so EU
-    payloads are unchanged. Tests: `tests_mcp/test_us_spending.py`,
-    `tests_mcp/test_us_spending_amounts.py`.
+  - **US estimates for MITA's own lines** (owner briefs 2026-12-19 §2 and
+    2026-12-20 §4; `app/regional/us_spending.py`, dataset
+    `us_spending_2025.json` 2025.2 pinned by SHA-256, built by
+    `scripts/mcp/build_us_spending.py` from FRED's pages of BLS CE 2025 and
+    BLS's 2025 Table 1101 workbook — every FRED value equals the owner's
+    appendix, tested; rules and figures in
+    `docs/chatgpt-app/release-2.12/us-economics.md`). The same evidence slot
+    as Europe (`line_evidence`, rank 3), never a second engine: the CE annual
+    mean of the household's **BLS CE income group** × sqrt(household size ÷
+    the group's persons per consumer unit) × the state's BEA RPP for that
+    spending (goods / other services) ÷ 100, applied once — the income is
+    never deflated too — ÷ 12, whole dollars. The group is BLS's own:
+    LOWER limits $32,623 / $60,056 / $99,007 / $160,635 (USDL-26-1619,
+    inclusive: group = 1 + the limits at or below the stated GROSS income),
+    chosen apart from the state fifth (ACS); never Census's national fifths
+    (the stand-in until 2026-12-20 put $63,000 in group 2, BLS's 3) and never
+    the net income × 12. A range across two groups uses every consumer unit.
+    Lines with a verified estimate: groceries (FOODHOME), dining out
+    (FOODAWAY, by group only), clothing (APPAREL) and fuel (GASFUEL,
+    "Gasoline and other fuels", from the workbook — never the retired GASOIL
+    — ONLY on a fuel line the user confirmed, `CONFIRMED_ONLY`; it averages
+    in households that bought none: ask what they spend). Every figure is
+    labelled an estimate. No state → none (`no_us_state`); a dataset that is
+    missing or not the reviewed one → none, logged (`us_data_unavailable`).
+    **Freshness** (`price_status`, judged as of the plan's month — a January
+    plan previewed in December is January's): 2026 current; 2027
+    PROVISIONAL 2025-dollar estimates (`provisional_survey_year_dollars`, the
+    "Provisional: in 2025 dollars…" assumption); from 2028 refused
+    (`prices_not_carried_forward`) until the dataset is rebuilt from a newer
+    survey. Never carried forward by an invented index. The budget stays on
+    the monthly NET income: the weakest evidence gives way first; the
+    user's own amounts never change. US references carry their own inputs
+    (`UsReferenceInputsOut`) so EU payloads are unchanged. Tests:
+    `tests_mcp/test_us_spending.py`, `tests_mcp/test_us_spending_amounts.py`.
+  - **Averages only on request** (finish brief §1). `get_calendar_month`
+    returns no average unless `include_averages` (summary
+    `average_per_day` / `flexible_per_day*`, a line's `left_per_day*`,
+    `left_per_week`, `pace_per_day`, `planned_per_day` are null and
+    `averages` is "omitted"); `preview_monthly_budget(include_averages)`
+    controls `per_day`, `get_spending_now(include_average)` its `average`.
+    The component's payload keeps them for its off-by-default "Daily
+    average" switch. The model answer for a period is "MITA suggests $50 for
+    fuel through Dec 7. Your monthly fuel limit is $200." — never an amount
+    for today alone, never added to the limit. Words for "today" come from
+    one place (`app/mcp/today_words.py`): the show text,
+    `get_calendar_month.today_summary` and `get_spending_now.say`.
+  - **A preliminary plan needs the user's choice** (§2). While regular
+    payments or everyday spending are unknown, the preview says
+    `personalization.save_needs_choice` with `open_topics`, and
+    `save_monthly_budget` refuses (`preliminary_not_chosen`) unless the user
+    chose to keep a first draft (`preliminary_confirmed`). Unknown is never
+    "none"; a skipped topic is an answer. One rule for setup, preview, save
+    and reconnect.
+  - **A number a month said mid-month is asked once** (§3,
+    `spending_rhythm.HELD_BEFORE_START`). In a plan first saved after the
+    1st, a planned line's purchase dates before the start with nothing
+    recorded on the line before it hold their money (`held_reason`
+    "before_plan_start") — never moved onto the dates ahead by MITA; the
+    preview warns before the save and the calendar / `get_spending_now` ask
+    once ("Four times in all of December, or four more?"). Recording the
+    earlier purchases, or saving the days still ahead as the user's
+    (frequency `dates`), answers it. The preview warns only on a month's
+    FIRST preview (`not draft.existing_plan`); a re-saved month is asked
+    about after the save. The component says it too: a Today note per line
+    (`[data-before-start]`, the chat's facts word for word, then "If they
+    were made, record them; if not, tell MITA which days are still ahead.")
+    and its own fold in a date's detail ("Held for dates before your plan
+    began"), never under "No date yet" (`heldLines` leaves it out;
+    rendered `test_a_plan_begun_mid_month_says_what_the_chat_asks`, failed
+    on the component before). US end-to-end cases (times a month 2 / 4 / 6,
+    named Saturdays, nothing said, a limit only, 40 / 65 / 45 / 50 with
+    42 → 158 → 155 → 200, 199.99, paydays, bills and savings first):
+    `tests_mcp/test_us_spending_cases.py`.
+  - **"No date yet" folds only money shown nowhere else** (§1): a budget in
+    periods, kept as a limit only, without periods, or laid out by a legacy
+    month is never also folded there (`placedElsewhere`). The two v7
+    rendered tests that expected every held line in the fold (€765.00 /
+    7 budgets) now assert that money in the periods, once.
+  - Release deliverables (owner brief 2026-12-20, §6): release notes in
+    `plugin.template.json` + `docs/chatgpt-app/review/release-notes.md` (no
+    "average left per day" for flexible spending; the preliminary choice;
+    the mid-month question; US "estimates"), `review/demo-script.md` (2.12,
+    California, $), `review/review-account.md` (the synthetic review
+    account), `release-2.12/privacy-disclosure.md` (state and gross income:
+    optional, never inferred, forgotten when the country changes; NO tool
+    forgets only the income — owner item P-1), `release-2.12/owner-steps.md`
+    §4 (owner items O-1 … O-8).
   - `/health` names the build (commit, schema revision, component URI and
     SHA-256, payload version, tools count and SHA-256, instructions SHA-256:
     `app/mcp/build_info.py`). Without a saved plan, budget figures are null
@@ -1843,14 +1909,20 @@ Rules:
     --expect-commit …` compares `/health` with this checkout without signing
     in; `scripts/mcp/smoke_release_212.py` (two fictional US accounts, real
     OAuth sign-ups, the four new tools, periods, reviews, isolation,
-    reconnect; 173 checks) recomputes it from what is served. A smoke stays
+    reconnect) recomputes it from what is served. **The smoke is valid on any
+    run date** (finish brief §6): every date-dependent figure (bill days on
+    or after today, the rent today on the 1st or next month, US figures
+    current / provisional / refused, the earlier-part question, the daily
+    shares that must never appear) comes from `expectations(today)`; its own
+    scenario runs in process at fixed clocks (the 1st, mid-month, after the
+    28th, month ends, January 1, February, 2028) in
+    `tests_mcp/test_smoke_release_212_dates.py`. A smoke stays
     under the per-user limit of 60 tool calls a minute by pacing itself
     (`PacedSession`), never by raising the limit; sign-ups are 5 an hour per
     IP — plan the runs on staging. `planned_per_day` (a flexible line's
-    month ÷ its days, "the even pace" `pace_status` compares with) is still
-    in `get_calendar_month.categories`, described as analysis only and never
-    drawn; the "no 200 ÷ 31" checks cover periods, today's answer and the
-    rendered calendar — removing the field is an owner decision.
+    month ÷ its days, "the even pace" `pace_status` compares with) is null
+    unless the user asks for averages; the "no 200 ÷ 31" checks cover
+    periods, today's answer and the rendered calendar.
   - The routing rule is pinned in both places ChatGPT reads it (server
     instructions and the setup skill): showing the calendar saves nothing,
     one yes = one `save_monthly_budget`, then `show_financial_calendar` once,
@@ -1866,11 +1938,17 @@ Rules:
     MCP CI fetches that commit into its shallow clone (`main-ci.yml`); a
     checkout without it fails the test under `MITA_RENDERING_REQUIRED=1`
     and only skips without it.
-  - **Owner decision U-1 (open):** the US amounts are refused from
-    1 January 2027 (`prices_not_carried_forward`), while the 2.12.0 release
-    notes describe them — a 2027 launch needs the owner's choice
-    (`docs/chatgpt-app/release-2.12/owner-steps.md` §2). Never relax the
-    refusal silently.
+  - **U-1 resolved** (finish brief 2026-12-20, §4): the bounded freshness
+    policy above replaces the refusal from 1 January 2027. Never extend it
+    past 2027 without a newer survey in the dataset.
+  - **Real-connection tests close the production engine.** A test that
+    opens `app.mcp.db`'s production sessions ends with
+    `async_session.close_database()` and `AsyncSessionLocal = None`: a pooled
+    connection left behind belongs to that test's event loop, and the next
+    such test in the process failed on it
+    (`test_production_read_only_session_is_read_only` →
+    `test_analytics_background`, found 2026-12-20 when a split run put them
+    in that order).
   - **Staging database access** goes through a temporary SSH key on the
     owner's Railway account; on 2026-12-19 the permission system refused to
     register one on a brief that authorised the migration but not the key in

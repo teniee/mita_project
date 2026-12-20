@@ -292,7 +292,7 @@ async def test_a_reviewed_draft_is_still_savable_after_a_long_pause(mcp, ana):
         await later.call(
             later.token(ana),
             "save_monthly_budget",
-            {"draft_token": draft["draft_token"]},
+            {"draft_token": draft["draft_token"], "preliminary_confirmed": True},
         )
     )
     assert saved["status"] == "saved" and saved["plan_total"] == draft["plan_total"]

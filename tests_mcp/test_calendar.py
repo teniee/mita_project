@@ -152,7 +152,8 @@ async def test_the_month_summary_is_exact_and_adds_up_to_the_plan(mcp, seed):
         "total_remaining": "685.00",
         "savings_set_aside": "300.00",
         "left_to_spend": "175.00",  # 685.00 - 300.00 - 210.00
-        "average_per_day": "14.58",  # 175.00 / 12
+        # an average a day only when asked (owner brief 2026-12-20, §1)
+        "average_per_day": None,
         "days_elapsed": 19,
         "days_remaining": 12,
         # utilities 120 + insurance 60 (planned, not recorded) + internet 30
@@ -169,6 +170,12 @@ async def test_the_month_summary_is_exact_and_adds_up_to_the_plan(mcp, seed):
         "flexible_per_day_rounded": None,
         "flexible_per_day_capped": None,
     }
+    asked = structured(
+        await mcp.at(NOW).call(
+            mcp.token(user), "get_calendar_month", {"include_averages": True}
+        )
+    )
+    assert asked["summary"]["average_per_day"] == "14.58"  # 175.00 / 12
     s = out["summary"]
     assert D(s["commitments_planned"]) + D(s["set_aside_planned"]) + D(
         s["everyday_planned"]
@@ -337,7 +344,17 @@ async def test_the_calendar_reports_the_same_figures_as_status_and_forecast(mcp,
     user = await seed_month(seed)
     token = mcp.token(user)
     at = mcp.at(NOW)
-    cal = structured(await at.call(token, "get_calendar_month"))
+    # the average a day is analytics, compared here on request (owner brief
+    # 2026-12-20, §1); the default read leaves it out
+    assert (
+        structured(await at.call(token, "get_calendar_month"))["summary"][
+            "average_per_day"
+        ]
+        is None
+    )
+    cal = structured(
+        await at.call(token, "get_calendar_month", {"include_averages": True})
+    )
     status = structured(await at.call(token, "get_budget_status"))
     forecast = structured(await at.call(token, "get_budget_forecast"))
     summary = cal["summary"]
@@ -402,7 +419,11 @@ async def test_past_and_future_months(mcp, seed):
     )
     token = mcp.token(user)
     nov = structured(
-        await mcp.at(NOW).call(token, "get_calendar_month", {"year": 2026, "month": 11})
+        await mcp.at(NOW).call(
+            token,
+            "get_calendar_month",
+            {"year": 2026, "month": 11, "include_averages": True},
+        )
     )
     assert nov["month_position"] == "future"
     assert all(d["day_kind"] == "future" and d["spent"] is None for d in nov["days"])
@@ -470,10 +491,17 @@ async def test_show_returns_a_short_view_for_the_model_and_the_month_for_the_com
     )
     view = structured(result)
     assert (view["year"], view["month"], view["category"]) == (2026, 10, "groceries")
-    assert view["summary"]["average_per_day"] == "14.58"
+    # no average a day for the model (owner brief 2026-12-20, §1)
+    assert view["summary"]["average_per_day"] is None
     text = result.content[0].text
     assert text == view["shown"]
-    assert text.startswith("MITA's calendar for October 2026 is on screen (EUR).")
+    # MITA cannot see whether the host drew it: never "on screen"
+    assert text.startswith(
+        "MITA sent its calendar for October 2026 (EUR) to the chat. If it does "
+        "not appear, show it again or read get_calendar_month; showing it never "
+        "saves anything."
+    )
+    assert "on screen" not in text
     assert (
         "Plan 1655.00, spent 970.00, left 685.00 (300.00 set aside for savings "
         "and 210.00 held for bills not paid yet)." in text
@@ -488,7 +516,12 @@ async def test_show_returns_a_short_view_for_the_model_and_the_month_for_the_com
     payload = result.meta["mita/calendar"]
     assert result.meta["mita/view"] == {"focus_date": None, "category": "groceries"}
     month = payload["month"]
-    assert month["summary"] == view["summary"]
+    # the component also gets the averages, for its Daily average switch
+    # (off by default); otherwise the model's summary
+    assert month["summary"]["average_per_day"] == "14.58"
+    assert {k: v for k, v in month["summary"].items() if "per_day" not in k} == {
+        k: v for k, v in view["summary"].items() if "per_day" not in k
+    }
     assert len(month["days"]) == 31
     assert payload["day_lines"]["2026-10-01"] == [
         ["rent", "850.00", "850.00"],

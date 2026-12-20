@@ -109,7 +109,12 @@ async def test_no_history_still_gives_visible_proposed_windows(mcp, seed):
             ]
         },
     )
-    await call(m, token, "save_monthly_budget", {"draft_token": draft["draft_token"]})
+    await call(
+        m,
+        token,
+        "save_monthly_budget",
+        {"draft_token": draft["draft_token"], "preliminary_confirmed": True},
+    )
     month = await call(m, token, "get_calendar_month")
     # 10df1ea: suggestions.total 0.00, days [], every line held "no_cadence"
     windows = month.get("windows") or {}

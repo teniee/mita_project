@@ -251,6 +251,9 @@ async def test_two_different_people_get_two_different_budgets(mcp, seed, connect
             "level": "personalized",
             "regular_payments": "answered",
             "everyday_spending": "described",
+            # nothing left to ask: saved without another question (§2)
+            "open_topics": [],
+            "save_needs_choice": False,
         }
         # Every euro is somewhere: bills + savings + lines + unallocated.
         assert money_sum(
@@ -385,6 +388,24 @@ async def test_without_the_answer_mita_lines_are_suggestions_not_choices(mcp, se
         token,
         "update_financial_profile",
         {"setup_answers": [{"topic": "everyday_spending", "answer": "described"}]},
+    )
+    # One saved payment is not "these are all of them" (owner briefs
+    # 2026-12-19 §4 and 2026-12-20 §2: setup, preview and save share one
+    # rule — this preview used to say "personalized" while setup said
+    # "preliminary"): still preliminary, and the save would need the user's
+    # choice, until they say the rent is all.
+    partly = await preview(m, token)
+    assert partly["personalization"]["level"] == "preliminary"
+    assert partly["personalization"]["regular_payments"] == "partially_known"
+    assert partly["personalization"]["open_topics"] == ["regular_payments"]
+    assert partly["personalization"]["save_needs_choice"] is True
+    status = await call(m, token, "get_setup_status")
+    assert status["onboarding"]["budget_readiness"] == "preliminary"
+    await call(
+        m,
+        token,
+        "update_financial_profile",
+        {"setup_answers": [{"topic": "regular_payments", "answer": "described"}]},
     )
     after = await preview(m, token)
     assert after["personalization"]["level"] == "personalized"
@@ -715,7 +736,10 @@ async def test_an_existing_user_is_not_sent_back_through_setup(mcp, seed, connec
     )
     assert draft["personalization"]["level"] == "preliminary"
     saved = await call(
-        m, token, "save_monthly_budget", {"draft_token": draft["draft_token"]}
+        m,
+        token,
+        "save_monthly_budget",
+        {"draft_token": draft["draft_token"], "preliminary_confirmed": True},
     )
     assert saved["status"] == "saved"
     rows_before = await plan_rows(connection, user)
@@ -778,7 +802,9 @@ async def test_an_existing_user_is_not_sent_back_through_setup(mcp, seed, connec
     assert personal["personalization"]["level"] == "personalized"
     assert set(lines(personal)) == {"my:Fuel"}
     stale = await m.call(
-        token, "save_monthly_budget", {"draft_token": draft["draft_token"]}
+        token,
+        "save_monthly_budget",
+        {"draft_token": draft["draft_token"], "preliminary_confirmed": True},
     )
     assert stale.is_error  # the answers changed since that preview
     assert await plan_rows(connection, user) == rows_before

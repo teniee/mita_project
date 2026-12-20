@@ -87,7 +87,12 @@ async def save_plan(m, token, fuel, groceries):
             ]
         },
     )
-    await call(m, token, "save_monthly_budget", {"draft_token": draft["draft_token"]})
+    await call(
+        m,
+        token,
+        "save_monthly_budget",
+        {"draft_token": draft["draft_token"], "preliminary_confirmed": True},
+    )
 
 
 def of(windows, line):
@@ -370,11 +375,15 @@ async def test_one_answer_for_today(mcp, seed):
     ]
     assert D(now["available_now"]) == sum(D(i["amount"]) for i in now["items"])
     forecast = await call(m, token, "get_budget_forecast")
-    # the average is a separate reference: the forecast's own figure and
+    # no average a day unless the user asks for one (owner brief 2026-12-20,
+    # §1); asked, it is a separate reference: the forecast's own figure and
     # divisor, never part of available_now
-    assert now["average"]["amount"] == forecast["safe_daily_limit"]
-    assert now["average"]["days"] == 30
-    assert (now["average"]["from_date"], now["average"]["to_date"]) == (
+    assert now["average"] is None
+    asked = await call(m, token, "get_spending_now", {"include_average": True})
+    assert asked["available_now"] == now["available_now"]
+    assert asked["average"]["amount"] == forecast["safe_daily_limit"]
+    assert asked["average"]["days"] == 30
+    assert (asked["average"]["from_date"], asked["average"]["to_date"]) == (
         "2026-12-02",
         "2026-12-31",
     )
