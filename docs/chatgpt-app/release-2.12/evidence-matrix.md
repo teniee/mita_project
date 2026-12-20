@@ -1,20 +1,70 @@
-# MITA 2.12.0 — evidence matrix (owner brief 2026-12-19)
+# MITA 2.12.0 — evidence matrix (owner briefs 2026-12-19 and 2026-12-20)
 
 Status words: **PASS** (run and passed), **FAIL** (run and failed, or known
 untrue), **BLOCKED** (could not be run, reason given), **NOT RUN**.
 Layers: **Local** = this checkout on a local PostgreSQL 15 (fictional
 accounts only); **CI** = GitHub Actions on the pushed commit; **Staging** =
 `mita-mcp-staging` over public HTTPS; **ChatGPT** = real ChatGPT web / iOS.
-Commits: implementation `8f731eb9` (full `tests_mcp` with rendered checks
-1,149 passed; CI green, run 50463245335); `0d1fa1a3` adds the build
-fingerprint test and the staging smoke; the docs commit adds no code. The
-final counts on the last commit are in `README.md`.
+Commits (2026-12-19): implementation `8f731eb9` (full `tests_mcp` with
+rendered checks 1,149 passed; CI green, run 50463245335); `0d1fa1a3` adds
+the build fingerprint test and the staging smoke. Finish brief (2026-12-20):
+`dfe88cf1` (test isolation), `3d8a1b00` (US model, §4), `8f13cf03` (§1–§3),
+`05895f56` (the smoke on any run date) and a docs commit with no code; full
+`tests_mcp` on that tree 1,221 passed (`README.md`); CI on the candidate:
+PR #289.
 
-Staging is still 2.11.0 (`38a3e6f`, deployment `f3af946d`): its `/health`
-names no build (`build_fingerprint.py` → every field DIFF, 2026-12-19). The
-staging operation stopped before any access: registering the temporary SSH
-key was refused by the operator's permission system (`rent-700.md`,
-`README.md`). Nothing on staging was read or changed.
+Staging was still 2.11.0 when last checked (`38a3e6f`, deployment
+`f3af946d`; 2026-12-19): its `/health` names no build
+(`build_fingerprint.py` → every field DIFF). The staging operation stopped
+before any access. On 2026-12-19 registering the temporary SSH key was
+refused by the operator's permission system; on 2026-12-20 the Railway
+connector rejected its CLI credentials (`owner-steps.md` §4, O-1). Nothing
+on staging was read or changed.
+
+## 0. Finish brief 2026-12-20 (PR #289)
+
+Each row: what the brief asked, the test that proves it (fictional accounts
+on a local PostgreSQL 15), and its status. "CI" is the GitHub run on the
+candidate commit (PR #289). Where a test was written to reproduce a defect
+first, it says so.
+
+**Failed before, passed after.** These were run on `2ee310b4`, the commit
+before this work (a worktree, the local database at 0047):
+- `test_calendar_agreement.py`: 2 failed. The open period was not what MITA
+  suggests today, and the default answer carried an even split.
+- Rendered: 2 failed (`test_the_calendar_says_what_the_chat_says`,
+  `test_the_owners_month_is_not_empty`).
+- `test_setup_one_decision.py` + `test_us_spending_cases.py`: 15 of 24
+  failed. The real defects were:
+  - `planned_per_day` 6.45 in a default answer;
+  - the preview and setup disagreeing ("personalized" vs "partially_known";
+    a skip read as personalized; "described" with no bill read as
+    preliminary);
+  - a savings target at the income silently set to 0.00 in the preview;
+  - no mid-month question.
+
+  The rest failed on fields and arguments that did not exist yet (`say`,
+  `open_topics`, `preliminary_confirmed`, `line_left_this_month`).
+- On this work, every one of them passes.
+- The component's mid-month note failed on the component before today's
+  change: `('before-start 1280 light', [])`.
+
+| § | Check | Evidence | Local | CI |
+|---|---|---|---|---|
+| 1 | The chat, `get_calendar_month`, `get_spending_now` and the calendar say the same about today: "MITA suggests $50.00 for Fuel through Dec 7. Your monthly Fuel limit is $200.00." | `test_calendar_agreement.py::test_an_open_period_is_what_mita_suggests_today`, `::test_each_kind_of_line_is_said_as_what_it_is`; rendered `test_calendar_rendering.py::test_the_calendar_says_what_the_chat_says` (reproduced first on `2ee310b4`: "MITA suggests nothing for today" and "No date yet for Fuel" with a Fuel period open) | PASS | see `README.md` |
+| 1 | No average a day by default (the $200 ÷ 31 = $6.45 trap): averages only on request (`include_averages`), the calendar's switch off by default | `test_calendar_agreement.py::test_no_even_split_in_any_default_answer`; smoke `current_periods` (the traps 6.45 / 6.67 / 14.29… per run date) | PASS | see `README.md` |
+| 1 | A budget in periods is never also "no date yet" (the same money twice) | rendered `::test_the_calendar_says_what_the_chat_says`; two v7 rendered tests updated deliberately (`::test_the_rendered_calendar_keeps_activity_and_guidance_apart`, `::test_the_calendar_draws_mitas_suggestions_as_marks_and_lists`): the €765.00 they folded is now asserted in the periods, once | PASS | see `README.md` |
+| 2 | One rule for setup, preview, save and reconnect; a preliminary plan only by the user's choice (`save_needs_choice`, `open_topics`, `preliminary_confirmed`, refusal `preliminary_not_chosen`) | `test_setup_one_decision.py` (7 tests, incl. `::test_a_direct_save_needs_the_users_choice`, `::test_a_stale_token_after_the_answers_is_refused`) | PASS | see `README.md` |
+| 2 | Savings at or above the income: explained and asked, never set to zero | `test_setup_one_decision.py::test_a_savings_target_is_never_silently_zero` | PASS | see `README.md` |
+| 2 | Explicit amounts survive re-planning | `test_us_spending_amounts.py::test_a_fuel_limit_the_user_set_stays_200`; `test_user_budget_lines.py` | PASS | see `README.md` |
+| 3 | US end-to-end cases: 2 / 4 / 6 times a month, named Saturdays, no cadence, a monthly limit only; "four" said mid-month asked once; 40/65/45/50 with a $42 expense → 158, edited to 45 → 155, deleted → 200; $199.99 to the cent; spending before the plan began; no balance or paycheck inferred; paid twice a month / weekly; bills and savings first | `test_us_spending_cases.py` (17 tests) | PASS | see `README.md` |
+| 3 | The calendar says the mid-month question as the chat does (dates, amount held, never moved onto the dates ahead); gone once the earlier purchases are recorded | rendered `test_calendar_rendering.py::test_a_plan_begun_mid_month_says_what_the_chat_asks` (the component had no words for it and folded it under "No date yet") | PASS | see `README.md` |
+| 4 | BLS CE groups by lower limits; "estimates"; RPP once; provisional 2025 dollars in 2027; fuel from the workbook on confirmed fuel lines; verified categories documented | §2 below; `us-economics.md` | PASS | see `README.md` |
+| 5 | Staging: identity, backup with a restore test, rollback rehearsal, 0047, deploy, fingerprint, rent provenance (read-only) | the Railway connector rejected its CLI credentials on 2026-12-20; no SSH key authorised (`owner-steps.md` O-1) | BLOCKED | — |
+| 6 | `smoke_release_212.py` valid on any run date: its scenario in process at Dec 1, Dec 18, Dec 29, Dec 31, Jan 1, Jan 31, Feb 28 and a 2028 date, expectations from `expectations(today)`, none loosened | `test_smoke_release_212_dates.py` (9 tests) | PASS | see `README.md` |
+| 6 | Migration 0047 up → down to 0046 → up on a scratch database (2026-12-20): 49 → 47 tables (the 0047 columns gone) → 49 | `rollback.md` | PASS | — |
+| 6 | Test isolation: a production-engine test left an engine open and broke `test_analytics_background` when run before it | `test_read_only_and_endpoints.py::test_production_read_only_session_is_read_only` closes it (1 error before, 16 passed after) | PASS | see `README.md` |
+| 6 | Real ChatGPT web and iOS | needs the candidate on staging | BLOCKED | — |
 
 ## 1. Save the work
 
@@ -29,15 +79,15 @@ key was refused by the operator's permission system (`rent-700.md`,
 |---|---|---|---|
 | 50 states + DC, 255 classification vectors, 612 boundary checks | `test_us_reference.py` | PASS | PASS |
 | Gross household income vs state ACS fifths; never net × 12 | `test_us_income_position.py::test_the_net_income_never_places_a_household` | PASS | PASS |
-| BLS consumer-unit group by national fifths, apart from the state's | `test_us_spending.py`, `us-economics.md` | PASS | PASS |
+| BLS CE income group by BLS's own lower limits ($32,623 / $60,056 / $99,007 / $160,635; $63,000 → group 3), apart from the state's fifth | `test_us_spending.py::test_the_ce_group_of_a_gross_income`, `::test_63000_was_misplaced_by_the_census_stand_in`, `::test_78000_in_california_and_mississippi`, `us-economics.md` (2026-12-20) | PASS | see §0 |
 | CA and MS at $78,000 (CA 2nd fifth, MS 4th; groceries 331 / 304, dining out 204 / 193, clothing 85 / 78) | `test_us_spending_amounts.py::test_california_and_mississippi_at_78000_before_tax` | PASS | PASS |
 | Two income groups in one state (CA $45k / $150k: groceries 306 / 384) | `::test_two_income_groups_in_one_state` | PASS | PASS |
 | One person vs a family of four (CA: 331 vs 662) | `::test_one_person_and_a_family_of_four` | PASS | PASS |
 | Car owner vs no car | `::test_a_car_owner_and_someone_without_a_car` | PASS | PASS |
 | A user-set 200 stays 200 | `::test_a_fuel_limit_the_user_set_stays_200` | PASS | PASS |
 | BEA price level once, sources / years / fallback reasons on every figure | `amount_basis` in the preview; `us-economics.md` | PASS | PASS |
-| Fuel figure | no verified BLS 2025 figure (not on FRED; bls.gov HTTP 403) — never fabricated | BLOCKED | — |
-| US amounts after 31 Dec 2026 | refused by design (`prices_not_carried_forward`, `app/regional/us_spending.py`): 2025 dollars are not carried forward — **owner decision U-1** (`README.md`) | FAIL for a 2027 launch | — |
+| Fuel figure | GASFUEL from BLS's 2025 workbook, Table 1101 (SHA-256 `0840fc77…1796`), only on a fuel line the user confirmed: CA one person $78,000 → 138 (2026-12-20) | `test_us_spending.py::test_fuel_is_gasoline_and_other_fuels_from_table_1101`, `test_us_spending_amounts.py::test_a_car_owner_and_someone_without_a_car` | PASS | see §0 |
+| US amounts after 31 Dec 2026 | U-1 resolved by the 2026-12-20 brief: 2027 provisional (2025 dollars, said in the preview), refused from 2028 | `test_us_spending.py::test_the_freshness_policy`, `::test_new_year_keeps_the_figures_and_says_they_are_provisional`, `::test_refused_after_the_provisional_year`, `test_us_spending_amounts.py::test_the_year_change_keeps_the_estimates_and_says_they_are_provisional`, `::test_after_the_provisional_year_mita_keeps_its_own_shares` | PASS | see §0 |
 
 ## 3. Spending periods and today's answer
 

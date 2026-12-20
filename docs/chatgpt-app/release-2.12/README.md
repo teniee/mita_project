@@ -1,19 +1,19 @@
-# MITA 2.12.0 — US launch, en-US only (owner briefs 2026-12-18 and 2026-12-19)
+# MITA 2.12.0 — US launch, en-US only (owner briefs 2026-12-18, 2026-12-19 and the finish brief of 2026-12-20)
 
 Branch `feat/chatgpt-release-2.12` from `10df1ea`, draft PR
 [#289](https://github.com/teniee/mita_project/pull/289) (stacked on #288).
 Nothing merged; production, Flutter, publication and submission untouched.
 
-## Status by layer (2026-12-19)
+## Status by layer (2026-12-20, finish brief)
 
 | Layer | Status |
 |---|---|
-| Local implementation | **PASS** — full `tests_mcp` with rendered checks and axe on `17510264`: **1,154 passed**, none skipped (27 min; 1,149 on `8f731eb9` + the fingerprint, routing and USD tests) |
-| GitHub | **PASS** — CI on `17510264` (run 50484430086): Backend 1,346 passed; MCP security gate 254 passed; MCP full suite with the rendered calendar 1,153 passed + 1 skipped — the stale-cache render, whose earlier template the shallow clone lacked; the final commit fetches it in CI and makes that render required (its run: PR #289) |
-| Direct remote MCP (local server, real OAuth sign-ups) | **PASS** — `scripts/mcp/smoke_release_212.py` 173/173 |
-| Staging | **BLOCKED** — the temporary SSH key was refused by the session's permission system; nothing read or changed; staging serves `38a3e6f` (2.11.0) |
-| Real ChatGPT web / iOS | **BLOCKED** — needs 2.12.0 on staging |
-| Publication readiness | **NO-GO** — staging, real ChatGPT, decision U-1, the owner's OpenAI items |
+| Local implementation | **PASS** — full `tests_mcp` on the candidate's tree: **1,221 passed**, none failed or skipped. That is the rendered calendar file with axe (Chromium and WebKit, 12 passed), plus the rest in four parallel groups (1,209 passed). Lint passes: the MCP gate and the repo-wide black, isort and ruff. The backend tests that import the shared engine pass (215). `build_plugin.py --check` is valid. Migration 0047 up → down to 0046 → up on a scratch database |
+| GitHub | CI on the candidate commit: see PR #289. Its body names the exact SHA and the runs |
+| Direct remote MCP (local server, real OAuth sign-ups) | `scripts/mcp/smoke_release_212.py` against a local server on the candidate commit: see PR #289. The smoke's own scenario also runs in process at 8 run dates (`test_smoke_release_212_dates.py`) |
+| Staging | **BLOCKED**. The Railway connector rejected its CLI credentials on 2026-12-20, and no SSH key is authorised (`owner-steps.md` §4, O-1). Nothing was read or changed. Staging served `38a3e6f` (2.11.0) when last checked on 2026-12-19 |
+| Real ChatGPT web / iOS | **BLOCKED**. It needs the candidate on staging; the shortest script is in `owner-steps.md` §3 |
+| Publication readiness | **NO-GO**. Open: staging, real ChatGPT, the rent's provenance, and the owner's items O-1 … O-8 |
 
 ## What changed
 
@@ -30,9 +30,18 @@ Nothing merged; production, Flutter, publication and submission untouched.
   changed from, corrected; previewed, applied once, undone; never paid;
   the saved plan's reserve kept until a corrected plan is saved.
 * **United States** — state income fifth (Census ACS 2025) from a stated
-  gross household income; groceries, dining out and clothing from BLS CE
-  2025 × the state's BEA price level × household size; fuel has no
-  verified figure.
+  gross household income; estimates for groceries and clothing, dining out
+  by BLS's own income group (lower limits $32,623 / $60,056 / $99,007 /
+  $160,635), and fuel (BLS's 2025 workbook, Table 1101) only on a fuel line
+  the user confirmed — BLS CE 2025 × the state's BEA price level ×
+  household size; 2027 provisional (2025 dollars), refused from 2028.
+* **Finish brief (2026-12-20)** — what MITA says about today is one set of
+  sentences in the chat, the calendar and "How much can I spend today?";
+  no average a day unless asked (`include_averages`); a budget in periods
+  is never also "no date yet"; a preliminary plan only by the user's choice
+  (`preliminary_confirmed`), a savings target at or above the income asked
+  about, never zeroed; a number a month said mid-month asked once, in the
+  calendar too; the smoke valid on any run date.
 * **Setup** — each topic judged on its own; one saved bill no longer
   finishes the setup; an old plan no longer hides questions.
 * **Calendar v8** — periods drawn apart from amounts; en-US and USD; a
@@ -55,18 +64,23 @@ Nothing merged; production, Flutter, publication and submission untouched.
 | `staging-preflight.md` | The staging operation, written before any access |
 | `rollback.md` | Code, schema and data rollback |
 | `openai-recheck-2026-12-19.md` | OpenAI's current requirements, rechecked |
+| `privacy-disclosure.md` | What the privacy policy must add for 2.12 (state, gross income, periods, reviews) and owner item P-1 |
 | `../review/release-notes.md` | The submitted release notes (2.12.0) |
+| `../review/demo-script.md` | The demo recording script (2.12.0, en-US, a fictional California household) |
+| `../review/review-account.md` | The synthetic review / demo account plan |
 | `../review/calendar-v8/` | Renders of the component (fictional data, not ChatGPT) |
 
 ## Open
 
-* **Staging access** (`owner-steps.md` §1) — the owner's decision.
-* **U-1** (`owner-steps.md` §2) — US amounts are refused from 1 January
-  2027, while the release notes describe them.
-* **Rent 700** — UNKNOWN until the read-only run on staging.
-* **Fuel** — no verified BLS 2025 figure; never fabricated.
-* **`planned_per_day`** — the even pace (e.g. 200 ÷ 31 = 6.45) is still a
-  field of `get_calendar_month.categories`, described as analysis only and
-  never drawn; removing it is an owner decision.
-* **"No date yet" beside periods** — a wording point seen in the renders
-  (`../review/calendar-v8/README.md`).
+* **Staging access** (`owner-steps.md` §4, O-1): `! railway login`, and an
+  explicit authorisation of the temporary SSH key `mita-staging-212` for the
+  staging operation only, or the owner runs it (§1).
+* **Rent 700**: UNKNOWN until the read-only run on staging (`rent-700.md`).
+* **Real ChatGPT web and iOS**: after staging (`owner-steps.md` §3).
+* **Privacy** (`privacy-disclosure.md`): P-1, forgetting only the gross
+  income, is an owner decision; the policy wording is to be published.
+* Resolved on 2026-12-20:
+  * U-1, by the provisional policy;
+  * Fuel, from the workbook, on confirmed lines;
+  * `planned_per_day`, null unless asked;
+  * "No date yet" beside periods: never the same money twice.

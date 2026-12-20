@@ -40,7 +40,11 @@ Enter it in one conversation, confirming each write when ChatGPT asks:
    StreamFlix is $15.99 every month on the <day>. Car insurance from
    SafeCar Insurance is $240 once, on <date about 20 days ahead>."
 3. "I buy groceries every Wednesday, about $50; everything else whenever."
-   (A stated pattern, so case 3 shows planned purchases on their dates.)
+   (A stated pattern, so case 3 shows planned purchases on their dates. It
+   also answers the everyday-spending question: with regular payments
+   answered in step 2, the preview is personalized and `save_needs_choice`
+   is false. If MITA says the plan would be preliminary, answer the
+   question it asks — never choose a first draft for the review account.)
    Then "Build my budget for this month." → review → "Save it."
 4. "Record these expenses" with the dates (all within the current month):
 
@@ -82,6 +86,19 @@ spent by itself (`../scheduled-obligations-safety.md`). To show one as paid,
 record it with "I paid the rent, $1,100": ChatGPT links it. StreamFlix's
 15.99 above is an ordinary expense unless it is linked.
 
+Optional, to show the US comparison (2.12.0): in step 1 add "our household
+earns $72,000 a year before tax". MITA then places it among Illinois's
+households (Census ACS) and takes its estimates from BLS's income group 3
+(lower limits $32,623 / $60,056 / $99,007 / $160,635). Leave it out and the
+estimates use every U.S. consumer unit, with dining out left to MITA's own
+share. Either way the amounts the user set come first.
+
+What the reviewer should never see with this data (2.12.0, owner brief
+2026-12-20): an amount a day by default (the calendar's average switch is
+off and the chat gives an average only when asked); a budget listed both in
+periods and under "No date yet"; a plan saved as preliminary without the
+user choosing it.
+
 ## Keep it current
 
 The review may happen weeks after submission. In the week before submitting,
@@ -90,3 +107,9 @@ and confirm the five positive cases still produce sensible answers. If a new
 month has started, save that month's budget in ChatGPT ("Build my budget for
 this month" → "Save it") or open the app once — MITA's read tools never
 create a month's plan by themselves.
+
+Save a new month's budget on its **1st** if you can. Saved later, the
+Wednesdays already past are purchase dates before the plan began: MITA holds
+their money and asks once whether those purchases were made (owner brief
+2026-12-20, §3). Answer it then — record the purchases that were made, or
+agree the Wednesdays still ahead — so the reviewer does not meet the question.

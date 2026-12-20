@@ -35,9 +35,20 @@ never a period; a period is never a date's amount.
 | `desktop-filter-restaurants.png` | One category filtered | same |
 | `exported-month.png` | "Save as PNG": the month as an image | same |
 
-## Seen in these renders, for the owner's review
+## Resolved on 2026-12-20 (finish brief, §1 and §3)
 
-With periods active, the fold under today's box still reads "No date yet:
-9 budgets, $2,277.40" — no purchase *days* were named, although every budget
-has periods. Correct, but it can read as "nothing planned"; a wording choice
-for the owner (not changed).
+The 2026-12-19 renders showed the fold under today's box reading "No date
+yet: 9 budgets, $2,277.40" while every one of those budgets had periods —
+the same money twice. Since 2026-12-20 "No date yet" folds only money shown
+nowhere else (`placedElsewhere` in the component; the chat's
+`today_summary` follows the same rule), and a plan begun mid-month says the
+money held for dates before it began as the chat does. Renders of that
+state, from the rendered tests on the candidate's tree (fictional accounts):
+
+| File | What it shows | Test |
+|---|---|---|
+| `agree-dec1-inline-1280-light.png` | Dec 1, California, Fuel $200 with no days named: today's box "Fuel · Dec 1 – Dec 7 · $50.00 left · MITA suggests … · monthly limit $200.00", why nothing is dated, the next periods; only the reserves under "No date yet"; no amount a day | `test_the_calendar_says_what_the_chat_says` |
+| `agree-fuel-inline-320-dark.png` | The same filtered to Fuel and opened on Dec 10, 320 px, dark | same |
+| `before-start-inline-1280-light.png` | Dec 18, Fuel "four times a month" saved that day: the Today note "Fuel: this month's plan began on Dec 18, after 2 of its 4 purchase dates (Dec 4 and Dec 12) … $100.00 is held for them …" | `test_a_plan_begun_mid_month_says_what_the_chat_asks` |
+| `before-start-inline-320-dark.png` | The same at 320 px, dark | same |
+| `recorded-inline-1280-light.png` | After the two earlier purchases are recorded: the note is gone | same |

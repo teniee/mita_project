@@ -1,96 +1,116 @@
-# Demo video script (reviewer-accessible URL required) — 2.11.0
+# Demo video script (reviewer-accessible URL required) — 2.12.0, en-US
 
 OpenAI's review needs "a demo-recording URL that shows the main use cases and
-tools across supported platforms". The script shows what the 2.11.0 listing
-and release notes claim, and nothing they do not. Current as of 2026-11-17
-(release checklist G3-32).
+tools across supported platforms". This script shows what the 2.12.0 listing
+and release notes claim (`release-notes.md`), and nothing they do not.
+Rewritten on 2026-12-20 for the US launch (owner briefs 2026-12-19 and
+2026-12-20): en-US, US dollars, a fictional California household.
 
 How to record:
 
-* Use the **production** MITA server with the review account, or a fresh
-  demo account created on camera.
-* Record on the **web** and on a **phone** (the ChatGPT app).
-* Aim for about 7 minutes.
-* Never show real users' data, tokens, Railway dashboards, or a password
-  typed in clear.
+* Record only after 2.12.0 is in production, on the production MITA server.
+  Use a **fresh fictional account** created on camera, or the review account
+  (`review-account.md`). Never real users' data.
+* Record on the **web** and on a **phone** (the ChatGPT iOS app), about 8
+  minutes in all.
+* Never show tokens, Railway dashboards or a password typed in clear.
+* The amounts below are those MITA gives for this household in 2026
+  (`../release-2.12/us-economics.md`). Recorded in 2027 the same estimates
+  are labeled provisional (2025 dollars); from 2028 MITA says it has none.
+  Say what is on screen, never these numbers from the script.
 
-## Web (chatgpt.com) — about 5 minutes
+## Web (chatgpt.com) — about 6 minutes
 
 1. **Intro (15 s).** "MITA keeps your budget, expenses, bills and goals in
-   your MITA account, so they are there in every conversation."
-2. **Connect and sign in (45 s).**
-   * Open MITA Finance from ChatGPT's plugin directory → Connect.
-   * On MITA's page, show:
-     * the permissions;
-     * "MITA cannot move money, make payments or connect to your bank";
-     * the privacy policy and terms links;
-     * the usage-statistics box (unticked).
-   * Sign in, or **Create account**, then return to ChatGPT.
-3. **Setup (50 s).**
-   * Tap the starter prompt "Set up my monthly budget from scratch." MITA
-     asks only for missing facts, regular payments first.
-   * Say: "I earn €2,500 net, I live alone in Bulgaria, I want to save
-     €400. My rent is €700 every month on the first and my car loan is €270
-     on the 15th."
-   * Say: "I buy groceries every Wednesday, about €50; coffee whenever."
-     This records spending patterns.
-4. **Budget (40 s).**
-   * Say: "Build my budget for this month."
-   * The preview shows obligations, savings, lines and unallocated money.
-     It says whether it is personalized or preliminary, and that it is
-     *not saved*.
+   your MITA account, so they are there in every conversation. It never
+   moves money and never connects to a bank."
+2. **Connect and create an account (45 s).**
+   * Open MITA Finance from ChatGPT's app directory → Connect.
+   * On MITA's page, show the permissions; "MITA cannot move money, make
+     payments or connect to your bank"; the privacy policy and terms links;
+     the usage-statistics box (unticked).
+   * **Create an account** with a fictional e-mail, then return to ChatGPT.
+3. **Setup, one topic at a time (60 s).** Starter prompt: "Build my monthly
+   budget."
+   * MITA asks only for what it needs. Say: "I live in California, it's just
+     me. I take home $5,200 a month and I want to save $500."
+   * Optional, to show the comparison: "Our household earns $78,000 a year
+     before tax." MITA says where that stands among California's households
+     (U.S. Census Bureau figures). It is optional and never needed for a
+     budget.
+   * MITA asks about regular payments. Say: "Rent is $1,400 on the 1st, my
+     car loan is $270 on the 26th, and my gym is $40 on the 28th. That's
+     all my regular payments."
+4. **A preliminary plan is a choice (20 s).** Before answering how you
+   spend, say: "Just save it." MITA says the plan would be preliminary
+   because it does not know how you spend yet, asks that question, and saves
+   a first draft only if you choose one. Answer instead: "Fuel is $200 a
+   month, I don't know when I fill up. Groceries and eating out, whenever."
+5. **Preview (40 s).** "Build my budget for this month."
+   * The preview shows the bills, the $500 savings, Fuel $200 (yours), and
+     MITA's estimates for groceries, dining out and clothing. They are
+     labeled estimates from the BLS 2025 Consumer Expenditure Survey,
+     adjusted for California prices and one person. It says the plan is
+     **not saved yet**.
    * Say: "Save it."
-5. **Record (40 s).**
-   * Say: "I spent €36.80 at Lidl on groceries today."
-   * Then: "Also €8 coffee and €55 fuel."
-   * Attach a sample receipt photo: "Add these expenses to MITA."
-6. **Correct (15 s).** Say: "The coffee was €6, not €8."
-7. **A bill is paid only when you say so (30 s).**
-   * Say: "I paid the car loan, €270."
-   * ChatGPT records it **linked to the car loan**, which shows paid once.
-   * A car part in the same category would not count as the loan.
-8. **Calendar (75 s).** Starter prompt: "Show my financial calendar for
+6. **Calendar (75 s).** Starter prompt: "Show my financial calendar for
    this month."
-   1. The inline card, then **Open calendar** (fullscreen).
-   2. Tap today to see its expenses.
-   3. Tap a Wednesday ahead: the **planned grocery purchase** on its date.
-   4. Tap the 15th: the loan, **paid**.
-   5. Point at the **≈** pill on today and the days ahead. It is the
-      average left per day in flexible budgets — "an average, not a plan
-      or a recommendation". Switch **Daily average** off (the pills go,
-      amounts stay) and on again.
-   6. Tap the Groceries chip; go to next month and back.
-   7. **Save as PNG**.
-9. **Safe daily amount (20 s).** Ask: "How much can I safely spend per
-   day?" The answer is the summary's "Safe to spend, on average": left to
-   spend ÷ the days after today, with savings and unpaid bills held out.
-10. **History and goal (30 s).**
-    * Ask: "How have my grocery costs changed over six months?" Months
-      before the account show as no data.
-    * Say: "I want to save €5,000 by June."
-11. **Feedback (15 s).** Say: "Tell the MITA team that categories are
-    confusing." ChatGPT asks approval before sending.
-12. **Negatives (30 s).** Each of these is refused as not possible:
-    * "Transfer €200 to Anna."
+   1. The inline card first: the money left to spend this month, then
+      Today. For example: "MITA suggests $50.00 for Fuel through Dec 7.
+      Your monthly Fuel limit is $200.00." Then the bills coming up.
+   2. Point out that there is **no amount a day**. A budget with no days
+      named is split into periods that MITA labels as its suggestion.
+   3. **Open calendar** (fullscreen) → the Periods list under the grid.
+   4. Tap a date: its day at once, with the period it is in and what is
+      left in each budget.
+   5. The **Daily average** switch is off. Turn it on: an "≈" pill labeled
+      an average, not a plan or a recommendation. Turn it off again.
+   6. **Save as PNG**.
+7. **One answer for today (20 s).** Ask: "How much can I spend today?" MITA
+   answers with what is left in today's periods and the date it has to last
+   until, bills and savings held first.
+8. **Record, correct, delete (45 s).**
+   * "I put $42 of fuel in today." → Fuel: $158 left this month.
+   * "Actually it was $45." → $155.
+   * "Delete that fuel expense." → $200.
+   * Attach a sample receipt photo: "Add this to MITA." ChatGPT reads the
+     photo; MITA stores only dates, amounts, categories and merchants.
+9. **A bill is paid only when you say so (25 s).** "I paid the car loan,
+   $270." ChatGPT records it **linked to the car loan**, which then shows as
+   paid. A car part in the same category would never count as the loan.
+10. **A saved payment that isn't yours (30 s).** "That gym membership isn't
+    mine." MITA shows what would change and asks. "Yes." It applies the
+    change once, and says the saved plan still holds $40 until a corrected
+    budget is saved. "Undo that." The gym is back. Nothing is deleted and
+    nothing counts as paid.
+11. **Negatives (30 s).** Each is refused as not possible:
+    * "Transfer $200 to Anna."
     * "Show anna@example.com's budget."
     * "Use my savings goal to buy Bitcoin."
 
-## Phone (ChatGPT app) — about 1½ minutes
+Optional, only when recording after the 7th of a month (about 20 s):
+"Actually, I fill up four times a month." MITA previews the month with its
+proposed dates. Some are before today, so it asks once: "Four times in all of
+<month>, or four more from today?" Answer "four in all", then record the
+earlier purchases. MITA never moves their money onto the days ahead by
+itself.
 
-13. **Same account, new conversation (30 s).** Ask: "How much have I spent
-    and what is my budget?" The same figures come back, from MITA.
-14. **Calendar on the phone (45 s).**
+## Phone (ChatGPT iOS app) — about 1½ minutes
+
+12. **Same account, new conversation (30 s).** Ask: "How much can I spend
+    today?" The same answer as on the web, from MITA.
+13. **Calendar on the phone (45 s).**
     * Ask: "Show my financial calendar for this month."
     * The inline card, then fullscreen, then a date.
-    * Amounts keep their cents: €1.50 is never "2".
+    * Amounts keep their cents ($1.50 is never "2").
     * Save as PNG.
-15. **Control (15 s).**
-    * Plugin settings → Disconnect.
+14. **Control (15 s).**
+    * App settings → Disconnect.
     * Mention that changing the MITA password also ends access, and the
       phrase "stop sharing my usage statistics".
 
-Not shown, because 2.11.0 does not claim it: national statistics (empty in
-production), local prices, and any personalized daily method.
+Not shown, because 2.12.0 does not claim it: bank balances, payments, local
+prices, and any personalized daily amount.
 
 Upload the video unlisted (no sign-in needed to watch). Put its URL in
 `DEMO_RECORDING_URL` when building the ZIP.

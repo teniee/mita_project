@@ -1955,6 +1955,9 @@ Rules:
     so many words. Ask the owner to authorise the key itself, explicitly;
     never look for another way in (no TCP proxy, no database credentials in
     the MCP service). Status and options: `docs/chatgpt-app/release-2.12/`.
+    On 2026-12-20 the Railway connector itself rejected its CLI credentials
+    (the owner runs `! railway login`); staging was neither read nor changed
+    (owner items O-1 … O-8 in `owner-steps.md` §4).
   - Tool descriptions carry placeholders, never example amounts (the brief's
     own profile — €700 rent — was in them).
 - **One display name per category** (`app/mcp/categories.py`): every result
