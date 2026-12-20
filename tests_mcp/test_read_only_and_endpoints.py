@@ -34,12 +34,21 @@ async def test_tool_session_refuses_writes(scopes, seed):
 
 
 async def test_production_read_only_session_is_read_only(monkeypatch):
-    """The real factory used in production, not the test double."""
+    """The real factory used in production, not the test double. Its engine
+    is closed afterwards, like every real-connection test's: a pooled
+    connection left behind belongs to this test's event loop, and the next
+    test in the process that uses the production factory failed on it
+    (test_analytics_background, when it ran after this file)."""
+    from app.core import async_session
     from app.mcp import db
 
-    async with db.read_only_session() as session:
-        mode = await session.scalar(text("SHOW transaction_read_only"))
-        timeout = await session.scalar(text("SHOW statement_timeout"))
+    try:
+        async with db.read_only_session() as session:
+            mode = await session.scalar(text("SHOW transaction_read_only"))
+            timeout = await session.scalar(text("SHOW statement_timeout"))
+    finally:
+        await async_session.close_database()
+        async_session.AsyncSessionLocal = None
     assert mode == "on" and timeout == "5s"
 
 
