@@ -1969,6 +1969,13 @@ Rules:
     logs read the same way (`railway logs -p … -e … -s … --since … --json`:
     the service's JSON fields arrive as top-level keys). Keep only counts and
     times, and delete the copies.
+  - **A push of documents only gets no CI** (`main-ci.yml` `paths-ignore`:
+    `**.md`, `docs/**`, `.gitignore`), and the MCP image copies only `app/`
+    and the lock. The release candidate is therefore the last commit CI ran
+    on (2.12: `70f4085b`, run 50599335249), and later docs-only commits ship
+    the same build. Prove that with `build_fingerprint.py` (equal component,
+    tools and instructions SHA-256); never invent a code change to trigger
+    CI.
   - Tool descriptions carry placeholders, never example amounts (the brief's
     own profile — €700 rent — was in them).
 - **One display name per category** (`app/mcp/categories.py`): every result
