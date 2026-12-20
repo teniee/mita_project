@@ -11,6 +11,16 @@ many words, a new key on your account (an account key reaches every service,
 production included, until it is removed). The key was never registered; the
 local key and its agent were deleted. Nothing on staging was read or changed.
 
+Status on 2026-12-20 (08:22 UTC): the Railway CLI is signed in, and a
+read-only check by the staging IDs alone shows staging still on `38a3e6f`
+(deployment `f3af946d`, 2.11.0). The key is the only missing permission. It
+is account-wide while it exists, which is why the session never registers it
+without your explicit words. Its use is limited by the operation:
+
+* the staging IDs only;
+* a dedicated agent in the scratchpad;
+* removal checked with `railway ssh keys list` → none.
+
 Choose one:
 
 1. **Authorise the key explicitly** — reply in your own words, e.g.: "I
@@ -117,7 +127,7 @@ session. In order:
 
 | # | Item | Where |
 |---|---|---|
-| O-1 | Staging access. Two permissions are missing: (a) run `! railway login` in the session (the Railway connector's CLI credentials were rejected on 2026-12-20); (b) authorise, in your own words, a temporary SSH key `mita-staging-212` on your Railway account for the staging operation only (project `mita-mcp-staging`), removed at the end. Or run the operation yourself (§1, option 2). | §1, `staging-preflight.md` |
+| O-1 | Staging access: **one permission is missing**. Authorise, in your own words, a temporary SSH key `mita-staging-212` on your Railway account. It is for the 2.12 staging operation only (project `mita-mcp-staging`, environment `staging`, by their IDs) and is removed at the end. The Railway CLI is already signed in: on 2026-12-20 at 08:22 UTC a read-only check by the staging IDs alone confirmed `f3af946d` / `38a3e6f` (2.11.0) live. Only the Railway MCP connector reported rejected credentials, and the operation does not need it (reconnecting it, or `! railway login`, is optional). Alternatively, run the operation yourself (§1, option 2). | §1, `staging-preflight.md` |
 | O-2 | Real ChatGPT acceptance, web and iOS, on a fictional account after staging serves the candidate commit | §3 |
 | O-3 | The rent 700: the read-only provenance run on staging (part of O-1) | `rent-700.md` |
 | O-4 | The privacy policy: publish the 2.12 wording; decide "forget my income" (P-1); working contact addresses (P-3); the data-residency answer (P-4) | `privacy-disclosure.md` |

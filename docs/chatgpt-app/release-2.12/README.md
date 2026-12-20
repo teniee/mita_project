@@ -9,9 +9,9 @@ Nothing merged; production, Flutter, publication and submission untouched.
 | Layer | Status |
 |---|---|
 | Local implementation | **PASS** — full `tests_mcp` on the candidate's tree: **1,221 passed**, none failed or skipped. That is the rendered calendar file with axe (Chromium and WebKit, 12 passed), plus the rest in four parallel groups (1,209 passed). Lint passes: the MCP gate and the repo-wide black, isort and ruff. The backend tests that import the shared engine pass (215). `build_plugin.py --check` is valid. Migration 0047 up → down to 0046 → up on a scratch database |
-| GitHub | CI on the candidate commit: see PR #289. Its body names the exact SHA and the runs |
-| Direct remote MCP (local server, real OAuth sign-ups) | `scripts/mcp/smoke_release_212.py` against a local server on the candidate commit: see PR #289. The smoke's own scenario also runs in process at 8 run dates (`test_smoke_release_212_dates.py`) |
-| Staging | **BLOCKED**. The Railway connector rejected its CLI credentials on 2026-12-20, and no SSH key is authorised (`owner-steps.md` §4, O-1). Nothing was read or changed. Staging served `38a3e6f` (2.11.0) when last checked on 2026-12-19 |
+| GitHub | **PASS** on `70f4085b`, the code of the candidate: run 50599335249. Backend 1,346 passed; MCP security gate 254; MCP full suite with the rendered calendar 1,221, none skipped; MCP image and container end-to-end; Mobile. The PR body names the final SHA (documents only on top) and its run |
+| Direct remote MCP (local server, real OAuth sign-ups) | **PASS** — against a local server built from `70f4085b`. Later commits change documents only; the PR body names the exact SHA and any re-run. `build_fingerprint.py`: MATCH. `scripts/mcp/smoke_release_212.py`: **181/181**, and **181/181** again with the server connected as the least-privilege `mita_mcp` role, whose grants come from `mcp_service_role.sql`; its log has no privilege error and no warning. The smoke's own scenario also runs in process at 8 run dates (`test_smoke_release_212_dates.py`) |
+| Staging | **BLOCKED** — one permission is missing: the owner's explicit authorisation of the temporary SSH key (`owner-steps.md` §4, O-1). Read-only on 2026-12-20 at 08:22 UTC (Railway CLI, staging IDs only), staging still serves `38a3e6f`: deployment `f3af946d`, 2.11.0, no build in `/health` (9 MISMATCH against the candidate). No existing private job or runner can do the database work: the project has only the MCP service and Postgres. Nothing in its database was read or written; nothing was deployed |
 | Real ChatGPT web / iOS | **BLOCKED**. It needs the candidate on staging; the shortest script is in `owner-steps.md` §3 |
 | Publication readiness | **NO-GO**. Open: staging, real ChatGPT, the rent's provenance, and the owner's items O-1 … O-8 |
 
@@ -72,10 +72,17 @@ Nothing merged; production, Flutter, publication and submission untouched.
 
 ## Open
 
-* **Staging access** (`owner-steps.md` §4, O-1): `! railway login`, and an
-  explicit authorisation of the temporary SSH key `mita-staging-212` for the
-  staging operation only, or the owner runs it (§1).
+* **Staging access** (`owner-steps.md` §4, O-1): the owner's explicit
+  authorisation of the temporary SSH key `mita-staging-212`, for the staging
+  operation only, or the owner runs it (§1). The Railway CLI is already
+  signed in.
 * **Rent 700**: UNKNOWN until the read-only run on staging (`rent-700.md`).
+* **The transient `get_setup_status` −32603**: the cause is UNKNOWN. Staging's
+  retained logs (Dec 13–20) record no failed call: 8 calls, all ok, no error
+  record and no 5xx. If it happens again, note the UTC time; the server log
+  then shows whether the call reached MITA. Staging's logs did show a
+  different failure that 2.12 fixes: reads of the old v5 calendar address on
+  Dec 18 ("Unknown resource").
 * **Real ChatGPT web and iOS**: after staging (`owner-steps.md` §3).
 * **Privacy** (`privacy-disclosure.md`): P-1, forgetting only the gross
   income, is an owner decision; the policy wording is to be published.

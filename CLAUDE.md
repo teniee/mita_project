@@ -1760,7 +1760,10 @@ Rules:
     tool definition; cached contents up to an hour): `LEGACY_CALENDAR_URIS`
     (`…-v7.html`, `…-v5.html`, both served on staging before) serve the
     CURRENT component; no tool points at them. A new URI per component
-    version stays the rule; add the previous one to the aliases.
+    version stays the rule; add the previous one to the aliases. Staging's
+    logs show why: on 2026-12-18, 2.11.0 answered five reads of the v5
+    address from a ChatGPT client with "Unknown resource" (JSON-RPC −32602,
+    HTTP 400).
   - **A calendar opened for a date** (`focus_date`) shows that day at once in
     the inline card, as a tap would (v8, same URI).
   - **Periods, not a budget divided by days** (§7,
@@ -1955,9 +1958,17 @@ Rules:
     so many words. Ask the owner to authorise the key itself, explicitly;
     never look for another way in (no TCP proxy, no database credentials in
     the MCP service). Status and options: `docs/chatgpt-app/release-2.12/`.
-    On 2026-12-20 the Railway connector itself rejected its CLI credentials
-    (the owner runs `! railway login`); staging was neither read nor changed
-    (owner items O-1 … O-8 in `owner-steps.md` §4).
+    On 2026-12-20 the Railway MCP connector rejected its credentials at
+    session start while the CLI was signed in. A read-only identity check
+    worked with the CLI by the staging IDs alone (`railway deployment list
+    -p … -e … -s … --json`, from a directory linked to nothing, printing
+    only the id, status, time and commit). The database was neither read nor
+    written (owner items O-1 … O-8 in `owner-steps.md` §4). No existing
+    private job or runner can do database work: the project has the MCP
+    service, which never holds database credentials, and Postgres. Staging
+    logs read the same way (`railway logs -p … -e … -s … --since … --json`:
+    the service's JSON fields arrive as top-level keys). Keep only counts and
+    times, and delete the copies.
   - Tool descriptions carry placeholders, never example amounts (the brief's
     own profile — €700 rent — was in them).
 - **One display name per category** (`app/mcp/categories.py`): every result
@@ -2058,7 +2069,16 @@ Rules:
   ORM insert with `RETURNING` needs `SELECT` as well as `INSERT`. Verify by
   running `e2e_v2.py` against a local server connected as `mita_mcp`: the
   redistribution audit is non-blocking, so a missing grant there surfaces
-  only as a logged warning, never as a failed call.
+  only as a logged warning, never as a failed call. Locally:
+  - apply `mcp_service_role.sql` to the scratch database (`psql -v
+    mcp_password=…`; the role is cluster-wide, so an existing one keeps its
+    password) and connect as `mita_mcp`;
+  - scan the server log for warnings.
+
+  2.12's smoke passed this way on 2026-12-20 (181/181). A local
+  `DATABASE_URL` needs `?sslmode=disable`: the async engine asks for SSL, a
+  local PostgreSQL without it answers "rejected SSL upgrade", and `/health`
+  stays "unavailable" with only `readiness_failed` in the log.
 - **Naive datetimes mean UTC only in a UTC process.** asyncpg encodes a naive
   value bound to a timestamptz parameter with `astimezone()`, i.e. in the
   process's local zone. The image sets `TZ=UTC`, `python -m app.mcp` pins it

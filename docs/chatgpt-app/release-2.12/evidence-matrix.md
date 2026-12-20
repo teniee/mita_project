@@ -10,16 +10,21 @@ rendered checks 1,149 passed; CI green, run 50463245335); `0d1fa1a3` adds
 the build fingerprint test and the staging smoke. Finish brief (2026-12-20):
 `dfe88cf1` (test isolation), `3d8a1b00` (US model, §4), `8f13cf03` (§1–§3),
 `05895f56` (the smoke on any run date) and a docs commit with no code; full
-`tests_mcp` on that tree 1,221 passed (`README.md`); CI on the candidate:
-PR #289.
+`tests_mcp` on that tree 1,221 passed (`README.md`). CI on `70f4085b`
+(run 50599335249) is green: MCP 1,221 with the rendered calendar, the
+security gate 254, backend 1,346, the image and the container end-to-end.
+The final SHA's run is in PR #289.
 
-Staging was still 2.11.0 when last checked (`38a3e6f`, deployment
-`f3af946d`; 2026-12-19): its `/health` names no build
-(`build_fingerprint.py` → every field DIFF). The staging operation stopped
-before any access. On 2026-12-19 registering the temporary SSH key was
-refused by the operator's permission system; on 2026-12-20 the Railway
-connector rejected its CLI credentials (`owner-steps.md` §4, O-1). Nothing
-on staging was read or changed.
+Staging is still 2.11.0 (`38a3e6f`, deployment `f3af946d`). That was
+confirmed read-only on 2026-12-20 at 08:22 UTC, by the Railway CLI with the
+staging IDs alone. Its `/health` names no build (`build_fingerprint.py`
+against the candidate: 9 MISMATCH). The database steps stopped before any
+access: on 2026-12-19 registering the temporary SSH key was refused by the
+operator's permission system. On 2026-12-20 the Railway MCP connector
+rejected its credentials at session start, while the CLI was signed in. The
+one missing permission is the owner's explicit authorisation of that key
+(`owner-steps.md` §4, O-1). Nothing in the staging database was read or
+written, and nothing was deployed.
 
 ## 0. Finish brief 2026-12-20 (PR #289)
 
@@ -60,10 +65,14 @@ before this work (a worktree, the local database at 0047):
 | 3 | US end-to-end cases: 2 / 4 / 6 times a month, named Saturdays, no cadence, a monthly limit only; "four" said mid-month asked once; 40/65/45/50 with a $42 expense → 158, edited to 45 → 155, deleted → 200; $199.99 to the cent; spending before the plan began; no balance or paycheck inferred; paid twice a month / weekly; bills and savings first | `test_us_spending_cases.py` (17 tests) | PASS | see `README.md` |
 | 3 | The calendar says the mid-month question as the chat does (dates, amount held, never moved onto the dates ahead); gone once the earlier purchases are recorded | rendered `test_calendar_rendering.py::test_a_plan_begun_mid_month_says_what_the_chat_asks` (the component had no words for it and folded it under "No date yet") | PASS | see `README.md` |
 | 4 | BLS CE groups by lower limits; "estimates"; RPP once; provisional 2025 dollars in 2027; fuel from the workbook on confirmed fuel lines; verified categories documented | §2 below; `us-economics.md` | PASS | see `README.md` |
-| 5 | Staging: identity, backup with a restore test, rollback rehearsal, 0047, deploy, fingerprint, rent provenance (read-only) | the Railway connector rejected its CLI credentials on 2026-12-20; no SSH key authorised (`owner-steps.md` O-1) | BLOCKED | — |
+| 5 | Staging: identity, backup with a restore test, rollback rehearsal, 0047, deploy, fingerprint, rent provenance (read-only) | Identity only, read-only, 2026-12-20 08:22 UTC: the Railway CLI is signed in. By the staging IDs alone, the live deployment is `f3af946d` (SUCCESS, 2026-12-10, `38a3e6f`, 2.11.0). `/health` names no build (`build_fingerprint.py` against the candidate: 9 MISMATCH). No existing private job or runner can do the database work: the staging project has two services, the MCP service and Postgres. The MCP service connects as `mita_mcp` without DDL and must never hold database credentials. Every database step therefore needs the temporary SSH key, which is not authorised (`owner-steps.md` O-1); nothing was read or written in the database | BLOCKED | — |
 | 6 | `smoke_release_212.py` valid on any run date: its scenario in process at Dec 1, Dec 18, Dec 29, Dec 31, Jan 1, Jan 31, Feb 28 and a 2028 date, expectations from `expectations(today)`, none loosened | `test_smoke_release_212_dates.py` (9 tests) | PASS | see `README.md` |
 | 6 | Migration 0047 up → down to 0046 → up on a scratch database (2026-12-20): 49 → 47 tables (the 0047 columns gone) → 49 | `rollback.md` | PASS | — |
+| 6 | The smoke over HTTP against a local server built from the candidate (2026-12-20). Real OAuth sign-ups of two fictional US accounts; the four new tools; periods, reviews, isolation and reconnect | `build_fingerprint.py`: MATCH (commit, schema 0047, component, 30 tools, tools and instructions SHA-256). `smoke_release_212.py`: 181/181; both accounts deleted. A first run stopped with a 401 after the Mac slept 17 minutes mid-run (token 900 s, `pmset -g log`); the re-run used `caffeinate`, with no assertion changed | PASS | — |
+| 6 | Least privilege: the same smoke with the server connected as `mita_mcp`. The grants come from `scripts/mcp/mcp_service_role.sql`, 0047's included, applied to the scratch database | `/health` ok, so every required table and column is visible to the role. 181/181. The server log has no privilege error and no warning or error line | PASS | — |
 | 6 | Test isolation: a production-engine test left an engine open and broke `test_analytics_background` when run before it | `test_read_only_and_endpoints.py::test_production_read_only_session_is_read_only` closes it (1 error before, 16 passed after) | PASS | see `README.md` |
+| 6 | The transient `get_setup_status` −32603 seen once | Staging logs, read-only (Railway CLI by the staging IDs), retained 2026-12-13 10:45 → 2026-12-20 08:10 UTC, 271 records. `get_setup_status` was called 8 times, all `ok` (178–307 ms). There is no error or warning record, no HTTP 5xx, and no failed tool call except 3 input validations. The Dec 20 connection called it once (01:57:51 UTC, ok) and no retry reached the server. No failure is recorded on the server, so the cause is not determined and is not inferred. Locally, the smoke calls it repeatedly without an error | UNKNOWN (cause) | — |
+| 6 | Earlier calendar addresses keep working | Failed before, on staging 2.11.0: on Dec 18 at 10:11–10:12 UTC, five reads of `ui://mita/financial-calendar-v5.html` failed with "Unknown resource" (JSON-RPC −32602, HTTP 400) for a ChatGPT client holding the earlier address. On the candidate, the smoke lists v8, v7 and v5, and reads the current component from both earlier addresses | PASS (local) | — |
 | 6 | Real ChatGPT web and iOS | needs the candidate on staging | BLOCKED | — |
 
 ## 1. Save the work
