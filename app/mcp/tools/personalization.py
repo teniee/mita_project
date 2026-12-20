@@ -141,11 +141,14 @@ def position_words(position, statistics_lines=()) -> str:
         )
         if statistics_lines:
             text += (
-                f" National BLS spending of households in the same national "
-                f"income fifth, at {position.area_name}'s price level (BEA), set "
+                " Estimates from national BLS spending of households in BLS's "
+                "income group for the same gross income (2025 lower limits "
+                "$32,623 / $60,056 / $99,007 / $160,635 — chosen apart from the "
+                f"state position), adjusted to {position.area_name}'s price level "
+                "(BEA) and the household's size, set "
                 f"{_lines_words(statistics_lines)} (amount_basis "
-                "regional_statistics); fuel and the other lines keep MITA's "
-                "generic shares."
+                "regional_statistics); the other lines keep MITA's generic "
+                "shares."
             )
         if position.status == position_engine.PROVISIONAL:
             text += (
@@ -252,15 +255,16 @@ def _us_statistics_detail(ref: reference_engine.Reference) -> str:
     """A US reference in words (2.12): whose spending, for what household,
     at which prices — every input named so it can be checked."""
     who = (
-        f"consumer units in the {FIFTH_WORDS.get(ref.quintile, '')} national "
-        "income fifth"
+        f"consumer units in the {FIFTH_WORDS.get(ref.quintile, '')} BLS income "
+        "group (quintile of income before taxes)"
         if ref.scope == "income_quintile"
         else "every consumer unit"
     )
     people = ref.household_size or 1
     text = (
-        f"official figures: what {who} in the United States spent on average "
-        f"(BLS Consumer Expenditure Surveys {ref.survey_year}), for a household "
+        f"an estimate from official figures: what {who} in the United States "
+        f"spent on average (BLS Consumer Expenditure Surveys {ref.survey_year}, "
+        f"in {ref.price_year} dollars), for a household "
         f"of {people} (square-root scale against "
         f"{format(ref.cu_persons.normalize(), 'f')} persons per consumer unit), "
         f"at {ref.geography_name}'s price level (BEA "
@@ -271,6 +275,17 @@ def _us_statistics_detail(ref: reference_engine.Reference) -> str:
         text += (
             " — an average that includes households that spent nothing on it, "
             "so below what people who do spend; ask what the user spends"
+        )
+    elif ref.category == "fuel":
+        text += (
+            " — an average over every consumer unit of the group, including "
+            "those that bought no fuel, so below what a household that drives "
+            "usually spends; ask what the user spends"
+        )
+    if us_spending.FLAG_PROVISIONAL in (ref.quality_flags or ()):
+        text += (
+            f"; provisional: in {ref.price_year} dollars, not carried forward "
+            "to this year's prices"
         )
     return text
 

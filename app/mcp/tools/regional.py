@@ -131,12 +131,14 @@ def _us_inputs(item: reference_engine.Reference) -> UsReferenceInputsOut:
 
 
 def _us_source(item: reference_engine.Reference) -> str:
-    series = ", ".join(item.series) if item.series else item.code
+    series = "; ".join(item.series) if item.series else item.code
     where = f", {item.geography_name}" if item.geography_name else ""
     return (
         "Source: U.S. Bureau of Labor Statistics, Consumer Expenditure Surveys "
-        f"2025 ({series}, via FRED); BEA Regional Price Parities 2025 (SARPP"
-        f"{where}); Census ACS 2025 B19080 (national income fifth limits)"
+        f"{item.survey_year} ({series}; FRED ids via fred.stlouisfed.org); "
+        "income groups: BLS's 2025 quintile lower limits (news release "
+        "USDL-26-1619, Technical Note); BEA Regional Price Parities 2025 (SARPP"
+        f"{where})"
     )
 
 

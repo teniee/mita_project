@@ -1,4 +1,17 @@
 {
+ "ce_income_groups": {
+  "lower_limits": [
+   32623,
+   60056,
+   99007,
+   160635
+  ],
+  "release": "https://www.bls.gov/news.release/archives/cesan_10292026.htm",
+  "release_quote": "the lower income bounds were $32,623 for the second quintile, $60,056 for the third quintile, $99,007 for the fourth quintile, and $160,635 for the highest quintile.",
+  "release_section": "Technical Note, Income Quintiles",
+  "rule": "BLS CE 2025 quintiles of income before taxes: a limit is the lowest income of its group (inclusive); group = 1 + the number of limits at or below the income",
+  "workbook_row": "Lower limit"
+ },
  "dataset": "mita_us_spending",
  "groups": {
   "0": {
@@ -6,7 +19,8 @@
    "items": {
     "APPAREL": 2010,
     "FOODAWAY": 4142,
-    "FOODHOME": 6491
+    "FOODHOME": 6491,
+    "GASFUEL": 2503
    },
    "persons": 2.4
   },
@@ -15,7 +29,8 @@
    "items": {
     "APPAREL": 825,
     "FOODAWAY": 1556,
-    "FOODHOME": 3600
+    "FOODHOME": 3600,
+    "GASFUEL": 1246
    },
    "persons": 1.5
   },
@@ -24,7 +39,8 @@
    "items": {
     "APPAREL": 1153,
     "FOODAWAY": 2389,
-    "FOODHOME": 5079
+    "FOODHOME": 5079,
+    "GASFUEL": 1924
    },
    "persons": 2.1
   },
@@ -33,7 +49,8 @@
    "items": {
     "APPAREL": 1541,
     "FOODAWAY": 3699,
-    "FOODHOME": 6002
+    "FOODHOME": 6002,
+    "GASFUEL": 2503
    },
    "persons": 2.5
   },
@@ -42,7 +59,8 @@
    "items": {
     "APPAREL": 2289,
     "FOODAWAY": 4999,
-    "FOODHOME": 7504
+    "FOODHOME": 7504,
+    "GASFUEL": 3208
    },
    "persons": 2.9
   },
@@ -51,31 +69,22 @@
    "items": {
     "APPAREL": 4262,
     "FOODAWAY": 8108,
-    "FOODHOME": 10308
+    "FOODHOME": 10308,
+    "GASFUEL": 3652
    },
    "persons": 3.2
   }
  },
- "national_fifth": {
-  "source_sha256": "942d625eb82dd735b4ce5291a7cc5a561119f32d60024fb5a1dedaa207b9bd91",
-  "upper_limits": [
-   35046,
-   66788,
-   105373,
-   169893
-  ],
-  "upper_limits_moe90": [
-   121,
-   154,
-   213,
-   331
-  ]
+ "item_sources": {
+  "APPAREL": "fred",
+  "FOODAWAY": "fred",
+  "FOODHOME": "fred",
+  "GASFUEL": "bls_cex_2025_table_1101"
  },
  "not_available": {
-  "GASFUEL": "BLS CE 2025 gasoline by income fifth is not on FRED (no CXUGASFUEL series; CXUGASOIL is a retired item ending in 2023) and bls.gov refused automated requests (HTTP 403): no verified figure.",
-  "children_by_group": "FRED's 'Number of Children Under 18' has no 2025 value for the two lowest fifths: household size uses persons per CU only."
+  "children_by_group": "Household size is scaled by persons per consumer unit only (square-root scale); ages are not used."
  },
- "retrieved": "2026-12-19",
+ "retrieved": "2026-12-20",
  "sources": [
   {
    "id": "CXU980010LB0101M",
@@ -348,13 +357,36 @@
    "value": 286188
   },
   {
-   "id": "census_acs1_2025_b19080_national",
-   "sha256": "942d625eb82dd735b4ce5291a7cc5a561119f32d60024fb5a1dedaa207b9bd91",
-   "title": "ACS 2025 1-year, B19080 Household income quintile upper limits, United States",
-   "url": "https://www2.census.gov/programs-surveys/acs/summary_file/2025/table-based-SF/data/1YRData/acsdt1y2025-b19080.dat"
+   "columns": [
+    "All consumer units",
+    "Lowest 20 percent",
+    "Second 20 percent",
+    "Third 20 percent",
+    "Fourth 20 percent",
+    "Highest 20 percent"
+   ],
+   "id": "bls_cex_2025_table_1101",
+   "rows": {
+    "APPAREL": "Apparel and services",
+    "FOODAWAY": "Food away from home",
+    "FOODHOME": "Food at home",
+    "GASFUEL": "Gasoline and other fuels",
+    "income": "Income before taxes",
+    "lower_limits": "Lower limit",
+    "persons": "People"
+   },
+   "sha256": "0840fc77d70ecbf348b11c86cb107c4286255f51814740f34f008cfc2c1b1796",
+   "sheet": "Table 1101",
+   "title": "Table 1101. Quintiles of income before taxes: Annual expenditure means, shares, standard errors, and relative standard errors, Consumer Expenditure Surveys, 2025",
+   "url": "https://www.bls.gov/cex/tables/calendar-year/mean-item-share-average-standard-error/cu-income-quintiles-before-taxes-2025.xlsx"
+  },
+  {
+   "id": "bls_cesan_2025",
+   "title": "Consumer Expenditures--2025 (USDL-26-1619)",
+   "url": "https://www.bls.gov/news.release/archives/cesan_10292026.htm"
   }
  ],
  "survey_year": 2025,
  "unit": "USD per consumer unit per year (annual mean, including non-buyers)",
- "version": "2025.1"
+ "version": "2025.2"
 }

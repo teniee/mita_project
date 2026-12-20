@@ -92,12 +92,14 @@ BASIS_DEFAULT = "mita_default"  # MITA's generic share, the same for every class
 BASIS_RANK = {BASIS_PATTERN: 1, BASIS_HISTORY: 2, BASIS_STATISTICS: 3}
 
 # Which official reference a MITA line takes: by income fifth first, then
-# every household in the country; fuel only for every household (no figure
-# by income fifth exists for it), for the households that buy fuel.
+# every household in the country. Fuel: in Europe only for every household
+# (Eurostat has no figure by income fifth; households that buy fuel), in the
+# US by BLS income group (Table 1101, every consumer unit of the group).
 CLASS_REFERENCE_LINES: Dict[str, str] = {
     "groceries": "food",
     "clothing": "clothing",
     "dining out": "restaurants",
+    "transport gas": "fuel",
 }
 COUNTRY_REFERENCE_LINES: Dict[str, str] = {
     "groceries": "food",
@@ -394,7 +396,10 @@ class Evidence:
 
 
 def statistics(
-    rows: Sequence, ctx: UserContext, position: IncomePosition
+    rows: Sequence,
+    ctx: UserContext,
+    position: IncomePosition,
+    as_of: Optional[date] = None,
 ) -> Tuple[
     Dict[str, reference_engine.Reference], Dict[str, reference_engine.Reference]
 ]:
@@ -405,7 +410,7 @@ def statistics(
     (the others aged 14+ when their ages are not known). A US household:
     ``us_statistics`` (2.12)."""
     if ctx.country == "US":
-        return us_statistics(ctx)
+        return us_statistics(ctx, as_of)
     if not rows:
         return {}, {}
     scale = position.scale
@@ -436,6 +441,7 @@ def statistics(
 
 def us_statistics(
     ctx: UserContext,
+    as_of: Optional[date] = None,
 ) -> Tuple[
     Dict[str, reference_engine.Reference], Dict[str, reference_engine.Reference]
 ]:
@@ -443,7 +449,9 @@ def us_statistics(
     BLS spending of the NATIONAL income fifth of its stated gross annual
     income (chosen apart from its state fifth), at its state's BEA price
     level, for its size — ``app/regional/us_spending.py``. None when the
-    user turned statistics off."""
+    user turned statistics off. ``as_of``: the first day of the planned
+    month (its year decides whether the survey's dollars are current,
+    provisional or refused)."""
     from app.regional import us_spending
 
     if not ctx.regional_context_enabled:
@@ -455,6 +463,7 @@ def us_statistics(
         gross_high=ctx.household_gross_income_max,
         household_size=ctx.household_size,
         today=ctx.today,
+        as_of=as_of,
     )
 
 
@@ -540,7 +549,7 @@ def evidence(
     categories of the user's saved bills this month."""
     rows = evidence_rows(db, ctx)
     position = position_of(ctx, rows)
-    by_class, by_country = statistics(rows, ctx, position)
+    by_class, by_country = statistics(rows, ctx, position, date(year, month, 1))
     history = line_history(db, ctx, buckets, year, month, first_recorded, line_map)
     buckets = set(buckets)
     bill_lines = frozenset(
