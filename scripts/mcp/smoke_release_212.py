@@ -14,16 +14,18 @@ through the public endpoints:
   receives, ``initialize.serverInfo`` 2.12.0, the four new tools with their
   annotations, the v8 component plus the earlier v7 / v5 addresses (serving
   the same component), ``show_financial_calendar`` bound to v8 only;
-* onboarding: one saved bill does not complete the setup;
+* onboarding: a preliminary plan is never saved without the user's
+  choice; one saved bill does not complete the setup;
 * US amounts: California, one person, $78,000 before tax — groceries
-  331.00, dining out 204.00, clothing 85.00 (BLS CE 2025 national third
-  fifth × √(1/2.5) × California's price parity ÷ 12), the state's second
-  fifth;
+  331.00, dining out 204.00, clothing 85.00 (BLS CE 2025, the middle income
+  group × √(1/2.5) × California's price parity ÷ 12), the state's second
+  fifth; provisional in 2027, MITA's own shares from 2028;
 * periods in the current month from the day the plan was first saved,
-  adding up to the line, an earlier-spending question; an expense of 42.00
-  (158.00 left), changed to 45.00 (155.00), deleted (200.00), the same on
-  status, forecast, summary, calendar and spending-now after each change;
-* January: four weekly periods of 50.00; the user's own 40 / 65 / 45 / 50
+  adding up to the line, an earlier-spending question (none on the 1st);
+  no average by default; an expense of 42.00 (158.00 left), changed to
+  45.00 (155.00), deleted (200.00), the same on status, forecast, summary,
+  calendar and spending-now after each change;
+* next month: four weekly periods of 50.00; the user's own 40 / 65 / 45 / 50
   kept exactly; 199.99 refused; reset, reject, limit only, accept;
 * the review of a saved payment: not_mine keeps the saved reserve until a
   corrected plan is saved, a retry replays, a stale review is refused, a
@@ -31,6 +33,16 @@ through the public endpoints:
   as paid; another user can neither find the payment nor use the review;
 * no plan and 360.00 spent: 360.00 spent, nothing "left", no false deficit;
 * a new connection (reconnect) sees the same answer.
+
+Valid on any run date (owner brief 2026-12-20, §6): every figure that
+depends on the date — which bills fall in this month, when the rent starts,
+whether the US figures are current, provisional or refused, whether the
+earlier part of the month is asked about, which daily shares must never
+appear — comes from ``expectations(today)``, the release's rules applied to
+the user's local date, never from the date this file was written on.
+``tests_mcp/test_smoke_release_212_dates.py`` runs this file's own scenario
+in process at fixed clocks (the 1st, mid-month, after the 28th, the last
+day of a month, January 1, a 28-day February, a later year).
 
 Prints PASS/FAIL names only (no token, code, password or e-mail). Refuses
 production hosts (scripts/_target_guard.py). With --database-url both
@@ -44,13 +56,15 @@ import argparse
 import asyncio
 import calendar
 import hashlib
+import re
 import secrets
 import sys
 import uuid
+from dataclasses import dataclass
 from datetime import date, timedelta
-from decimal import Decimal
+from decimal import ROUND_HALF_UP, Decimal
 from pathlib import Path
-from typing import Dict, List, Optional
+from typing import Dict, List, Optional, Tuple
 
 import httpx2
 
@@ -118,6 +132,82 @@ def month_end(day: date) -> date:
 
 def next_month(day: date) -> date:
     return (month_end(day) + timedelta(days=1)).replace(day=1)
+
+
+# --- what a run date implies --------------------------------------------------
+
+SURVEY_YEAR = 2025  # BLS CE 2025 and Census ACS 2025: the US figures held
+CURRENT, PROVISIONAL, REFUSED = "current", "provisional", "refused"
+PROVISIONAL_FLAG = "provisional_survey_year_dollars"
+US_LINES = ("groceries", "dining out", "clothing")
+US_AMOUNTS = ("331.00", "204.00", "85.00")
+
+
+def price_use(day: date) -> str:
+    """How the survey's dollars may be used for a plan of ``day``'s month
+    (``us_spending.price_status``): current through the year after the
+    survey, provisional the year after that, refused later."""
+    gap = day.year - SURVEY_YEAR
+    return CURRENT if gap <= 1 else PROVISIONAL if gap == 2 else REFUSED
+
+
+def cents(value: Decimal) -> str:
+    return str(value.quantize(Decimal("0.01"), rounding=ROUND_HALF_UP))
+
+
+@dataclass(frozen=True)
+class Expect:
+    """What the smoke expects on a run date (the user's local date)."""
+
+    today: date
+    car_day: int  # the Car loan (270.00) and the Gym (40.00) fall due on or
+    gym_day: int  # after today, so this month holds both
+    rent_this_month: bool  # Rent (1,400.00) on the 1st: today only on the 1st
+    next_month: date
+    us_amounts: str  # this month's plan
+    us_amounts_next: str  # next month's plan, judged as of its own 1st
+    position: str  # the state income fifth: classified or provisional
+    earlier_question: bool  # a plan begun after the 1st asks about the rest
+    daily_traps: Tuple[str, ...]  # Fuel's 200.00 divided by days: never shown
+
+    @property
+    def rent_due(self) -> date:
+        return self.today if self.rent_this_month else self.next_month
+
+    def rent(self, amount: str) -> Decimal:
+        return D(amount) if self.rent_this_month else D("0.00")
+
+    def held(self, *, car: bool = True, rent: str = "1400.00") -> str:
+        """Bills held this month: Gym, the Car loan unless paid, the Rent at
+        ``rent`` when it falls in this month."""
+        return cents(D("40.00") + (D("270.00") if car else D(0)) + self.rent(rent))
+
+
+def expectations(today: date) -> Expect:
+    last = month_end(today).day
+    left = last - today.day + 1  # days left with today
+    divisors = {last, left, left - 1}  # the month, from today, after today
+    return Expect(
+        today=today,
+        car_day=min(today.day + 1, last),
+        gym_day=min(today.day + 3, last),
+        rent_this_month=today.day == 1,
+        next_month=next_month(today),
+        us_amounts=price_use(today),
+        us_amounts_next=price_use(next_month(today)),
+        position="classified" if today.year - SURVEY_YEAR < 2 else "provisional",
+        earlier_question=today.day > 1,
+        daily_traps=tuple(sorted(cents(D("200.00") / n) for n in divisors if n > 1)),
+    )
+
+
+MONEY = re.compile(r"(?<![0-9.])-?[0-9]+\.[0-9]{2}(?![0-9])")
+
+
+def amounts_in(value) -> set:
+    """Every money string in a payload, as whole tokens ("16.45" is not
+    "6.45")."""
+    return set(MONEY.findall(str(value)))
 
 
 async def refused(
@@ -253,12 +343,36 @@ async def onboarding(s: Session) -> None:
     )
 
 
-async def bills(s: Session, today: date) -> Dict[str, str]:
-    """Gym 40.00 and Car loan 270.00 due later this month; Rent 1,400.00 on
-    the 1st (first due next month)."""
+async def a_preliminary_plan_needs_a_choice(s: Session) -> None:
+    """§2: with regular payments and everyday spending unknown, a plan is
+    preliminary; saving it needs the user's conscious choice."""
+    draft = await s.call("preview_monthly_budget", {"budget_lines": [FUEL]})
+    found = draft["personalization"]
+    check(
+        "a plan with regular payments and everyday spending unknown needs a choice",
+        found["save_needs_choice"] is True
+        and set(found["open_topics"]) == {"regular_payments", "everyday_spending"},
+        str((found.get("save_needs_choice"), found.get("open_topics"))),
+    )
+    result = await s.call(
+        "save_monthly_budget", {"draft_token": draft["draft_token"]}, ok=False
+    )
+    details = ((result.structured_content or {}).get("error") or {}).get("details")
+    check(
+        "saving it without the user's choice is refused",
+        result.is_error and (details or {}).get("reason") == "preliminary_not_chosen",
+        str(details)[:200],
+    )
+    now = await s.call("get_spending_now")
+    check("nothing was saved", now["plan_status"] == "not_generated")
+
+
+async def bills(s: Session, x: Expect) -> Dict[str, str]:
+    """Gym 40.00 and Car loan 270.00 due on or after today; Rent 1,400.00 on
+    the 1st — next month's first, or today on the 1st."""
     for name, amount, category, day in (
-        ("Gym", "40.00", "subscriptions", 28),
-        ("Car loan", "270.00", "other", 26),
+        ("Gym", "40.00", "subscriptions", x.gym_day),
+        ("Car loan", "270.00", "other", x.car_day),
         ("Rent", "1400.00", "rent", 1),
     ):
         await s.call(
@@ -300,64 +414,121 @@ async def bills(s: Session, today: date) -> Dict[str, str]:
     )
     found = await s.call("get_recurring_expenses")
     refs = {i["merchant"]: i["obligation_ref"] for i in found["scheduled_recurring"]}
-    rent = next(i for i in found["scheduled_recurring"] if i["merchant"] == "Rent")
+    due = {i["merchant"]: i["due_date"] for i in found["scheduled_recurring"]}
     check(
-        "a bill saved after its day starts next month",
-        rent["due_date"] == next_month(today).isoformat(),
-        str(rent["due_date"]),
+        (
+            "a bill saved on its day is due today"
+            if x.rent_this_month
+            else "a bill saved after its day starts next month"
+        ),
+        due.get("Rent") == x.rent_due.isoformat(),
+        str(due.get("Rent")),
+    )
+    check(
+        "Car loan and Gym fall due on their days this month",
+        (due.get("Car loan"), due.get("Gym"))
+        == (
+            x.today.replace(day=x.car_day).isoformat(),
+            x.today.replace(day=x.gym_day).isoformat(),
+        ),
+        str(due),
     )
     return refs
 
 
-async def us_amounts_and_save(s: Session, today: date) -> dict:
+def us_figures(draft: dict, use: str, when: str) -> None:
+    """MITA's own groceries / dining out / clothing lines in a draft: BLS's
+    2025 estimates (current), the same labelled provisional, or MITA's own
+    shares saying why (refused) — as ``use`` says for that plan's month."""
+    lines = {a["category"]: a for a in draft["category_allocations"]}
+    basis = {c: lines[c]["amount_basis"] for c in US_LINES}
+    noted = any(a.startswith("Provisional:") for a in draft["assumptions"])
+    if use == REFUSED:
+        check(
+            f"{when}: MITA's own shares, the 2025 dollars not carried forward",
+            all(
+                b["basis"] == "mita_default"
+                and b["reference"]["reason"] == "prices_not_carried_forward"
+                for b in basis.values()
+            )
+            and not noted,
+            str(
+                {
+                    c: (b["basis"], (b.get("reference") or {}).get("reason"))
+                    for c, b in basis.items()
+                }
+            ),
+        )
+        return
+    flags = {
+        c: set(b["reference"].get("quality_flags") or ()) for c, b in basis.items()
+    }
+    check(
+        f"{when}: US estimates groceries 331.00, dining out 204.00, clothing "
+        f"85.00 ({use})",
+        tuple(lines[c]["amount"] for c in US_LINES) == US_AMOUNTS
+        and all(b["basis"] == "regional_statistics" for b in basis.values())
+        and all((PROVISIONAL_FLAG in f) == (use == PROVISIONAL) for f in flags.values())
+        and noted == (use == PROVISIONAL),
+        str({c: (lines[c]["amount"], sorted(flags[c])) for c in US_LINES}),
+    )
+
+
+async def us_amounts_and_save(s: Session, x: Expect) -> dict:
     draft = await s.call("preview_monthly_budget", {"budget_lines": [FUEL]})
     lines = {a["category"]: a for a in draft["category_allocations"]}
     position = draft["income_position"]
+    reasons = [r["code"] for r in position.get("reasons") or ()]
     check(
-        "California, $78,000 before tax: the state's second income fifth",
-        (position["status"], position["income_fifth"]) == ("classified", 2),
+        f"California, $78,000 before tax: the state's second income fifth "
+        f"({x.position})",
+        (position["status"], position["income_fifth"]) == (x.position, 2)
+        and ("income_year_differs" in reasons) == (x.position == "provisional"),
         str(position)[:200],
     )
-    check(
-        "US amounts: groceries 331.00, dining out 204.00, clothing 85.00",
-        (
-            lines["groceries"]["amount"],
-            lines["dining out"]["amount"],
-            lines["clothing"]["amount"],
+    us_figures(draft, x.us_amounts, "this month")
+    if x.us_amounts != REFUSED:
+        inputs = lines["groceries"]["amount_basis"]["reference"]["inputs"]
+        check(
+            "groceries worked from BLS CE 2025 × √(1/2.5) × California goods 104.619",
+            (
+                inputs["annual_mean_per_consumer_unit"],
+                inputs["persons_per_consumer_unit"],
+                inputs["regional_price_parity"],
+                inputs["monthly_exact"],
+            )
+            == ("6002", "2.5", "104.619", "330.94"),
+            str(inputs),
         )
-        == ("331.00", "204.00", "85.00"),
-        str({c: lines[c]["amount"] for c in ("groceries", "dining out", "clothing")}),
-    )
-    inputs = lines["groceries"]["amount_basis"]["reference"]["inputs"]
-    check(
-        "groceries worked from BLS CE 2025 × √(1/2.5) × California goods 104.619",
-        (
-            inputs["annual_mean_per_consumer_unit"],
-            inputs["persons_per_consumer_unit"],
-            inputs["regional_price_parity"],
-            inputs["monthly_exact"],
-        )
-        == ("6002", "2.5", "104.619", "330.94"),
-        str(inputs),
-    )
     check("the user's Fuel line stays 200.00", lines[FUEL_LINE]["amount"] == "200.00")
     check(
-        "this month holds Gym and Car loan (310.00), Rent starts next month",
-        draft["fixed_obligations_total"] == "310.00",
+        f"this month holds the bills due from today ({x.held()})",
+        draft["fixed_obligations_total"] == x.held(),
         str(draft["fixed_obligations_total"]),
     )
-    saved = await s.call("save_monthly_budget", {"draft_token": draft["draft_token"]})
+    saved = await s.call(
+        "save_monthly_budget",
+        {"draft_token": draft["draft_token"], "preliminary_confirmed": True},
+    )
     check("the month is saved", saved["status"] in ("saved", "replaced"))
     return draft
 
 
-async def current_periods(s: Session, today: date) -> None:
+async def current_periods(s: Session, x: Expect) -> None:
+    today = x.today
     month = await s.call("get_calendar_month")
     windows = month["windows"]
     fuel = periods(windows, FUEL_LINE)
+    # a plan first saved after the 1st begins that day; one saved on the
+    # 1st covers the whole month and names no start (``plan_start``)
     check(
-        "periods start the day the plan was first saved",
-        windows["plan_started_on"] == today.isoformat()
+        (
+            "periods start the day the plan was first saved"
+            if x.earlier_question
+            else "a plan saved on the 1st covers the whole month"
+        ),
+        windows["plan_started_on"]
+        == (today.isoformat() if x.earlier_question else None)
         and fuel
         and fuel[0]["local_start"] == today.isoformat(),
         str((windows.get("plan_started_on"), shape(fuel))),
@@ -378,13 +549,17 @@ async def current_periods(s: Session, today: date) -> None:
         "weekly periods proposed by MITA, labelled",
         {(w["rationale_code"], w["status"], w["source"]) for w in fuel}
         == {("weekly_staple", "proposed", "mita_proposal")},
+        str({(w["rationale_code"], w["status"], w["source"]) for w in fuel}),
     )
     asked = windows.get("earlier_spending_question") or ""
-    check(
-        "the earlier part of the month is asked about, never assumed unspent",
-        asked.startswith("This month's plan began on ") and "Fuel" in asked,
-        asked[:120],
-    )
+    if x.earlier_question:
+        check(
+            "the earlier part of the month is asked about, never assumed unspent",
+            asked.startswith("This month's plan began on ") and "Fuel" in asked,
+            asked[:120],
+        )
+    else:
+        check("a plan begun on the 1st has no earlier part to ask about", not asked)
     now = await s.call("get_spending_now")
     found = {i["line"]: (i["amount"], i["until"]) for i in now["items"]}
     check(
@@ -393,17 +568,38 @@ async def current_periods(s: Session, today: date) -> None:
         str(found.get(FUEL_LINE)),
     )
     check(
-        "spending now holds the unpaid bills (310.00) and the savings (500.00)",
-        (now["bills_held"], now["savings_held"]) == ("310.00", "500.00"),
+        f"spending now holds the unpaid bills ({x.held()}) and the savings (500.00)",
+        (now["bills_held"], now["savings_held"]) == (x.held(), "500.00"),
         str((now["bills_held"], now["savings_held"])),
     )
-    # the scope of tests_mcp/test_spending_windows_tools.py: no 200 ÷ 31 in a
-    # period or in today's answer (``planned_per_day``, the even pace a
-    # flexible line's pace is compared with, is analysis only — its schema
-    # says so — and is never drawn)
+    # §1: no average unless the user asks — the month's figures carry none,
+    # and Fuel's 200.00 divided by the month's days, the days from today or
+    # the days after today appears nowhere in Fuel's periods, its line or
+    # today's answer about it (whole money tokens: "16.45" is not "6.45";
+    # Fuel's own figures only, so another line's amount cannot collide)
+    line = next(c for c in month["categories"] if c["category"] == FUEL_LINE)
     check(
-        "no daily share in the periods or today's answer (200 ÷ 31)",
-        "6.45" not in str((windows, now)),
+        "no average by default (asked for, it is included)",
+        month["averages"] == "omitted"
+        and month["summary"]["average_per_day"] is None
+        and month["summary"]["flexible_per_day"] is None
+        and line["planned_per_day"] is None
+        and line["left_per_day"] is None,
+        str((month.get("averages"), line.get("planned_per_day"))),
+    )
+    shown_amounts = amounts_in(
+        (
+            fuel,
+            line_of(windows, FUEL_LINE),
+            [i for i in now["items"] if i["line"] == FUEL_LINE],
+            [w for w in now["say"] if "Fuel" in w],
+        )
+    )
+    check(
+        f"no daily share of Fuel ({', '.join(x.daily_traps)}) in the periods or "
+        "today's answer",
+        not shown_amounts & set(x.daily_traps),
+        str(sorted(shown_amounts & set(x.daily_traps))),
     )
     shown = await s.call(
         "show_financial_calendar", {"focus_date": today.isoformat()}, ok=False
@@ -430,7 +626,8 @@ async def surfaces(s: Session):
     return status, forecast, summary, month, now, fuel
 
 
-async def expense_lifecycle(s: Session, today: date) -> None:
+async def expense_lifecycle(s: Session, x: Expect) -> None:
+    today = x.today
     first = periods((await s.call("get_calendar_month"))["windows"], FUEL_LINE)[0]
     start = D(first["original_allocation"])
     added = await s.call(
@@ -454,7 +651,9 @@ async def expense_lifecycle(s: Session, today: date) -> None:
             await s.call("update_transaction", {"ref": ref, **change})
         status, forecast, summary, month, now, fuel = await surfaces(s)
         line = line_of(month["windows"], FUEL_LINE)
-        open_left = f"{start - D(spent):.2f}"
+        # the first period holds at least 50.00 (at most four a month), so a
+        # 45.00 expense stays inside it; never below zero
+        open_left = cents(max(start - D(spent), D(0)))
         today_fuel = [i["amount"] for i in now["items"] if i["line"] == FUEL_LINE]
         check(
             f"Fuel {spent} spent → {left} left on status, calendar and periods",
@@ -475,8 +674,8 @@ async def expense_lifecycle(s: Session, today: date) -> None:
         )
 
 
-async def january_periods(s: Session, today: date) -> None:
-    jan = next_month(today)
+async def next_month_periods(s: Session, x: Expect) -> None:
+    jan = x.next_month
     weeks = [
         (jan.replace(day=a).isoformat(), jan.replace(day=b).isoformat())
         for a, b in (
@@ -491,7 +690,13 @@ async def january_periods(s: Session, today: date) -> None:
         "preview_monthly_budget",
         {"month": f"{jan.year}-{jan.month:02d}", "budget_lines": [FUEL]},
     )
-    await s.call("save_monthly_budget", {"draft_token": draft["draft_token"]})
+    # a plan for next month is judged as of its own 1st (January previewed
+    # in December: 2027's rule)
+    us_figures(draft, x.us_amounts_next, "next month")
+    await s.call(
+        "save_monthly_budget",
+        {"draft_token": draft["draft_token"], "preliminary_confirmed": True},
+    )
     windows = (await s.call("get_calendar_month", target))["windows"]
     check(
         "next month: four weekly Fuel periods of 50.00",
@@ -572,9 +777,9 @@ async def apply(s: Session, token: str, idem: Optional[str] = None) -> dict:
     )
 
 
-async def reviews(s: Session, refs: Dict[str, str], today: date) -> Dict[str, str]:
-    jan = next_month(today)
-    check("Gym and Car loan held (310.00)", await held(s) == "310.00")
+async def reviews(s: Session, refs: Dict[str, str], x: Expect) -> Dict[str, str]:
+    today, jan = x.today, x.next_month
+    check(f"this month's unpaid bills held ({x.held()})", await held(s) == x.held())
     # a linked payment: the car loan paid early this month
     await s.call(
         "add_transaction",
@@ -586,7 +791,10 @@ async def reviews(s: Session, refs: Dict[str, str], today: date) -> Dict[str, st
             "idempotency_key": key(),
         },
     )
-    check("the linked payment pays the car loan (40.00 held)", await held(s) == "40.00")
+    check(
+        f"the linked payment pays the car loan ({x.held(car=False)} held)",
+        await held(s) == x.held(car=False),
+    )
     await refused(
         s,
         "review_recurring_expense",
@@ -630,18 +838,20 @@ async def reviews(s: Session, refs: Dict[str, str], today: date) -> Dict[str, st
     # not mine: out of new budgets, the saved reserve kept until re-saved
     shown = await review(s, refs["Gym"], "not_mine")
     effect = shown["this_month"]
+    # from here the Rent, when it falls in this month, is held at 1,450.00
+    corrected_held = x.held(car=False, rent="1450.00")
     check(
         "the not_mine review shows the effect and changes nothing",
         (effect["amount_before"], effect["amount_after"], effect["saved_plan_holds"])
         == ("40.00", "0.00", "40.00")
         and effect["kept_until_corrected_plan"] is True
-        and await held(s) == "40.00",
+        and await held(s) == corrected_held,
         str(effect),
     )
     applied = await apply(s, shown["review_token"])
     check(
         "not_mine applied: undoable, the reserve kept until a corrected plan",
-        applied["can_undo"] is True and await held(s) == "40.00",
+        applied["can_undo"] is True and await held(s) == corrected_held,
     )
     month = await s.call("get_calendar_month")
     gym = [b for b in month["bills"] if b.get("name") == "Gym"]
@@ -651,20 +861,28 @@ async def reviews(s: Session, refs: Dict[str, str], today: date) -> Dict[str, st
         str([b["state"] for b in gym]),
     )
     corrected = await s.call("preview_monthly_budget", {"budget_lines": [FUEL]})
+    without_gym = cents(D("270.00") + x.rent("1450.00"))
     check(
-        "the corrected plan leaves Gym out (Car loan 270.00 only)",
-        corrected["fixed_obligations_total"] == "270.00",
+        f"the corrected plan leaves Gym out ({without_gym})",
+        corrected["fixed_obligations_total"] == without_gym,
         str(corrected["fixed_obligations_total"]),
     )
-    await s.call("save_monthly_budget", {"draft_token": corrected["draft_token"]})
-    check("saving the corrected plan frees the reserve (0.00)", await held(s) == "0.00")
+    await s.call(
+        "save_monthly_budget",
+        {"draft_token": corrected["draft_token"], "preliminary_confirmed": True},
+    )
+    rest = cents(x.rent("1450.00"))
+    check(
+        f"saving the corrected plan frees Gym's reserve ({rest} held)",
+        await held(s) == rest,
+    )
     back = await review(s, refs["Gym"], "undo")
     await apply(s, back["review_token"])
     found = await s.call("get_recurring_expenses")
     names = sorted(i["merchant"] for i in found["scheduled_recurring"])
     check(
-        "undo brings Gym back, held again (40.00)",
-        "Gym" in names and await held(s) == "40.00",
+        f"undo brings Gym back, held again ({corrected_held})",
+        "Gym" in names and await held(s) == corrected_held,
         str(names),
     )
     return {"review_token": (await review(s, refs["Gym"], "confirm"))["review_token"]}
@@ -673,62 +891,66 @@ async def reviews(s: Session, refs: Dict[str, str], today: date) -> Dict[str, st
 async def other_user(base: str, email: str, password: str, refs, review_token) -> None:
     tokens = await connect(base, email, password, register=True)
     async with PacedSession(base, tokens["access"], "smoke-212-b") as s:
+        await isolation(s, refs, review_token)
+
+
+async def isolation(s: Session, refs: Dict[str, str], review_token: str) -> None:
+    """A second account: none of the first one's payments, reviews or
+    expenses; with no plan, what it spent and nothing "left"."""
+    await s.call(
+        "update_financial_profile",
+        {
+            "monthly_net_income": "3000.00",
+            "currency": "USD",
+            "timezone": "America/Chicago",
+            "household_size": 1,
+        },
+    )
+    await refused(
+        s,
+        "review_recurring_expense",
+        {"obligation_ref": refs["Gym"], "action": "not_mine"},
+        "No saved payment of this user",
+        "another user cannot find the payment",
+    )
+    await refused(
+        s,
+        "apply_recurring_expense_review",
+        {"review_token": review_token, "idempotency_key": key()},
+        "not valid for this user",
+        "another user cannot use the review",
+    )
+    found = await s.call("get_recurring_expenses")
+    check("another user sees none of the payments", found["scheduled_recurring"] == [])
+    today = date.fromisoformat((await s.call("get_spending_now"))["date"])
+    for amount, day in (("200.00", today), ("160.00", today)):
         await s.call(
-            "update_financial_profile",
+            "add_transaction",
             {
-                "monthly_net_income": "3000.00",
-                "currency": "USD",
-                "timezone": "America/Chicago",
-                "household_size": 1,
+                "amount": amount,
+                "category": "groceries",
+                "date": day.isoformat(),
+                "idempotency_key": key(),
             },
         )
-        await refused(
-            s,
-            "review_recurring_expense",
-            {"obligation_ref": refs["Gym"], "action": "not_mine"},
-            "No saved payment of this user",
-            "another user cannot find the payment",
-        )
-        await refused(
-            s,
-            "apply_recurring_expense_review",
-            {"review_token": review_token, "idempotency_key": key()},
-            "not valid for this user",
-            "another user cannot use the review",
-        )
-        found = await s.call("get_recurring_expenses")
-        check(
-            "another user sees none of the payments", found["scheduled_recurring"] == []
-        )
-        today = date.fromisoformat((await s.call("get_spending_now"))["date"])
-        for amount, day in (("200.00", today), ("160.00", today)):
-            await s.call(
-                "add_transaction",
-                {
-                    "amount": amount,
-                    "category": "groceries",
-                    "date": day.isoformat(),
-                    "idempotency_key": key(),
-                },
-            )
-        now = await s.call("get_spending_now")
-        status = await s.call("get_budget_status")
-        check(
-            "no plan, 360.00 spent: spent 360.00, nothing 'left', no false deficit",
-            (now["plan_status"], now["spent_this_month"]) == ("not_generated", "360.00")
-            and now["available_now"] is None
-            and now["left_to_spend_this_month"] is None
-            and status["total_spent"] == "360.00"
-            and status["total_planned"] is None
-            and status["total_remaining"] is None
-            and "-360" not in str((now, status)),
-            str((now["plan_status"], now["spent_this_month"])),
-        )
-        mine = await s.call("list_transactions", {"start_date": today.isoformat()})
-        check(
-            "another user's list holds only their own two expenses",
-            sorted(t["amount"] for t in mine["transactions"]) == ["160.00", "200.00"],
-        )
+    now = await s.call("get_spending_now")
+    status = await s.call("get_budget_status")
+    check(
+        "no plan, 360.00 spent: spent 360.00, nothing 'left', no false deficit",
+        (now["plan_status"], now["spent_this_month"]) == ("not_generated", "360.00")
+        and now["available_now"] is None
+        and now["left_to_spend_this_month"] is None
+        and status["total_spent"] == "360.00"
+        and status["total_planned"] is None
+        and status["total_remaining"] is None
+        and "-360" not in str((now, status)),
+        str((now["plan_status"], now["spent_this_month"])),
+    )
+    mine = await s.call("list_transactions", {"start_date": today.isoformat()})
+    check(
+        "another user's list holds only their own two expenses",
+        sorted(t["amount"] for t in mine["transactions"]) == ["160.00", "200.00"],
+    )
 
 
 async def run(base: str, expect_commit: Optional[str], database_url: Optional[str]):
@@ -742,13 +964,20 @@ async def run(base: str, expect_commit: Optional[str], database_url: Optional[st
         async with PacedSession(base, tokens["access"], "smoke-212-a") as s:
             await contract(s, remote)
             await onboarding(s)
+            await a_preliminary_plan_needs_a_choice(s)
             today = date.fromisoformat((await s.call("get_spending_now"))["date"])
-            refs = await bills(s, today)
-            await us_amounts_and_save(s, today)
-            await current_periods(s, today)
-            await expense_lifecycle(s, today)
-            await january_periods(s, today)
-            token_info = await reviews(s, refs, today)
+            x = expectations(today)
+            print(
+                f"run date {today}: bills held this month {x.held()}, rent due "
+                f"{x.rent_due}, US figures {x.us_amounts} (next month "
+                f"{x.us_amounts_next}), position {x.position}"
+            )
+            refs = await bills(s, x)
+            await us_amounts_and_save(s, x)
+            await current_periods(s, x)
+            await expense_lifecycle(s, x)
+            await next_month_periods(s, x)
+            token_info = await reviews(s, refs, x)
             after_reviews = await s.call("get_spending_now")
         await other_user(base, email_b, password_b, refs, token_info["review_token"])
         again = await connect(base, email_a, password_a, register=False)
