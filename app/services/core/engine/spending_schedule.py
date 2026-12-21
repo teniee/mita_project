@@ -220,8 +220,12 @@ def purchase_dates(pattern: SpendingPattern, year: int, month: int) -> List[date
     if frequency in (WEEKDAYS, WEEKLY):
         return [d for d in days if d.weekday() in pattern.weekdays]
     if frequency == BIWEEKLY:
+        # Every 14 days FROM the next purchase date the user gave — never a
+        # date before it (independent review 2026-12-21: next_date
+        # 2027-01-09 dated purchases on Dec 12 and Dec 26, 2026). A month
+        # wholly before it has no purchase date.
         anchor = pattern.anchor_date
-        return [d for d in days if (d - anchor).days % 14 == 0]
+        return [d for d in days if d >= anchor and (d - anchor).days % 14 == 0]
     if frequency == TIMES_PER_MONTH:
         candidates = (
             [d for d in days if d.weekday() in pattern.weekdays]
@@ -232,6 +236,51 @@ def purchase_dates(pattern: SpendingPattern, year: int, month: int) -> List[date
     # monthly / dates: the day of the month, the month's last day when shorter
     last = days[-1].day
     return sorted({date(year, month, min(day, last)) for day in pattern.days_of_month})
+
+
+# The fewest days a month has of each weekday (every month has four full
+# weeks), and the fewest days of any month (February).
+MIN_WEEKDAY_DAYS = 4
+MIN_MONTH_DAYS = 28
+
+
+def count_conflict(pattern: SpendingPattern) -> Optional[str]:
+    """Why a number of purchases a month cannot be held every month, or None.
+
+    A pattern is kept for every month, so "five times a month on Saturdays"
+    would become four in a month of four Saturdays — silently, until the
+    independent review of 2026-12-21. Such a count is a question for the
+    user (every Saturday? another day too?), never reduced by MITA."""
+    pattern = pattern.validated()
+    if pattern.kind != KIND_PLANNED or pattern.frequency != TIMES_PER_MONTH:
+        return None
+    times = pattern.times_per_month or 0
+    if pattern.weekdays:
+        room = MIN_WEEKDAY_DAYS * len(pattern.weekdays)
+        if times <= room:
+            return None
+        names = [WEEKDAY_NAMES[d].capitalize() + "s" for d in pattern.weekdays]
+        if len(names) == 1:
+            have = f"a month has only 4 or 5 {names[0]}"
+        else:
+            have = f"a month can have as few as {room} of those days"
+        return (
+            f"{times} purchases a month on {' and '.join(names)} cannot fit every "
+            f"month: {have}"
+        )
+    if times <= MIN_MONTH_DAYS:
+        return None
+    return f"{times} purchases a month cannot fit every month: February has 28 days"
+
+
+def matching_days(pattern: SpendingPattern, year: int, month: int) -> int:
+    """How many days of ``(year, month)`` a number-of-purchases pattern can
+    use: its weekdays' dates, or every day."""
+    pattern = pattern.validated()
+    days = _month_days(year, month)
+    if pattern.weekdays:
+        return sum(1 for d in days if d.weekday() in pattern.weekdays)
+    return len(days)
 
 
 def dates_are_stated(pattern: SpendingPattern) -> bool:
@@ -265,10 +314,17 @@ def lay_out_line(
     total = Decimal(total)
     if pattern is not None:
         pattern = pattern.validated()
-    if pattern is not None and pattern.kind == KIND_PLANNED:
-        dates = purchase_dates(pattern, year, month)
+    dates = (
+        purchase_dates(pattern, year, month)
+        if pattern is not None and pattern.kind == KIND_PLANNED
+        else []
+    )
+    if dates:
         kind = LINE_PLANNED
     else:
+        # Flexible — or planned purchases with no date this month (every two
+        # weeks from a date after it): the line keeps its money with no
+        # purchase date, never moved onto invented ones.
         dates = _month_days(year, month)
         kind = LINE_FLEXIBLE
     shares = split_amount_exactly(total, len(dates))

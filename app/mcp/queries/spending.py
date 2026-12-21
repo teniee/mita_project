@@ -124,6 +124,38 @@ def resolve_pattern_line(db: Session, ctx: UserContext, name: str) -> str:
         ) from None
 
 
+def count_question(
+    line_label: str, pattern: SpendingPattern, year: int, month: int
+) -> Optional[str]:
+    """The question to ask when a number of purchases a month cannot be held
+    every month ("five times a month on Saturdays"), or None. MITA never
+    fits fewer purchases by itself (independent review 2026-12-21)."""
+    from app.services.core.engine.spending_schedule import (
+        WEEKDAY_NAMES,
+        count_conflict,
+        matching_days,
+    )
+
+    problem = count_conflict(pattern)
+    if problem is None:
+        return None
+    month_name = date(year, month, 1).strftime("%B %Y")
+    have = matching_days(pattern, year, month)
+    if pattern.weekdays:
+        days = " and ".join(WEEKDAY_NAMES[d].capitalize() for d in pattern.weekdays)
+        frequency = "weekly" if len(pattern.weekdays) == 1 else "weekdays"
+        ask = (
+            f"Ask the user: every {days} (frequency {frequency}), or "
+            f"{pattern.times_per_month} purchases with another day too?"
+        )
+    else:
+        ask = "Ask the user: every day (frequency daily), or fewer purchases a month?"
+    return (
+        f"{line_label}: {problem} ({month_name} has {have}). {ask} Nothing is "
+        "saved until they answer: MITA never fits fewer purchases by itself."
+    )
+
+
 def next_purchases(pattern: SpendingPattern, today: date, count: int = 4) -> List[date]:
     from app.services.core.engine.spending_schedule import next_dates
 

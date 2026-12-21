@@ -67,6 +67,7 @@ from app.mcp.errors import ValidationError
 from app.mcp.queries import budget_lines, ledger, personalization
 from app.mcp.queries import setup as setup_queries
 from app.mcp.queries.periods import UserContext, month_days
+from app.mcp.queries.spending import count_question
 from app.services.core.engine.spending_rhythm import (
     HISTORY_MONTHS,
     complete_months_before,
@@ -722,6 +723,21 @@ def build_draft(
         if len(inherited) == 1:
             patterns[key] = inherited[0]
     sources = {line: (ASKED if line in asked else SAVED) for line in patterns}
+    # A number of purchases a month no month can always hold ("five times a
+    # month on Saturdays") is the user's to clarify — never fewer purchases
+    # fitted by MITA (independent review 2026-12-21).
+    for line, pattern in sorted(patterns.items()):
+        question = count_question(label(line), pattern, year, month)
+        if question is not None:
+            if sources[line] == SAVED:
+                question += (
+                    " (This is the pattern saved earlier: save the user's "
+                    "answer with spending_patterns.)"
+                )
+            raise ValidationError(
+                question,
+                details={"reason": "purchases_exceed_days", "line": line},
+            )
     excluded = tuple(sorted(not_applicable(patterns)))
     replaced_by_user = {code for codes in replaces.values() for code in codes}
     answers = setup_queries.setup_answers(db, ctx.user_id)

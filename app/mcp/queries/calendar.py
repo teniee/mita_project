@@ -94,6 +94,8 @@ from app.services.core.engine.budget_forecast_engine import (
 from app.services.core.engine.spending_rhythm import (
     HELD_NO_CADENCE,
     NO_CADENCE,
+    PROPOSED,
+    STATED,
     Cadence,
     LineInput,
     MonthSuggestions,
@@ -724,6 +726,7 @@ def build_calendar(
     window_decisions: Optional[Mapping[str, Tuple[str, Tuple[WindowSpec, ...]]]] = None,
     plan_saved_on: Optional[date] = None,
     pay_days: Sequence[int] = (),
+    undated: frozenset = frozenset(),
 ) -> CalendarMonth:
     """The calendar of one month from per-(local day, plan line) plan and
     spend. Pure: no I/O, no clock. ``replaces``: the user's own lines and
@@ -957,12 +960,19 @@ def build_calendar(
                 ZERO,
             )
 
+        # the user's answers for this month's periods win over a habit MITA
+        # infers from their records (independent review 2026-12-21)
+        decided = frozenset(window_decisions or {})
         items = [
             LineInput(
                 line=line.key,
                 planned=line.planned,
                 spent=line.spent,
                 rhythm=rhythm_of(line.key, line.replaces),
+                no_date_this_month=(
+                    line.key in undated and line.spending_type != "planned"
+                ),
+                user_decided=line.key in decided,
                 purchase_dates=(
                     tuple(p.day for p in line.purchases)
                     if line.spending_type == "planned"
@@ -1039,16 +1049,23 @@ def _windows(
     by_line = {item.line: item for item in items}
     inputs = []
     for line in suggestions.lines:
-        if line.opportunities or line.cadence.source != "none":
-            continue  # dated: the user's days or their own habit
-        if line.held_reason not in (HELD_NO_CADENCE, None):
-            continue  # a reserve
+        decision, specs = decisions.get(line.line, (None, ()))
+        if line.opportunities or line.cadence.source in (STATED, PROPOSED):
+            continue  # dated: the days the user named or a frequency they gave
         if line.line in laid_out:
             continue  # a legacy month's layout: on its dates already
+        if decision is None:
+            # MITA proposes periods only where it knows no habit and the line
+            # is not a reserve; the user's own answer for the month wins over
+            # both (independent review 2026-12-21: their periods and "a
+            # limit with no dates" vanished once their records showed a habit)
+            if line.cadence.source != "none":
+                continue  # their own habit
+            if line.held_reason not in (HELD_NO_CADENCE, None):
+                continue  # a reserve
         item = by_line.get(line.line)
         if item is None:
             continue
-        decision, specs = decisions.get(line.line, (None, ()))
         inputs.append(
             LineWindowInput(
                 line=line.line,
@@ -1159,7 +1176,14 @@ def calendar_month(
     spent = plan.month_spent(db, ctx, year, month, view)
     commitments = plan.commitments_from(db, ctx, year, month, view)
     needs, paid_by_line = plan.by_display_line(commitments, planned)
-    stated = stored_patterns(db, ctx.user_id) if "planned" in kinds.values() else {}
+    # Stored patterns describe the month's planned lines — and a line laid
+    # out with no date this month although the user gave a pattern (every
+    # two weeks from a date after it), which is held, not proposed periods.
+    stated = (
+        stored_patterns(db, ctx.user_id)
+        if {"planned", "flexible"} & set(kinds.values())
+        else {}
+    )
     # A stored pattern describes a planned line only when it gives this plan's
     # own dates (one changed after the month was saved applies once it is
     # saved again).
@@ -1170,6 +1194,16 @@ def calendar_month(
         and line in stated
         and set(purchase_dates(stated[line], year, month))
         == {d for (d, c), a in base.items() if c == line and a > 0}
+    }
+    # planned purchases with no date this month: the user's pattern gives
+    # none before the next date they gave (the month was laid out flexible)
+    no_date = {
+        line: stated[line]
+        for line, kind in kinds.items()
+        if kind == "flexible"
+        and line in stated
+        and stated[line].kind == "planned"
+        and not purchase_dates(stated[line], year, month)
     }
     forecast = (
         plan.forecast_from_rows(
@@ -1204,8 +1238,9 @@ def calendar_month(
         names=obligations.obligation_names(db, ctx),
         kinds=kinds,
         base=base,
-        patterns={line: describe(p) for line, p in current.items()},
+        patterns={line: describe(p) for line, p in {**current, **no_date}.items()},
         stated_dates={line: dates_are_stated(p) for line, p in current.items()},
+        undated=frozenset(no_date),
         history=(
             {line: history.cadence(line) for line in history.days}
             if history is not None

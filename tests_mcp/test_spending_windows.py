@@ -201,8 +201,20 @@ def test_the_users_windows_must_hold_the_line_exactly():
 
 
 def test_an_accepted_proposal_says_so():
-    found = fuel(decision=DECISION_ACCEPTED)
+    # An acceptance carries the periods exactly as the user accepted them
+    # (dates and amounts; independent review 2026-12-21). Until then this
+    # test accepted with no record of what was accepted.
+    proposed = fuel()
+    accepted = tuple(
+        WindowSpec(w.start, w.end, w.original_allocation) for w in proposed.windows
+    )
+    found = fuel(decision=DECISION_ACCEPTED, user_specs=accepted)
     assert {w.status for w in found.windows} == {"accepted"}
+    assert not found.stale_decision
+    # an acceptance with no record of what was accepted is never assumed
+    unknown = fuel(decision=DECISION_ACCEPTED)
+    assert {w.status for w in unknown.windows} == {PROPOSED}
+    assert unknown.stale_decision
 
 
 # --- §7.5 invariants over generated months -----------------------------------

@@ -261,7 +261,9 @@ def today_sentences(cal, currency: str) -> List[str]:
         reserves = [
             line
             for line in found.lines
-            if line.held > ZERO and line.held_reason == "reserve"
+            if line.held > ZERO
+            and line.held_reason == "reserve"
+            and line.line not in decided
         ]
         if reserves:
             total = sum((line.held for line in reserves), ZERO)
@@ -269,6 +271,22 @@ def today_sentences(cal, currency: str) -> List[str]:
                 f"{_names(line.line for line in reserves)}: kept as a reserve with "
                 f"no date ({say_money(total, currency)})."
             )
+        # the user's pattern gives no purchase date this month (every two
+        # weeks from a date after it): kept with no date, asked once
+        words = {line.key: line.pattern for line in cal.lines}
+        for line in found.lines:
+            if (
+                line.held > ZERO
+                and line.held_reason == "no_occasion_left"
+                and line.cadence.occasions_per_month == 0
+            ):
+                said = words.get(line.line)
+                out.append(
+                    f"{category_label(line.line)}: no purchase date this month"
+                    + (f" ({said})" if said else "")
+                    + f" — {say_money(line.held, currency)} is kept with no "
+                    "date; ask whether this month still needs it."
+                )
         undated = [
             line.line
             for line in found.lines

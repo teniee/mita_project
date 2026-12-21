@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from datetime import datetime, timezone
+from datetime import date, datetime, timezone
 from decimal import ROUND_HALF_UP, Decimal
 from typing import Annotated, List, Literal, Optional
 
@@ -53,7 +53,7 @@ from app.mcp.serializers import (
     money,
     optional_money,
 )
-from app.mcp.today_words import say_days
+from app.mcp.today_words import say_day, say_days, say_money
 from app.mcp.tools import personalization as personalization_tools
 from app.mcp.tools import regional as regional_tools
 from app.mcp.tools.common import (
@@ -638,11 +638,6 @@ def preview_out(
             f"A plan for {month_label} is already saved; saving this one replaces it"
             + (", including days already past." if is_current else ".")
         )
-    if draft.savings_requested > alloc.savings:
-        warnings.append(
-            f"The monthly savings target of {money(draft.savings_requested)} does not "
-            f"fit after fixed obligations; MITA's rules set aside {money(alloc.savings)}."
-        )
     history = draft.history
     # The user's own recorded spending per line, by the ledger's rule
     # (``expense_lines``: fuel recorded as ``gas`` on the Fuel line — MITA's
@@ -742,6 +737,10 @@ def preview_out(
         kind = draft.line_kinds.get(key, "flexible")
         pattern = draft.patterns.get(key)
         planned = kind == "planned"
+        # planned purchases with no date this month (every two weeks from a
+        # date after it): the money has no date, the pattern is still the
+        # user's — said as theirs, never as "flexible"
+        undated = not planned and pattern is not None and pattern.kind == "planned"
         confirmed = source == SET_BY_YOU or (
             pattern is not None and pattern.kind != "not_applicable"
         )
@@ -757,7 +756,7 @@ def preview_out(
             source=source,
             replaces=list(replaces),
             spending_type="planned" if planned else "flexible",
-            pattern=describe(pattern if planned else None),
+            pattern=describe(pattern if planned or undated else None),
             pattern_source=(
                 "user_confirmed"
                 if pattern is not None and pattern.kind != "not_applicable"
@@ -864,6 +863,26 @@ def preview_out(
                 "preview again with them as the user's days)? MITA never moves "
                 f"{'its' if one else 'their'} money onto the dates ahead by itself."
             )
+    # Planned purchases with no date this month: the next one the user gave
+    # is after it (independent review 2026-12-21 — never a date before it).
+    # The money is kept with no date; whether the month needs it is theirs.
+    month_name = date(draft.year, draft.month, 1).strftime("%B")
+    for line in categories:
+        pattern = draft.patterns.get(line.category)
+        if (
+            pattern is None
+            or pattern.kind != "planned"
+            or line.spending_type == "planned"
+        ):
+            continue
+        after = pattern.anchor_date
+        warnings.append(
+            f"{line.category_label}: the next purchase the user gave is "
+            + (f"{say_day(after)}, so " if after is not None else "after it, so ")
+            + f"{month_name} has no purchase date for it: its "
+            f"{say_money(Decimal(line.amount), ctx.currency)} is kept with no date "
+            f"this month. Ask whether {month_name} still needs it."
+        )
     return BudgetPreviewOut(
         status="preview",
         month=month_label,

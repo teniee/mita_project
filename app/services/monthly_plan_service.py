@@ -76,6 +76,7 @@ from app.services.core.engine.spending_schedule import (
     line_kinds_of,
     plan_saved_on,
 )
+from app.services.core.engine.user_budget_lines import PlanDoesNotFit
 from app.services.monthly_obligations import dated_obligations
 from app.services.obligation_lines import bill_key, is_bill_key, month_is_keyed
 
@@ -473,7 +474,8 @@ def allocations_from_profile(
     ChatGPT app's reviewed budget (fixed = the user's recurring obligations;
     ``manual_allocations`` = budget lines the user set, kept exactly, with
     ``replaced_buckets`` = MITA's own lines they take the place of — F-11).
-    With user lines that do not fit, raises ``PlanDoesNotFit``.
+    When fixed payments, the savings target and the user's lines exceed the
+    income, raises ``PlanDoesNotFit``: the savings target is never lowered.
     """
     from app.services.core.engine.budget_logic import generate_budget_from_answers
 
@@ -576,12 +578,12 @@ def _profile_allocations(user: User) -> Dict[str, Decimal]:
     if income <= ZERO:
         return {}
 
+    # The user's goal as stated, never lowered (independent review
+    # 2026-12-21: a goal at or above the income was set to zero here and the
+    # whole income planned as spending). A goal equal to the income fits —
+    # the month is all savings, as the user said; one above it raises
+    # ``PlanDoesNotFit`` and the month is not generated (``ensure_month_plan``).
     savings_goal = Decimal(str(user.savings_goal or 0))
-    if savings_goal >= income:
-        # Not a reason to fail: a goal that swallows the whole income means no
-        # discretionary plan, and generate_budget_from_answers would clamp it
-        # anyway. Clamp here so the intent stays visible.
-        savings_goal = ZERO
 
     return allocations_from_profile(
         monthly_income=income,
@@ -1073,7 +1075,16 @@ def _materialize_month(
                     "user has no persisted plan; past months are not "
                     "generated retroactively",
                 )
-        allocations = _profile_allocations(user)
+        try:
+            allocations = _profile_allocations(user)
+        except PlanDoesNotFit as error:
+            return _not_generated(
+                year,
+                month,
+                "the savings goal on file is more than the monthly income (by "
+                f"{format(error.conflict.excess, 'f')}): MITA never lowers it, so "
+                "no plan is generated until the user changes one of them",
+            )
         frequencies = {}
         # A template month whose categories all net to zero (fully unwound by
         # redistribution) is not a template. Drop it so the result does not

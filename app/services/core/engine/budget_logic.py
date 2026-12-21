@@ -163,20 +163,19 @@ def generate_budget_from_answers(
     )
     # Budget lines the user set themselves (F-11, user_budget_lines): kept
     # exactly; MITA allocates only what is left. Never shrunk to fit, and
-    # neither is the savings target — such a plan is refused instead.
+    # neither is the savings target — with or without lines of the user's
+    # own, a plan whose bills, savings and lines exceed the income is refused
+    # (independent review 2026-12-21: 5,200 income, 5,000 of fixed payments
+    # and 500 of savings returned savings 200 without a word).
     manual = {
         str(line): _money(amount)
         for line, amount in (answers.get("manual_allocations") or {}).items()
     }
-    if manual:
-        conflict = check_fits(income, fixed_total, savings_goal, manual)
-        if conflict is not None:
-            raise PlanDoesNotFit(conflict)
-        discretionary -= sum(manual.values(), Decimal("0.00"))
+    conflict = check_fits(income, fixed_total, savings_goal, manual)
+    if conflict is not None:
+        raise PlanDoesNotFit(conflict)
+    discretionary -= sum(manual.values(), Decimal("0.00"))
     discretionary -= savings_goal
-    if discretionary < 0:
-        savings_goal = max(Decimal("0.00"), savings_goal + discretionary)
-        discretionary = Decimal("0.00")
 
     # ✅ FIX: Use tier-based budget weights from YAML profiles
     # Get economically optimized weights for user's income tier and location

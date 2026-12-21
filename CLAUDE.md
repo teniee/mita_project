@@ -1899,8 +1899,9 @@ Rules:
     the mid-month question; US "estimates"), `review/demo-script.md` (2.12,
     California, $), `review/review-account.md` (the synthetic review
     account), `release-2.12/privacy-disclosure.md` (state and gross income:
-    optional, never inferred, forgotten when the country changes; NO tool
-    forgets only the income — owner item P-1), `release-2.12/owner-steps.md`
+    optional, never inferred, forgotten when the country changes; since
+    2026-12-21 the income alone on the user's request, P-1; the state alone
+    is owner item P-1b), `release-2.12/owner-steps.md`
     §4 (owner items O-1 … O-8).
   - `/health` names the build (commit, schema revision, component URI and
     SHA-256, payload version, tools count and SHA-256, instructions SHA-256:
@@ -1978,6 +1979,56 @@ Rules:
     CI.
   - Tool descriptions carry placeholders, never example amounts (the brief's
     own profile — €700 rent — was in them).
+  - **The independent review of `70f4085b`** (2026-12-21,
+    `docs/chatgpt-app/release-2.12/review-2026-12-21.md`; each issue was
+    reproduced by real calls and pinned by a test that failed before:
+    `tests_mcp/test_review_212_findings.py`,
+    `app/tests/test_savings_never_lowered.py`). Rules:
+    - **A savings goal is never lowered to fit, app-wide.**
+      `generate_budget_from_answers` runs `check_fits` with or without the
+      user's own lines; bills + savings + lines over the income is
+      `PlanDoesNotFit` with its parts (5,200 / 5,000 / 500 → 300.00 over;
+      it returned savings 200). `_profile_allocations` raises too (it zeroed
+      a goal at or above the income), `ensure_month_plan` answers
+      `not_generated` and says why, `POST /budget/monthly` answers 400
+      `PLAN_DOES_NOT_FIT` before its generic fallback (which invents 10 %
+      savings: never let an engine refusal reach it), onboarding refuses at
+      the budget step (`BUDGET_GENERATION_FAILED`). The MCP preview refuses
+      (`PLAN_DOES_NOT_FIT`); it used to set aside less with a warning.
+    - **A cap never raises a purchase date.** `spending_rhythm.cap()`
+      re-splits a capped line's dated money in proportion to what each date
+      held (the stored plan's weights): $10 / $50 / $50 under a $90 cap is
+      8.18 / 40.91 / 40.91, never 30 / 30 / 30.
+    - **The user's answer for a line's periods wins over a habit and over the
+      reserve default** (`LineInput.user_decided`, `calendar._windows` reads
+      the decision first). An answer MITA would not apply — a line with days
+      the user named, a legacy month's line — is refused with what to do,
+      never stored and ignored.
+    - **Every two weeks counts from the next date the user gave**
+      (`purchase_dates`: never a date before the anchor; Python's `%` of a
+      negative number matched them). A planned line with no date in the
+      month is laid out flexible (money conserved), held
+      (`no_occasion_left`, `get_spending_now` reason
+      `no_purchase_date_left`), warned in the preview and asked about; never
+      dated by a habit or periods.
+    - **A number of purchases no month can hold is a question**
+      (`spending_schedule.count_conflict`: more than 4 × the weekdays named,
+      or 28 with none): `save_spending_patterns` and the preview refuse it
+      with the question (`count_question`), a pattern saved earlier
+      included. `purchase_dates` itself still fits what the month has —
+      such a pattern can no longer reach it through a save.
+    - **An acceptance is of exact periods.** Accept stores the periods'
+      dates and amounts; `line_windows` calls a line accepted only while
+      MITA proposes exactly those; otherwise `proposed` + `stale_decision`
+      and the question says it changed (new paydays do not change the plan
+      revision the decisions are keyed by). No record = never accepted.
+    - **P-1:** `update_financial_profile(forget_household_gross_annual_income
+      =true)`, only on the user's request, removes the gross income (min,
+      max, year) and nothing else; with a new value in the same call it is
+      refused.
+    - Kept and tested: the 50 % donor ceiling, last-day uncovered
+      overspending (`test_overspending_on_the_last_day_stays_uncovered`),
+      `spent_before_start`.
 - **One display name per category** (`app/mcp/categories.py`): every result
   carries `category_label`; budget status and the forecast put an expense
   category on its paired plan bucket's line ("Fuel" = `transport gas` +

@@ -4,11 +4,21 @@ Branch `feat/chatgpt-release-2.12` from `10df1ea`, draft PR
 [#289](https://github.com/teniee/mita_project/pull/289) (stacked on #288).
 Nothing merged; production, Flutter, publication and submission untouched.
 
-## Status by layer (2026-12-20, finish brief)
+## Status by layer (2026-12-21, after the independent review of `70f4085b`)
+
+The independent review of `70f4085b` found six issues, R-1 … R-6, and
+closed P-1. All are fixed, each reproduced first; see
+`review-2026-12-21.md`. That makes a new release candidate: the first
+commit after `144987c6` that changes code. Its SHA and CI run are recorded
+in the next documents-only commit and in PR #289. The rows below describe
+it. Where a row names `70f4085b`, it is the evidence of the previous
+candidate, kept for history.
+
 
 | Layer | Status |
 |---|---|
-| Local implementation | **PASS** — full `tests_mcp` on the candidate's tree: **1,221 passed**, none failed or skipped. That is the rendered calendar file with axe (Chromium and WebKit, 12 passed), plus the rest in four parallel groups (1,209 passed). Lint passes: the MCP gate and the repo-wide black, isort and ruff. The backend tests that import the shared engine pass (215). `build_plugin.py --check` is valid. Migration 0047 up → down to 0046 → up on a scratch database |
+| Local implementation (new candidate, 2026-12-21) | **PASS** — full `tests_mcp` on the new candidate's tree: **1,240 passed**, none failed, skipped or in error. That is 1,228 in four parallel groups on four databases, plus the rendered calendar with axe (12 passed). Lint passes (the MCP gate, plus black, isort and ruff over the whole repo), bandit reports 0 issues, and `build_plugin.py --check` is valid. The review's tests fail on the previous candidate's code (`144987c6`): 17 of the 18 MCP tests, 3 of the 4 backend ones, and the 3 tests updated deliberately. The two tests of kept behaviour pass on both |
+| Local implementation (`70f4085b`) | **PASS** — full `tests_mcp` on the candidate's tree: **1,221 passed**, none failed or skipped. That is the rendered calendar file with axe (Chromium and WebKit, 12 passed), plus the rest in four parallel groups (1,209 passed). Lint passes: the MCP gate and the repo-wide black, isort and ruff. The backend tests that import the shared engine pass (215). `build_plugin.py --check` is valid. Migration 0047 up → down to 0046 → up on a scratch database |
 | GitHub | **PASS** on `70f4085b`, the code of the candidate: run 50599335249. Backend 1,346 passed; MCP security gate 254; MCP full suite with the rendered calendar 1,221, none skipped; MCP image and container end-to-end; Mobile. `70f4085b` is the release candidate. Later commits change only Markdown and `docs/`; the workflow skips such pushes by design (`paths-ignore`), and the MCP image copies only `app/` and the lock, so they ship the same build |
 | Direct remote MCP (local server, real OAuth sign-ups) | **PASS** — against a local server built from `70f4085b`. Re-run on `f61c56e9`, which adds documents only, with the server as `mita_mcp`: fingerprint MATCH (the same component, tools and instructions SHA-256), 181/181. `build_fingerprint.py`: MATCH. `scripts/mcp/smoke_release_212.py`: **181/181**, and **181/181** again with the server connected as the least-privilege `mita_mcp` role, whose grants come from `mcp_service_role.sql`; its log has no privilege error and no warning. The smoke's own scenario also runs in process at 8 run dates (`test_smoke_release_212_dates.py`) |
 | Staging | **BLOCKED** — one permission is missing: the owner's explicit authorisation of the temporary SSH key (`owner-steps.md` §4, O-1). Read-only on 2026-12-20 at 08:22 UTC (Railway CLI, staging IDs only), staging still serves `38a3e6f`: deployment `f3af946d`, 2.11.0, no build in `/health` (9 MISMATCH against the candidate). No existing private job or runner can do the database work: the project has only the MCP service and Postgres. Nothing in its database was read or written; nothing was deployed |
@@ -50,6 +60,16 @@ Nothing merged; production, Flutter, publication and submission untouched.
 * **Build fingerprint** — `/health` names commit, schema, component, tools
   and instructions; `scripts/mcp/build_fingerprint.py` compares a
   deployment with a checkout.
+* **Independent review of `70f4085b` (2026-12-21)** —
+  `review-2026-12-21.md`:
+  * a savings goal is never lowered to fit, app-wide (`PlanDoesNotFit`);
+  * a cap never raises a purchase date (each purchase keeps its weight);
+  * the user's periods and "limit only" win over a habit and over the
+    reserve default;
+  * every two weeks counts from the next date the user gave;
+  * a number of purchases no month can hold is asked about;
+  * accepted periods MITA now proposes differently are asked about again;
+  * the gross income can be forgotten alone (P-1).
 
 ## Documents
 
@@ -64,7 +84,8 @@ Nothing merged; production, Flutter, publication and submission untouched.
 | `staging-preflight.md` | The staging operation, written before any access |
 | `rollback.md` | Code, schema and data rollback |
 | `openai-recheck-2026-12-19.md` | OpenAI's current requirements, rechecked |
-| `privacy-disclosure.md` | What the privacy policy must add for 2.12 (state, gross income, periods, reviews) and owner item P-1 |
+| `privacy-disclosure.md` | What the privacy policy must add for 2.12 (state, gross income, periods, reviews); P-1 done for the income, P-1b (the state alone) open |
+| `review-2026-12-21.md` | The independent review of `70f4085b`: R-1 … R-6 and P-1, each with before and after, its tests, root cause and changed files |
 | `../review/release-notes.md` | The submitted release notes (2.12.0) |
 | `../review/demo-script.md` | The demo recording script (2.12.0, en-US, a fictional California household) |
 | `../review/review-account.md` | The synthetic review / demo account plan |
@@ -84,8 +105,9 @@ Nothing merged; production, Flutter, publication and submission untouched.
   different failure that 2.12 fixes: reads of the old v5 calendar address on
   Dec 18 ("Unknown resource").
 * **Real ChatGPT web and iOS**: after staging (`owner-steps.md` §3).
-* **Privacy** (`privacy-disclosure.md`): P-1, forgetting only the gross
-  income, is an owner decision; the policy wording is to be published.
+* **Privacy** (`privacy-disclosure.md`): the policy wording is to be
+  published. P-1 is done (the gross income can be forgotten alone,
+  2026-12-21). P-1b, forgetting the state alone, is the owner's decision.
 * Resolved on 2026-12-20:
   * U-1, by the provisional policy;
   * Fuel, from the workbook, on confirmed lines;

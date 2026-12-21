@@ -94,7 +94,8 @@ UPDATE_DESCRIPTION = (
     "gross annual income before tax in USD (household_gross_annual_income, "
     "or a range up to household_gross_annual_income_to): MITA places it among "
     "the state's household income fifths (Census ACS), never from the net "
-    "monthly income; and "
+    "monthly income; the user can ask MITA to forget it "
+    "(forget_household_gross_annual_income true: only that goes); and "
     "setup_answers: "
     "regular_payments none ('I have no regular payments'), everyday_spending "
     "described (the user has said what they regularly spend on — MITA then "
@@ -792,8 +793,29 @@ def register(server: MCPServer, runtime: McpRuntime) -> None:
                 description="The upper end when the user gave a range.",
             ),
         ] = None,
+        forget_household_gross_annual_income: Annotated[
+            Optional[bool],
+            Field(
+                description=(
+                    "true only when the user asks MITA to forget the household's "
+                    "gross annual income: MITA removes it, and with it the "
+                    "state income fifth it was placed in. The account, the "
+                    "country, the state, the monthly net income and every "
+                    "budget stay."
+                )
+            ),
+        ] = None,
     ) -> Annotated[CallToolResult, ProfileUpdateOut]:
         async def body(session, user_ctx, call):
+            forget_gross = forget_household_gross_annual_income is True
+            if forget_gross and (
+                household_gross_annual_income is not None
+                or household_gross_annual_income_to is not None
+            ):
+                raise ValidationError(
+                    "Send either household_gross_annual_income or "
+                    "forget_household_gross_annual_income, not both."
+                )
             sent = {
                 setup_queries.FIELD_INCOME: monthly_net_income,
                 setup_queries.FIELD_CURRENCY: currency.upper() if currency else None,
@@ -818,14 +840,15 @@ def register(server: MCPServer, runtime: McpRuntime) -> None:
                 ),
             }
             sent = {k: v for k, v in sent.items() if v is not None}
-            if not sent:
+            if not sent and not forget_gross:
                 raise ValidationError(
                     "Send at least one field the user stated: monthly_net_income, "
                     "currency, timezone, household_size, children_under_14, "
                     "monthly_savings_target, country, income_regularity, "
                     "pay_frequency, pay_days, minimum_monthly_income, "
-                    "regional_comparisons, setup_answers, us_state or "
-                    "household_gross_annual_income."
+                    "regional_comparisons, setup_answers, us_state, "
+                    "household_gross_annual_income or "
+                    "forget_household_gross_annual_income."
                 )
             answers_sent: Dict[str, str] = sent.get(FIELD_ANSWERS, {})
             if FIELD_COUNTRY in sent and setup_queries.TOPIC_REGION in answers_sent:
@@ -1055,6 +1078,17 @@ def register(server: MCPServer, runtime: McpRuntime) -> None:
                 if FIELD_US_STATE in sent and profile.us_state != sent[FIELD_US_STATE]:
                     profile.us_state = sent[FIELD_US_STATE]
                     changed.append(FIELD_US_STATE)
+                if forget_gross and (
+                    profile.household_gross_income_min is not None
+                    or profile.household_gross_income_max is not None
+                    or profile.household_gross_income_year is not None
+                ):
+                    # P-1 (privacy): only the gross income goes — the account,
+                    # the country, the state and every budget stay
+                    profile.household_gross_income_min = None
+                    profile.household_gross_income_max = None
+                    profile.household_gross_income_year = None
+                    changed.append(FIELD_GROSS)
                 if FIELD_GROSS in sent:
                     low, high = sent[FIELD_GROSS]
                     if (
@@ -1146,6 +1180,15 @@ def register(server: MCPServer, runtime: McpRuntime) -> None:
                     analytics.emit("onboarding_completed")
 
                 notes = _update_notes(changed, after, after_ctx, answers_sent)
+                if forget_gross and FIELD_GROSS in changed:
+                    notes.insert(
+                        0,
+                        "MITA forgot the household's gross annual income. The "
+                        "account, the country, the state, the monthly net income "
+                        "and the saved budgets are unchanged. MITA no longer "
+                        "places the household among the state's income fifths, "
+                        "and its US estimates no longer use an income group.",
+                    )
                 return ProfileUpdateOut(
                     status="updated" if changed else "unchanged",
                     updated_fields=fields,

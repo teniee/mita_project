@@ -159,7 +159,8 @@ class LineWindows:
     withheld: Decimal = ZERO
     # spending beyond the whole line
     over_by: Decimal = ZERO
-    # the user's windows no longer match the line (the plan changed)
+    # the user's answer no longer applies: their own windows no longer add up
+    # to the line, or MITA's accepted periods changed (the plan or paydays)
     stale_decision: bool = False
     # spending recorded on the line before its first window (a plan begun
     # mid-month): it counts, out of the open windows
@@ -225,7 +226,8 @@ class LineWindowInput:
     # its held money there; None = no cap applies
     money: Optional[Decimal] = None
     decision: Optional[str] = None
-    # the user's own windows (decision 'changed')
+    # the user's own windows (decision 'changed'), or the periods exactly as
+    # the user accepted them (decision 'accepted': dates and amounts)
     user_specs: Tuple[WindowSpec, ...] = ()
     # the days of the month the user's income arrives (stated; twice a month
     # splits a few-times-a-month line at its paydays)
@@ -458,7 +460,18 @@ def line_windows(
     if rationale == USER_WINDOWS:
         status_open = CHANGED
     elif item.decision == DECISION_ACCEPTED:
-        status_open = ACCEPTED
+        # An acceptance holds only for the periods the user accepted: MITA's
+        # proposal regenerated with other dates or amounts (new paydays, a
+        # new amount for the line) is MITA's again until the user says yes
+        # (independent review 2026-12-21: two accepted $90 periods became
+        # three $60 ones still marked accepted).
+        now = [(spec.start, spec.end, share) for spec, share in zip(specs, shares)]
+        then = [(spec.start, spec.end, spec.amount) for spec in item.user_specs]
+        if now == then:
+            status_open = ACCEPTED
+        else:
+            status_open = PROPOSED
+            stale = True
     else:
         status_open = PROPOSED
     available = dict(zip(open_idx, open_left))

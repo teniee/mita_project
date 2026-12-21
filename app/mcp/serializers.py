@@ -777,6 +777,19 @@ def cadence_of(cadence, line: str, rhythm: str) -> CadenceOut:
     label = category_label(line).lower()
     if cadence.source in (rhythm_engine.STATED, rhythm_engine.PROPOSED):
         count = cadence.occasions_per_month
+        if not count:
+            # the user's pattern gives no date this month (every two weeks
+            # from a date after it): held, never dated by MITA
+            return CadenceOut(
+                rhythm=rhythm,
+                source=cadence.source,
+                occasions_per_month=0,
+                weekdays=[WEEKDAY_NAMES[w] for w in cadence.weekdays],
+                detail=(
+                    "no purchase date this month: the next one the user gave is "
+                    "after it, so the money is held with no date"
+                ),
+            )
         purchases = f"{count} purchase{'' if count == 1 else 's'} this month"
         return CadenceOut(
             rhythm=rhythm,
@@ -942,12 +955,48 @@ def earlier_spending_question(windows, labels_of) -> Optional[str]:
     )
 
 
+def stale_acceptance_question(windows, labels_of) -> Optional[str]:
+    """For periods the user accepted that MITA's proposal no longer matches
+    (new paydays, a new amount for the line): ask again, never keep calling
+    them accepted (independent review 2026-12-21)."""
+    if windows is None:
+        return None
+    names = [
+        labels_of(line.line)
+        for line in windows.lines
+        if line.stale_decision and line.decision == "accepted"
+    ]
+    if not names:
+        return None
+    return (
+        f"MITA's periods for {', '.join(names)} changed since the user accepted "
+        "them (the plan or the paydays changed): they are MITA's proposal again "
+        "— show the new ones and ask whether to keep them."
+    )
+
+
 def plan_revision(cal: CalendarMonth) -> str:
     raw = "|".join(
         f"{line.key}={line.planned}"
         for line in sorted(cal.lines, key=lambda item: item.key)
     )
     return "rev_" + hashlib.sha256(raw.encode("utf-8")).hexdigest()[:12]
+
+
+def _stale_prefix(line, label: str) -> str:
+    """Why MITA proposes again for a line the user had answered for."""
+    if not line.stale_decision:
+        return ""
+    if line.decision == "accepted":
+        return (
+            f"The periods the user accepted for {label} changed (the plan or the "
+            "paydays changed), so they are MITA's proposal again: ask before "
+            "treating them as accepted. "
+        )
+    return (
+        f"The user's own periods for {label} no longer add up to the line (the "
+        "plan changed), so MITA proposes again. "
+    )
 
 
 def windows_out(ctx: UserContext, cal: CalendarMonth) -> Optional[CalendarWindowsOut]:
@@ -1005,7 +1054,8 @@ def windows_out(ctx: UserContext, cal: CalendarMonth) -> Optional[CalendarWindow
                 ),
                 stale_decision=line.stale_decision,
                 rationale_code=line.rationale_code,  # type: ignore[arg-type]
-                question=WINDOW_QUESTIONS[line.rationale_code].format(
+                question=_stale_prefix(line, label)
+                + WINDOW_QUESTIONS[line.rationale_code].format(
                     label=label,
                     count=len(line.windows),
                     amounts=amounts + f" {ctx.currency}",

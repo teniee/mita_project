@@ -335,6 +335,15 @@ class LineInput:
     # line before it
     started: Optional[date] = None
     spent_before_start: Decimal = ZERO
+    # the user's stated pattern gives no purchase date this month (every two
+    # weeks from a date after it): its money is held with no date, never on
+    # a habit's dates or in periods MITA proposes
+    no_date_this_month: bool = False
+    # the user answered for this line's periods this month (their own
+    # periods, MITA's accepted, a limit with no dates, none): that answer
+    # wins over a habit MITA infers from their records (independent review
+    # 2026-12-21)
+    user_decided: bool = False
 
 
 def _before_start(item: LineInput) -> Decimal:
@@ -383,11 +392,16 @@ def line_suggestions(
             weekdays=tuple(sorted({d.weekday() for d in item.purchase_dates})),
         )
         dates = list(item.purchase_dates)
-    elif item.history.source == HISTORY:
+    elif item.no_date_this_month:
+        cadence = Cadence(STATED, occasions_per_month=0)
+        dates = []
+    elif item.history.source == HISTORY and not item.user_decided:
         cadence = item.history
         dates = history_dates(year, month, cadence)
     else:
-        cadence = item.history  # none, with what history showed
+        # none, with what history showed; or a habit the user's own answer
+        # for the month overrides (their periods, or a limit with no dates)
+        cadence = item.history
         dates = []
     base = replace(base, cadence=cadence)
     if last < today or remaining <= ZERO:
@@ -397,7 +411,10 @@ def line_suggestions(
     else:
         ahead = _ahead(dates, today, item.spent_today)
     if not dates:
-        reason = HELD_RESERVE if item.rhythm == RESERVE else HELD_NO_CADENCE
+        if item.no_date_this_month:
+            reason = HELD_NO_OCCASION_LEFT
+        else:
+            reason = HELD_RESERVE if item.rhythm == RESERVE else HELD_NO_CADENCE
         return replace(base, held=remaining, held_reason=reason)
     if not ahead:
         return replace(base, held=remaining, held_reason=HELD_NO_OCCASION_LEFT)
@@ -476,7 +493,14 @@ def cap(lines: Sequence[LineSuggestions], limit: Optional[Decimal]) -> MonthSugg
     line, money no line holds), each line keeps its share of the limit in
     proportion to its money — to the cent — re-split over the same occasions
     or held; what is left out is ``withheld`` (independent review 2026-12-02:
-    capping the suggestions alone let held money go past the limit)."""
+    capping the suggestions alone let held money go past the limit).
+
+    A capped line keeps the weight of each of its occasions: its dated money
+    is re-split in proportion to what each date held before the cap, so a cap
+    only ever lowers a date, never raises one (independent review 2026-12-21:
+    an even re-split turned Fuel's $10 on Dec 12 — $40 over on Dec 5 taken
+    out of it — into $30 once a $20 bill arrived, and $36.67 for a $0.01
+    bill)."""
     lines = list(lines)
     money = [
         sum((o.amount for o in line.opportunities), ZERO) + line.held for line in lines
@@ -498,10 +522,13 @@ def cap(lines: Sequence[LineSuggestions], limit: Optional[Decimal]) -> MonthSugg
                 if line.held > ZERO
                 else (after, ZERO)
             )
+            weights = [o.amount for o in line.opportunities]
             out.append(
                 replace(
                     line,
-                    opportunities=_opportunities(line.line, days, dated, source),
+                    opportunities=_opportunities(
+                        line.line, days, dated, source, weights
+                    ),
                     held=held,
                     withheld=before - after,
                     held_reason=line.held_reason if held > ZERO else HELD_OVER_SAFE,

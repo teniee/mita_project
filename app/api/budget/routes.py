@@ -31,6 +31,7 @@ from app.services.core.engine.budget_forecast_engine import (
 from app.services.core.engine.budget_logic import generate_budget_from_answers
 from app.services.core.engine.budget_mode_selector import resolve_budget_mode
 from app.services.core.engine.budget_suggestion_engine import suggest_budget_adjustments
+from app.services.core.engine.user_budget_lines import PlanDoesNotFit
 from app.services.core.income_classification_service import IncomeClassificationService
 from app.services.monthly_plan_service import (
     base_totals_by_category,
@@ -636,6 +637,20 @@ async def get_monthly_budget(
                     for cat, w in weights.items()
                 },
             }
+    except PlanDoesNotFit as conflict:
+        # Bills, the savings goal and the user's own lines exceed the income:
+        # say so — never the fallback below, which would invent a savings
+        # figure (independent review 2026-12-21: never lower a savings goal).
+        from fastapi import HTTPException
+
+        raise HTTPException(
+            status_code=400,
+            detail={
+                "error": str(conflict),
+                "code": "PLAN_DOES_NOT_FIT",
+                **conflict.conflict.details(),
+            },
+        ) from None
     except Exception as exc:
         logger.error("budget monthly engine error: %s", exc)
         budget_data = {

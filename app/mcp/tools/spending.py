@@ -20,7 +20,11 @@ from app.mcp import analytics
 from app.mcp.auth.scopes import FINANCE_WRITE
 from app.mcp.categories import label as category_label
 from app.mcp.errors import ValidationError
-from app.mcp.queries.spending import next_purchases, resolve_pattern_line
+from app.mcp.queries.spending import (
+    count_question,
+    next_purchases,
+    resolve_pattern_line,
+)
 from app.mcp.runtime import McpRuntime
 from app.mcp.schemas import SpendingPatternSavedOut, SpendingPatternsOut
 from app.mcp.serializers import optional_money
@@ -107,6 +111,17 @@ def register(server: MCPServer, runtime: McpRuntime) -> None:
                         raise ValidationError(
                             f"{category_label(line)}: {error}"
                         ) from None
+                    question = count_question(
+                        category_label(line),
+                        pattern,
+                        user_ctx.today.year,
+                        user_ctx.today.month,
+                    )
+                    if question is not None:
+                        raise ValidationError(
+                            question,
+                            details={"reason": "purchases_exceed_days", "line": line},
+                        )
                     if (
                         pattern.kind == KIND_NOT_APPLICABLE
                         and line not in ENGINE_BUCKETS

@@ -43,6 +43,7 @@ from app.mcp.serializers import (
     money,
     optional_money,
     plan_revision,
+    stale_acceptance_question,
     windows_out,
 )
 from app.mcp.today_words import before_start_questions, period_kind, today_sentences
@@ -201,6 +202,8 @@ def _now_out(user_ctx, cal, include_average: bool = False) -> SpendingNowOut:
                 reason = "periods_rejected"
             elif line.held_reason == "reserve":
                 reason = "reserve"
+            elif line.held_reason == "no_occasion_left":
+                reason = "no_purchase_date_left"
             else:
                 reason = "no_date_known"
             no_dates.append(
@@ -242,6 +245,9 @@ def _now_out(user_ctx, cal, include_average: bool = False) -> SpendingNowOut:
     earlier = earlier_spending_question(windows, category_label)
     if earlier is not None:
         questions.append(earlier)
+    renewed = stale_acceptance_question(windows, category_label)
+    if renewed is not None:
+        questions.append(renewed)
     questions.extend(before_start_questions(cal, user_ctx.currency))
     question = " ".join(questions) or None
     notes: List[str] = []
@@ -380,6 +386,35 @@ def register(server: MCPServer, runtime: McpRuntime) -> None:
                         f"{y:04d}-{m:02d}. Use a line from get_calendar_month.windows."
                     )
                 key = found.key
+                if decision in ("change", "limit_only", "reject"):
+                    # an answer MITA would not apply is refused, never kept and
+                    # silently ignored (independent review 2026-12-21)
+                    rhythm_line = next(
+                        (
+                            x
+                            for x in (cal.suggestions.lines if cal.suggestions else ())
+                            if x.line == key
+                        ),
+                        None,
+                    )
+                    if found.spending_type == "planned" or (
+                        rhythm_line is not None
+                        and rhythm_line.cadence.source in ("stated", "proposed")
+                    ):
+                        raise ValidationError(
+                            f"{category_label(key)} has purchase dates the user "
+                            f"gave ({found.pattern or 'their own days'}). To keep "
+                            "it as a monthly limit or in periods instead, save its "
+                            "pattern as flexible with save_spending_patterns, then "
+                            "preview and save the month again."
+                        )
+                    if found.spending_type == "legacy":
+                        raise ValidationError(
+                            f"This month was laid out before MITA asked how the "
+                            f"user spends: its plan keeps an amount on every date "
+                            f"for {category_label(key)}. Preview and save the "
+                            "month again before setting its periods."
+                        )
                 current = cal.windows
                 proposed = (
                     {item.line for item in current.lines}
@@ -397,6 +432,15 @@ def register(server: MCPServer, runtime: McpRuntime) -> None:
                         "is a reserve) — nothing to accept."
                     )
                 specs = ()
+                if decision == "accept":
+                    # the periods exactly as the user accepted them: an
+                    # acceptance holds only while MITA proposes the same dates
+                    # and amounts (independent review 2026-12-21)
+                    [accepted] = [item for item in current.lines if item.line == key]
+                    specs = tuple(
+                        WindowSpec(w.start, w.end, w.original_allocation)
+                        for w in accepted.windows
+                    )
                 if decision == "change":
                     specs = tuple(
                         WindowSpec(

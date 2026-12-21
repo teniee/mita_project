@@ -2052,7 +2052,8 @@ class BudgetPreviewOut(_Out):
     fixed_obligations: List[ObligationOut]
     fixed_obligations_total: Money = money_field("Sum of fixed_obligations.")
     savings_allocation: Money = money_field(
-        "Set aside for savings this month (the user's target, reduced only if it does not fit)."
+        "Set aside for savings this month: the user's target, exactly. A plan "
+        "it does not fit is refused, never saved with a lower target."
     )
     category_allocations: List[AllocationOut] = Field(
         description=(
@@ -2777,7 +2778,9 @@ class SuggestionLineOut(_Out):
     suggested: Money = money_field("The line's suggestions added up.")
     held: Money = money_field(
         "What is left of the line with no date: a reserve, a line MITA has no "
-        "cadence for, one whose days this month have passed, or (before_plan_"
+        "cadence for, one with no purchase date left this month (its days "
+        "have passed, or the next one the user gave is after the month: "
+        "no_occasion_left), or (before_plan_"
         "start) what its purchase dates before this month's plan began hold — "
         "MITA does not know whether those purchases were made: ask once; if "
         "they were, record them; if not, agree the days still ahead and save "
@@ -2925,7 +2928,12 @@ class WindowLineOut(_Out):
     )
     decision: Optional[Literal["accepted", "changed"]] = None
     stale_decision: bool = Field(
-        description="The user's own periods no longer add up to the line (the plan changed): MITA proposes again."
+        description=(
+            "The user's earlier answer no longer applies, so MITA proposes again "
+            "and asks: their own periods no longer add up to the line (the plan "
+            "changed), or the periods they accepted changed (new paydays or a new "
+            "amount for the line) — never still called accepted."
+        )
     )
     rationale_code: WindowRationale
     question: str = Field(
@@ -3019,7 +3027,13 @@ class SpendingNowLimitOut(_Out):
     line: str
     line_label: str
     remaining: Money = money_field("What is left of the line this month, with no date.")
-    reason: Literal["limit_only", "periods_rejected", "reserve", "no_date_known"]
+    reason: Literal[
+        "limit_only",
+        "periods_rejected",
+        "reserve",
+        "no_date_known",
+        "no_purchase_date_left",
+    ]
 
 
 class SpendingNowBillOut(_Out):

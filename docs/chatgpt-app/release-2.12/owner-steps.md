@@ -130,7 +130,7 @@ session. In order:
 | O-1 | Staging access: **one permission is missing**. Authorise, in your own words, a temporary SSH key `mita-staging-212` on your Railway account. It is for the 2.12 staging operation only (project `mita-mcp-staging`, environment `staging`, by their IDs) and is removed at the end. The Railway CLI is already signed in: on 2026-12-20 at 08:22 UTC a read-only check by the staging IDs alone confirmed `f3af946d` / `38a3e6f` (2.11.0) live. Only the Railway MCP connector reported rejected credentials, and the operation does not need it (reconnecting it, or `! railway login`, is optional). Alternatively, run the operation yourself (§1, option 2). | §1, `staging-preflight.md` |
 | O-2 | Real ChatGPT acceptance, web and iOS, on a fictional account after staging serves the candidate commit | §3 |
 | O-3 | The rent 700: the read-only provenance run on staging (part of O-1) | `rent-700.md` |
-| O-4 | The privacy policy: publish the 2.12 wording; decide "forget my income" (P-1); working contact addresses (P-3); the data-residency answer (P-4) | `privacy-disclosure.md` |
+| O-4 | The privacy policy: publish the 2.12 wording (it now says the income can be forgotten: P-1 done 2026-12-21); decide whether the state alone can be forgotten (P-1b); working contact addresses (P-3); the data-residency answer (P-4) | `privacy-disclosure.md` |
 | O-5 | Merge #288 and #289, then production (migration 0047 after a restore-tested backup, as on staging) | your decision after O-1–O-3 |
 | O-6 | The review account on production, its credentials only in OpenAI's form | `../review/review-account.md` |
 | O-7 | The demo video on production, URL in `DEMO_RECORDING_URL` | `../review/demo-script.md` |

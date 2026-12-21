@@ -22,3 +22,8 @@ release branch they pass (full `tests_mcp` on `8f731eb9`: 1,149 passed).
 
 Numbering as in the test file's section headers (the brief lists the
 defects without numbers; the file has no D-3 and two tests under D-1).
+
+The independent review of the release candidate `70f4085b` (2026-12-21)
+found six more issues, R-1 … R-6, and closed the privacy item P-1. Each was
+reproduced by real calls and pinned by a test that failed before. See
+`review-2026-12-21.md`.

@@ -476,13 +476,17 @@ async def test_obligations_above_income_are_refused(m, ana):
     )
 
 
-async def test_a_savings_target_that_does_not_fit_is_reduced_and_said(m, ana):
+async def test_a_savings_target_that_does_not_fit_is_refused_never_reduced(m, ana):
+    # Was "…_is_reduced_and_said": the preview set aside 1,800.00 of a 2,000.00
+    # target (2,500 − 700 rent) with a warning. The independent review of
+    # 2026-12-21: a user's savings goal is never lowered — the plan is refused
+    # with its parts and the user decides (PlanDoesNotFit).
     token = m.token(ana)
     await m.call(token, "update_financial_profile", {"monthly_savings_target": 2000})
-    preview = structured(await m.call(token, "preview_monthly_budget", {}))
-    assert preview["savings_allocation"] == "1800.00"  # 2500 − 700 rent
-    assert preview["category_allocations"] == [] and preview["flexible_total"] == "0.00"
-    assert any("does not fit" in w for w in preview["warnings"])
+    result = await m.call(token, "preview_monthly_budget", {})
+    assert result.is_error
+    assert "(200.00 over)" in result.content[0].text
+    assert "never lower their amounts yourself" in result.content[0].text
 
 
 async def test_how_obligations_are_counted(m, ana, seed):

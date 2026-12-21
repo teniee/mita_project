@@ -736,6 +736,28 @@ async def test_overspending_a_flexible_line_takes_from_later_dates_today(
     )
 
 
+async def test_overspending_on_the_last_day_stays_uncovered(mcp, seed, connection):
+    """The same €40 over on the month's last day: no later date is left to
+    take from, so nothing moves — not the same day's dining out, not rent,
+    utilities or Savings. The whole €40 stays uncovered and the 31st shows
+    it. Pinned while fixing the independent review of 2026-12-21, which
+    asked to keep this behaviour (and the 50 % donor ceiling above)."""
+    m = mcp.at(datetime(2026, 10, 31, 12, 0, tzinfo=timezone.utc))
+    user = await base_month(seed)
+    token = m.token(user)
+    await pay_bills_on_time(m, token)
+    await spend(m, token, 31, "50.00", "groceries")
+    seen = await look(m, token, connection, user, today=date(2026, 10, 31))
+    assert seen.rows[(31, "groceries")][:2] == (D("10.00"), D("50.00"))
+    assert seen.rows[(31, "dining out")][0] == D("20.00")
+    assert all(a == D("0") for _p, _s, a in seen.rows.values())
+    assert money(seen, "left_to_spend", "planned_after_today") == ("360.00", "0.00")
+    assert (seen.day(31)["state"], seen.day(31)["planned_everyday"]) == (
+        "over",
+        "30.00",
+    )
+
+
 async def test_savings_and_goal_money_never_pay_for_overspending(mcp, seed, connection):
     m = mcp.at(NOW)
     user = await base_month(seed)
