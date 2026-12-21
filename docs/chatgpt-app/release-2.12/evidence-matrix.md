@@ -13,7 +13,9 @@ the build fingerprint test and the staging smoke. Finish brief (2026-12-20):
 `tests_mcp` on that tree 1,221 passed (`README.md`). CI on `70f4085b`
 (run 50599335249) is green: MCP 1,221 with the rendered calendar, the
 security gate 254, backend 1,346, the image and the container end-to-end.
-Later commits change only Markdown and `docs/`: the workflow skips them by design (`paths-ignore`), and the MCP image copies only `app/` and the lock. So `70f4085b` is the release candidate, and that run is its CI.
+Later commits change only Markdown and `docs/`: the workflow skips them by design (`paths-ignore`), and the MCP image copies only `app/` and the lock. So `70f4085b` was the release candidate, and that run was its CI.
+
+**New release candidate (2026-12-21): `e17c252d949e91d646e8c62d935b3c81a550b32e`.** It fixes the six issues the independent review of `70f4085b` found, and P-1 (§0b). CI run 50869215166 on that exact SHA is green: backend 1,350, MCP security gate 254, MCP full suite with the rendered calendar 1,240 (none skipped), and the image. The container end-to-end passed 61/61, before and after a restart. Mobile passed. Commits after it change documents only.
 
 Staging is still 2.11.0 (`38a3e6f`, deployment `f3af946d`). That was
 confirmed read-only on 2026-12-20 at 08:22 UTC, by the Railway CLI with the
@@ -84,7 +86,7 @@ Each row has three columns:
 - **CI**: the GitHub run on the new candidate.
 
 Before and after figures, root causes and changed files are in
-`review-2026-12-21.md`.
+`review-2026-12-21.md`. CI on `e17c252d`: run 50869215166, green.
 
 | # | Issue | Regression tests | Before | After | CI |
 |---|---|---|---|---|---|

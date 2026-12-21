@@ -1973,7 +1973,8 @@ Rules:
   - **A push of documents only gets no CI** (`main-ci.yml` `paths-ignore`:
     `**.md`, `docs/**`, `.gitignore`), and the MCP image copies only `app/`
     and the lock. The release candidate is therefore the last commit CI ran
-    on (2.12: `70f4085b`, run 50599335249), and later docs-only commits ship
+    on (2.12: `e17c252d`, run 50869215166; before the review `70f4085b`, run
+    50599335249), and later docs-only commits ship
     the same build. Prove that with `build_fingerprint.py` (equal component,
     tools and instructions SHA-256); never invent a code change to trigger
     CI.
