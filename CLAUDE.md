@@ -2209,6 +2209,30 @@ Rules:
     Proposals A, B (both touch the mobile app's ledger) and C (the driver's
     statement memory, half the trips of every call) wait for the owner. Never
     slip one into another change.
+- **Launch privacy fixes (owner's third brief of 2026-12-22; branch
+  `feat/launch-privacy-fixes`, on top of the package upgrades, no migration).**
+  Found while the privacy policy was written against the code. Rules:
+  - **An invitation link never says whose it is.** `GET
+    /api/waitlist/status/{ref_code}` is public and the code is in the link
+    people pass around; it answered with the sender's e-mail address. The
+    waitlist's log lines name the entry, never the address. Nothing is ever
+    added there that identifies the person
+    (`app/tests/test_waitlist_privacy.py`).
+  - **No link with a token to a place MITA does not run.** Reset links named
+    `app.mita.finance`; nobody has registered `mita.finance`, so whoever does
+    would have received each token with the address it opens. One function
+    builds the link (`email_service.password_reset_link`) from `WEB_APP_URL`;
+    empty, the default, means no page can open one, and the mail is refused
+    (the route still gives its usual answer). Set it only together with a page
+    that works. The mail templates still name `mita.finance` in plain links:
+    owner item (`app/tests/test_password_reset_link.py`).
+  - **What the policy promises and only support can do** is
+    `scripts/mcp/answer_request.py` (`copy`, `password`, `waitlist`), beside
+    `delete_account.py`, until the app is released. The copy
+    (`app/services/account_export.py`) reads the tables from the database as
+    the deletion does, so a new table is in it by itself, and leaves out every
+    column that is a secret or its digest. The address is typed, never an
+    argument and never printed (`app/tests/test_support_requests.py`).
 - **One display name per category** (`app/mcp/categories.py`): every result
   carries `category_label`; budget status and the forecast put an expense
   category on its paired plan bucket's line ("Fuel" = `transport gas` +

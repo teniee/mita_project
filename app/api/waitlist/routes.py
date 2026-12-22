@@ -67,7 +67,6 @@ async def status(ref_code: str, db: AsyncSession = Depends(get_async_db)):
     eff = service.effective_position(entry)
 
     return WaitlistStatusResponse(
-        email=entry.email,
         position=entry.position,
         effective_position=eff,
         ref_code=entry.ref_code,

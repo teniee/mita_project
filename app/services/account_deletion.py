@@ -39,6 +39,11 @@ _TABLES = text(
 _LAST = ("scheduled_expenses", "transactions", "installments", "habits", "goals")
 
 
+async def tables_about_people(db: AsyncSession) -> Dict[str, bool]:
+    """Every table with a ``user_id``, and whether that column is a UUID."""
+    return {row.table_name: row.is_uuid for row in await db.execute(_TABLES)}
+
+
 async def delete_account(db: AsyncSession, user_id: UUID) -> Dict[str, int]:
     """Delete the account and every row about its owner; the caller commits.
 
@@ -47,7 +52,7 @@ async def delete_account(db: AsyncSession, user_id: UUID) -> Dict[str, int]:
     being recorded at the same moment is not left behind.
     """
     await db.run_sync(lock_user_ledger, user_id)
-    found = {row.table_name: row.is_uuid for row in await db.execute(_TABLES)}
+    found = await tables_about_people(db)
     in_order = [t for t in found if t not in _LAST] + [t for t in _LAST if t in found]
     gone: Dict[str, int] = {}
     for name in in_order:

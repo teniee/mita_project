@@ -23,7 +23,8 @@ class WaitlistJoinResponse(BaseModel):
 
 
 class WaitlistStatusResponse(BaseModel):
-    email: str
+    """For anyone who has an invitation link, so nothing about who sent it."""
+
     position: int
     effective_position: int
     ref_code: str

@@ -13,6 +13,7 @@ from datetime import datetime, timedelta, timezone
 from enum import Enum
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Tuple
+from urllib.parse import urlencode
 
 import httpx
 import jinja2
@@ -21,6 +22,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 # Removed problematic import - using sentry_sdk.capture_exception directly
 from app.core.audit_logging import log_security_event_async
+from app.core.config import settings
 from app.core.external_services import SendGridService
 from app.db.models.notification_log import NotificationLog
 from app.db.models.user import User
@@ -105,6 +107,18 @@ class EmailMetrics:
     success_rate: float = 0.0
     bounce_rate: float = 0.0
     last_updated: Optional[datetime] = None
+
+
+def password_reset_link(token: str, address: str) -> str:
+    """The link a forgotten password is answered with.
+
+    Raises while WEB_APP_URL is not set: a token must never leave in a link to
+    a place MITA does not run.
+    """
+    if not settings.WEB_APP_URL:
+        raise RuntimeError("WEB_APP_URL is not set: nothing can open a reset link")
+    query = urlencode({"token": token, "email": address})
+    return f"{settings.WEB_APP_URL.rstrip('/')}/reset-password?{query}"
 
 
 class PasswordResetTokenManager:
@@ -537,8 +551,7 @@ class EmailService:
     ) -> EmailDeliveryResult:
         """Send password reset email"""
 
-        # Create secure reset link
-        reset_link = f"https://app.mita.finance/reset-password?token={reset_token}&email={user.email}"
+        reset_link = password_reset_link(reset_token, user.email)
         expires_at = datetime.now(timezone.utc) + timedelta(
             hours=PasswordResetTokenManager.TOKEN_EXPIRY_HOURS
         )
