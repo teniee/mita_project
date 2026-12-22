@@ -82,7 +82,23 @@ when the budget is saved. The rent of €700 is closed
 
 ## 5. Staging
 
-Not deployed yet.
+2.13.1 has been on staging since 2026-12-22 11:10 UTC (`3ba8ffe3`, deployment
+`2daaf446`), after CI was green on that commit. No migration. All accounts
+were fictional and are deleted.
+
+| Check over public HTTPS | Result |
+|---|---|
+| The build is the reviewed one: nine fields, 30 tools | all the same |
+| Two accounts made on 2.13.0, read by 2.13.1, then "forget my state" on them | 98 of 98 |
+| A connection made before the update | 24 of 24 |
+| The release smoke: setup, budget, one-time cost, state, refusals | 215 of 215 |
+| The calendar in Chromium and WebKit, 320 to 1280 px, with the accessibility check | 90 of 90 |
+| Every tool, two people, a new connection | 86 of 86 |
+| Wrong and hostile requests, the limits per address | 25 of 25 |
+| The log of the new build | 733 records, no error, nothing personal |
+| The other 23 accounts | every row the same as before |
+
+The whole record: `../staging.md`, "MCP 2.13.1".
 
 ## 6. Tests and CI
 
@@ -91,7 +107,7 @@ Not deployed yet.
 | ChatGPT service, everything but the drawn calendar, on a Mac | 1,301 passed, none failed or skipped |
 | The calendar drawn in Chromium and WebKit, with the accessibility check | 26 passed |
 | The app's server | 1,361 passed |
-| CI on the commit that is deployed | not finished yet |
+| CI on the deployed commit `3ba8ffe3`, [run 51031502212](https://github.com/teniee/mita_project/actions/runs/51031502212) | **green**: the app's server 1,361 passed; the ChatGPT service 1,327 passed with the drawn calendar, none skipped; the image built and driven end to end in a container; Mobile 663 passed, 3 skipped |
 
 ## 7. Production's upgrade, rehearsed
 

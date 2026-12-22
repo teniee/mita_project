@@ -1,6 +1,7 @@
 # MITA 2.13.0 — the calendar's new layout, and a preview that explains only what changed
 
-> Followed by 2.13.1 on the same day: `../release-2.13.1/README.md`.
+> Followed by 2.13.1 on the same day, on staging since 11:10 UTC:
+> `../release-2.13.1/README.md`.
 
 Owner brief of 2026-12-22. Branch `feat/chatgpt-release-2.12`, draft PR
 [#289](https://github.com/teniee/mita_project/pull/289), stacked on #288. No

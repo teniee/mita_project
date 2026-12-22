@@ -68,6 +68,9 @@ Steps 3–5 are done together with Claude, each after your explicit yes.
 
 ## 4. A decision that can wait
 
-A long list of expenses in one message is slow. The answer is right and
-nothing is recorded twice. Making it faster touches code of the mobile app:
-`performance.md`, "Proposal". Not needed for the release.
+A long list of expenses in one message is slow: 23 of them take 6 to 15 seconds
+on staging, depending on the machine Railway gives the service. The answer is
+right and nothing is recorded twice. It can come down to about one second, in
+two steps; the second one changes how the app shows the history of moved money,
+so it is your decision: `performance.md`, "Proposal". Not needed for the
+release.

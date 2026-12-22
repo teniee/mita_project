@@ -4,8 +4,8 @@
 > and §2 below are still the ones to run; §3 is history: its item 2 (the
 > state) and item 4 (the rent) are done.
 
-Staging has run 2.13.0 (`374da23a`) since 2026-12-22 07:07 UTC, and every
-check from outside passed (`evidence-matrix.md` §6). The steps below are what
+Staging ran 2.13.0 (`374da23a`) from 2026-12-22 07:07 to 11:10 UTC, when 2.13.1
+replaced it. Every check from outside passed (`evidence-matrix.md` §6). The steps below are what
 only you can do.
 
 Migration 0047 is already on staging, since 2026-12-21. Nothing in these

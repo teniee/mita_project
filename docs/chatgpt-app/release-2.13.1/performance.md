@@ -10,9 +10,15 @@ list. Inside each of those it also writes the plan to the database after every
 overspent day. For 23 expenses that made 321 rounds of writing and 27,068
 rewritten plan rows, for a month that has 327.
 
+All that is **about 2,400 trips to the database for one list**. On a Mac a trip
+costs almost nothing, because the database is on the same computer. On staging
+it crosses a network, so the time depends on the machine Railway gives the
+service: **14.5 s on this morning's machine, 6.5 s on the present one, with the
+same code**.
+
 It is not new: 2.12.0 and 2.13.0 take the same time for the same list
 (3.9 s on one Mac). One or two expenses, the usual message, are quick:
-0.2 to 0.6 s on staging.
+0.1 to 0.5 s on staging.
 
 ## Measured on one Mac
 
@@ -24,6 +30,7 @@ The review harness's fictional family, over HTTP, every statement counted.
 | In the database | 2.66 s, of which 2.33 s is rewriting `daily_plan` |
 | In Python | 1.2 s |
 | Statements | 868 |
+| Trips to the database | 2,407 |
 | First expense of the list / the last one | about 60 ms / about 280 ms |
 
 Each expense costs more than the one before, because every overspent day so
@@ -32,14 +39,39 @@ to 100 expenses takes 6.2 to 7.3 s and does not grow further.
 
 ## Measured on staging
 
-| | |
-|---|---|
-| 23 expenses, 2.13.0, 2026-12-22 07:08:39–07:08:53 UTC, three other check scripts running at the same time | 14.3 s |
-| Processor time in that minute (07:08–07:09) | the service 11.9 s, the database 6.1 s, for everything that ran |
-| Where they run | one Railway region (`asia-southeast1`), so distance is not the cause |
-| The same list with nothing else running | see `evidence.md` §5 |
+The same calls by a new fictional family each time, inside the service, on
+2026-12-22:
 
-So the time is processor work, on a slower processor than the Mac's.
+| UTC | Build | 23 expenses | 2 expenses | Save a budget | The calendar | List of expenses |
+|---|---|---|---|---|---|---|
+| 07:08, three other check scripts running | 2.13.0 | 14.3 s | | | | |
+| 10:15, **nothing else running** | 2.13.0 | **14.5 s** | 0.51 s | 0.90 s | 0.26 s | 0.11 s |
+| 11:10, **nothing else running** | 2.13.1 | **6.5 s** | 0.15 s | 0.37 s | 0.09 s | 0.03 s |
+| 11:13, nothing else running | 2.13.1 | 6.3 s | 0.17 s | | | |
+
+* **2.13.1 is not the reason it got faster**: the code of these calls is the
+  same in both builds. Every call, short or long, became 2.2 to 3.4 times
+  faster at once. So the reason is the machine: Railway chooses one anew for
+  every deployment. This is a conclusion, Railway does not name the machine.
+  The next deployment can be slow again.
+* **The other scripts were not the reason it was slow**: alone it took the same.
+
+Worked out from the times of five calls and their number of trips, not measured
+directly:
+
+| 23 expenses | 10:15 | 11:10 |
+|---|---|---|
+| One trip to the database and back | 2.7 to 2.9 ms | 0.7 to 0.8 ms |
+| Waiting for 2,400 trips | 6.5 to 7 s | 1.6 to 2 s |
+| Work of the two processors | 7.5 to 8 s | 4.5 to 5 s |
+
+The Mac with a delay added to every trip shows the same dependence:
+
+| Delay, there and back | 23 expenses | 2 expenses | List of expenses |
+|---|---|---|---|
+| none | 4.0 s | 0.05 s | 0.03 s |
+| 2 ms | 12.7 s | 0.48 s | 0.11 s |
+| 3 ms | 15.2 s | 0.60 s | 0.14 s |
 
 ## Is it safe while it is slow?
 
@@ -67,18 +99,19 @@ repeats a request.
 
 ## Proposal
 
-Tried on copies of the code outside the repository. For 16 random lists (2 to
-25 expenses, two months, much overspending) every resulting row was compared
-with today's code.
+Tried on copies of the code outside the repository.
 
-| | Today | A | B |
-|---|---|---|---|
-| 23 expenses | 3.8 s | 2.0 s | 0.16 s |
-| 25 more in a month that already has 25–100 | 6.2–7.3 s | 2.7–3.9 s | 0.2–0.3 s |
-| One expense in such a month | 0.23 s | 0.23 s | 0.18 s |
-| Plan rows rewritten for the 23 | 27,068 | 11,106 | 283 |
-| The month's plan and the expenses | — | identical | identical |
-| The history of moved money (`redistribution_events`) | — | identical | **a decision is needed** |
+| 23 expenses | Today | A | B | C | B and C |
+|---|---|---|---|---|---|
+| Trips to the database | 2,407 | 2,271 | 436 | 1,203 | 187 |
+| On the Mac | 4.0 s | 2.3 s | 0.2 s | 3.8 s | 0.2 s |
+| **With a slow network, 3 ms a trip** | **15.2 s** | 11.7 s | 1.8 s | 10.3 s | **0.9 s** |
+| Plan rows rewritten | 27,068 | 11,106 | 283 | 27,068 | 283 |
+| The month's plan and the expenses | — | identical | identical | not touched | identical |
+| The history of moved money (`redistribution_events`) | — | identical | **a decision is needed** | not touched | as B |
+
+For A and B every resulting row was compared with today's code over 16 random
+lists (2 to 25 expenses, two months, much overspending).
 
 **A. Write the month once per expense, not after every overspent day.** One
 line in `app/services/core/engine/realtime_rebalancer.py`
@@ -94,14 +127,23 @@ writes them.
 ```
 
 The mobile app uses the same line. It would see the same amounts and the same
-history, with about 60 % fewer writes.
+history. Over a network it helps little, because most trips stay.
 
 **B. Work out the month once for the whole list.** `add_transactions_to_ledger`
 in `expense_tracker.py` records all expenses first and then rebuilds each
-month once. Only ChatGPT sends lists; the app records one expense at a time
-and would not change. The open question is the history the app shows: today it
-gets one entry per expense that moved money. With B it would get one set for
-the whole list.
+month once (A's line included). Only ChatGPT sends lists; the app records one
+expense at a time and would not change. The open question is the history the
+app shows: today it gets one entry per expense that moved money. With B it
+would get one set for the whole list.
 
-**Recommendation:** not needed for the release. After it, A on its own
-(small, no visible change), then B once the history question is answered.
+**C. Let the database driver remember its statements.** `app/core/async_session.py`
+switches that memory off for a connection pooler (PgBouncer) that does not
+stand between MITA and its database on staging. Without the memory there are
+twice as many trips. No amount and no rule is involved, and every call gains:
+the calendar 77 trips → 44, saving a budget 210 → 96. It would need a switch
+for the ChatGPT service only (the app's server stays as it is) and a test of a
+migration that runs meanwhile: a remembered statement can then fail once.
+
+**Recommendation:** none is needed for the release. After it: C, then B once
+the history question is answered. They cut the trips, so a slow machine would
+matter much less. A alone is not worth a change to the app's code.
