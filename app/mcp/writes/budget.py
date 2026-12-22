@@ -10,7 +10,8 @@ engine changed) nothing is written and the user must preview again. Otherwise
 (goal reservations kept, spend and redistribution re-derived from the ledger),
 each line's kind is stamped on its rows, ``mcp_budget_lines`` records which
 of MITA's lines each user line replaces and ``spending_patterns`` keeps the
-patterns the preview asked for, in the caller's transaction.
+patterns the preview asked for, in the caller's transaction. A line for this
+month only keeps its pattern in the month's plan, never as a monthly habit.
 """
 
 from __future__ import annotations
@@ -26,16 +27,17 @@ from app.db.models import DailyPlan, McpBudgetLine, User
 from app.mcp.crypto import DataKeys
 from app.mcp.errors import ValidationError
 from app.mcp.queries import budget_draft, budget_lines
+from app.mcp.queries import plan as plan_queries
 from app.mcp.queries.periods import UserContext
 from app.services.core.engine.expense_tracker import lock_user_ledger
 from app.services.core.engine.realtime_rebalancer import REALTIME_ADJUSTMENT_KEY
-from app.services.core.engine.spending_schedule import line_kinds_of
-from app.services.monthly_plan_service import (
-    month_base_plan,
-    month_bounds,
-    replace_month_plan,
+from app.services.core.engine.spending_schedule import (
+    ONLY_THIS_MONTH_KEY,
+    SCHEDULE_SINCE_KEY,
+    pattern_json,
 )
-from app.services.spending_patterns import save_pattern, stored_patterns
+from app.services.monthly_plan_service import month_bounds, replace_month_plan
+from app.services.spending_patterns import forget_pattern, save_pattern, stored_patterns
 
 INVALID_DRAFT = (
     "This budget preview cannot be used for this account (it was changed, copied "
@@ -88,33 +90,23 @@ def save(
     """Write the draft as the month's base plan, with the spending patterns
     the preview asked for. Does not commit."""
     now = now or datetime.now(timezone.utc)
-    current = month_base_plan(db, ctx.user_id, draft.year, draft.month)
+    view = plan_queries.month_plan(db, ctx, draft.year, draft.month)
+    current = view.base
     stored = budget_lines.stored_lines(db, ctx) if draft.user_lines else {}
     lines_saved = all(
         stored.get(key) == draft.replaces.get(key, ()) for key in draft.user_lines
     )
     saved_patterns = stored_patterns(db, ctx.user_id)
-    patterns_saved = all(
-        saved_patterns.get(line) == pattern for line, pattern in draft.request.patterns
-    )
-    start, end = month_bounds(draft.year, draft.month)
-    kinds_saved = (
-        line_kinds_of(
-            db.query(DailyPlan)
-            .filter(
-                DailyPlan.user_id == ctx.user_id,
-                DailyPlan.date >= start,
-                DailyPlan.date < end,
-            )
-            .all()
-        )
-        == draft.line_kinds
-    )
+    # a line for this month only keeps its pattern in the month's plan
+    habits = [(k, p) for k, p in draft.request.patterns if k not in draft.once]
+    patterns_saved = all(saved_patterns.get(line) == p for line, p in habits)
     if (
         current == draft.calendar_entries()
         and lines_saved
         and patterns_saved
-        and kinds_saved
+        and view.kinds == draft.line_kinds
+        and dict(view.once) == draft.once
+        and not any(line in saved_patterns for line in draft.once)
     ):
         return SaveOutcome("already_saved", draft)
     # Which of MITA's lines each user line replaces, BEFORE the month is
@@ -137,9 +129,12 @@ def save(
         line_kinds=draft.line_kinds,
         # the user's local day: MITA's proposed periods start then (2.12)
         saved_on=ctx.today,
+        line_metadata=_line_metadata(draft),
     )
-    for line, pattern in draft.request.patterns:
+    for line, pattern in habits:
         save_pattern(db, ctx.user_id, line, pattern, now)
+    for line in draft.once:
+        forget_pattern(db, ctx.user_id, line)
     user = db.get(User, ctx.user_id)
     if not user.has_onboarded:
         # The app's onboarding sets this once income and a plan are saved; a
@@ -151,6 +146,17 @@ def save(
         draft,
         redistributed=_has_realtime_adjustment(db, ctx, draft.year, draft.month),
     )
+
+
+def _line_metadata(draft: budget_draft.BudgetDraft):
+    """What the plan's rows keep of a line beyond its kind."""
+    stamps = {
+        line: {SCHEDULE_SINCE_KEY: since.isoformat()}
+        for line, since in draft.schedule_since.items()
+    }
+    for line, pattern in draft.once.items():
+        stamps.setdefault(line, {})[ONLY_THIS_MONTH_KEY] = pattern_json(pattern)
+    return stamps
 
 
 def _has_realtime_adjustment(

@@ -12,7 +12,7 @@ every figure is still a sum of stored rows.
 from __future__ import annotations
 
 from collections import defaultdict
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import date
 from decimal import Decimal
 from typing import Dict, Iterable, List, Mapping, Optional, Set, Tuple
@@ -30,7 +30,14 @@ from app.services.core.engine.budget_forecast_engine import (
     compute_forecast,
 )
 from app.services.core.engine.realtime_rebalancer import REALTIME_ADJUSTMENT_KEY
-from app.services.core.engine.spending_schedule import line_kinds_of, plan_saved_on
+from app.services.core.engine.spending_schedule import (
+    SpendingPattern,
+    line_kinds_of,
+    only_this_month_of,
+    plan_saved_on,
+    purchase_dates,
+    schedule_since_of,
+)
 from app.services.expense_lines import NO_LINES, LineMap, month_line_map
 from app.services.monthly_plan_service import (
     base_planned_amount,
@@ -65,6 +72,36 @@ class MonthPlan:
     # the user's local date this month's plan was first saved in ChatGPT
     # (``spending_schedule.PLAN_SAVED_ON_KEY``); None = not known
     saved_on: Optional[date] = None
+    # the day a line was first given purchase dates in this month's plan,
+    # when after the plan itself (``spending_schedule.SCHEDULE_SINCE_KEY``)
+    schedule_since: Mapping[str, date] = field(default_factory=dict)
+    # the lines the user said are for this month only, each with how it is
+    # bought this month (``spending_schedule.ONLY_THIS_MONTH_KEY``)
+    once: Mapping[str, Optional[SpendingPattern]] = field(default_factory=dict)
+
+    def purchase_days(self, line: str) -> Tuple[date, ...]:
+        """The dates the reviewed plan holds money on for ``line``."""
+        return tuple(
+            sorted(day for (day, code), a in self.base.items() if code == line and a)
+        )
+
+    def described(
+        self, patterns: Mapping[str, SpendingPattern], year: int, month: int
+    ) -> Dict[str, SpendingPattern]:
+        """The patterns that describe this plan's planned lines: a stated
+        pattern does only when it gives the plan's own dates (one changed
+        after the month was saved applies once it is saved again); a line
+        for this month only has its own."""
+        found: Dict[str, SpendingPattern] = {}
+        for line, kind in self.kinds.items():
+            if kind != "planned":
+                continue
+            pattern = self.once.get(line) or patterns.get(line)
+            if pattern is not None and tuple(
+                purchase_dates(pattern, year, month)
+            ) == self.purchase_days(line):
+                found[line] = pattern
+        return found
 
     @property
     def keyed(self) -> bool:
@@ -113,6 +150,8 @@ def month_plan(db: Session, ctx: UserContext, year: int, month: int) -> MonthPla
         redistributed=moved,
         lines=lines,
         saved_on=plan_saved_on(r for r in real if r.goal_id is None),
+        schedule_since=schedule_since_of(r for r in real if r.goal_id is None),
+        once=only_this_month_of(r for r in real if r.goal_id is None),
     )
 
 

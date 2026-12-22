@@ -361,6 +361,13 @@ def test_skill_names_only_published_tools():
         "preliminary_confirmed",  # an argument of save_monthly_budget
         "open_topics",  # a field of the preview's personalization
         "save_needs_choice",  # a field of the preview's personalization
+        # owner brief 2026-12-22, §2-§3
+        "changes",  # a field of preview_monthly_budget's result (amounts)
+        "schedule_changes",  # a field of preview_monthly_budget's result
+        "summary",  # a field of each of the preview's schedule_changes
+        "carried_over",  # a field of preview_monthly_budget's result
+        "question",  # a field of the preview's carried_over
+        "remove_lines",  # an argument of the preview and the save
     }
     assert named and named <= set(PUBLISHED_TOOLS), named - set(PUBLISHED_TOOLS)
 

@@ -20,9 +20,12 @@ from app.mcp import analytics
 from app.mcp.auth.scopes import FINANCE_WRITE
 from app.mcp.categories import label as category_label
 from app.mcp.errors import ValidationError
+from app.mcp.queries.budget_draft import own_line_of
 from app.mcp.queries.spending import (
     count_question,
+    day_question,
     next_purchases,
+    own_lines_replace,
     resolve_pattern_line,
 )
 from app.mcp.runtime import McpRuntime
@@ -37,6 +40,8 @@ from app.services.core.engine.spending_schedule import (
     dates_are_stated,
     describe,
     line_kinds_of,
+    one_of_several_days,
+    only_this_month_of,
 )
 from app.services.core.engine.user_budget_lines import ENGINE_BUCKETS, is_user_line
 from app.services.monthly_plan_service import _month_rows
@@ -58,7 +63,11 @@ DESCRIPTION = (
     "lines also records that the user has that spending: once the user has said "
     "what they regularly spend on (update_financial_profile setup_answers "
     "everyday_spending described), only such confirmed lines and the user's own "
-    "are budgeted. Send only what the user said; if the days are "
+    "are budgeted. When one of the user's own lines takes the place of a MITA "
+    "line, what they say about it by either name is kept on their own line. "
+    "'Once a week, on Saturday or Sunday' is one purchase a week (weekly with "
+    "both days); a purchase on each day is weekdays. Send only what the user "
+    "said; if the days are "
     "unclear, ask — never guess. MITA keeps it for every future month and "
     "conversation; get_setup_status shows what is known. Overwrites that line's "
     "earlier pattern. It does not change a saved monthly plan: to apply it, "
@@ -97,8 +106,41 @@ def register(server: MCPServer, runtime: McpRuntime) -> None:
             def write(s) -> SpendingPatternsOut:
                 resolved = []
                 seen = set()
+                # MITA's name for a line the user's own takes the place of is
+                # about their own line (one purchase, one line)
+                replaces = own_lines_replace(s, user_ctx)
+                year, month = user_ctx.today.year, user_ctx.today.month
+                following = (year + 1, 1) if month == 12 else (year, month + 1)
+                plans = {
+                    ym: [
+                        r
+                        for r in _month_rows(s, user_ctx.user_id, *ym)
+                        if r.goal_id is None
+                    ]
+                    for ym in ((year, month), following)
+                }
+                one_month = {
+                    line: ym
+                    for ym, rows in plans.items()
+                    for line in only_this_month_of(rows)
+                }
+                moved = {}
                 for item in patterns:
                     line = resolve_pattern_line(s, user_ctx, item.line)
+                    if item.kind != KIND_NOT_APPLICABLE:
+                        about = own_line_of(line, replaces)
+                        if about != line:
+                            moved[about] = line
+                            line = about
+                    if line in one_month:
+                        y, m = one_month[line]
+                        raise ValidationError(
+                            f"{category_label(line)} is for {y:04d}-{m:02d} only, so "
+                            "how it is bought belongs to that month's plan: give it "
+                            "in preview_monthly_budget (month and "
+                            "spending_patterns), and save after the user confirms.",
+                            details={"reason": "only_this_month", "line": line},
+                        )
                     if line in seen:
                         raise ValidationError(
                             f"{category_label(line)} is described twice; send one "
@@ -143,12 +185,8 @@ def register(server: MCPServer, runtime: McpRuntime) -> None:
                 stored = stored_patterns(s, user_ctx.user_id)
 
                 # Saved plans of this and next month laid out another way.
-                year, month = user_ctx.today.year, user_ctx.today.month
-                following = (year + 1, 1) if month == 12 else (year, month + 1)
                 review = []
-                for y, m in ((year, month), following):
-                    rows = _month_rows(s, user_ctx.user_id, y, m)
-                    budget = [r for r in rows if r.goal_id is None]
+                for (y, m), budget in plans.items():
                     if not budget:
                         continue
                     kinds = line_kinds_of(budget)
@@ -176,8 +214,21 @@ def register(server: MCPServer, runtime: McpRuntime) -> None:
                         "month (preview_monthly_budget) to show the user the new "
                         "plan and save it if they confirm."
                     )
+                notes.extend(
+                    f"{category_label(code)} is what the user's own line "
+                    f"{category_label(line)} is for, so this is kept on "
+                    f"{category_label(line)}."
+                    for line, code in sorted(moved.items())
+                )
+                notes.extend(
+                    question
+                    for line, p in resolved
+                    if (question := day_question(category_label(line), p)) is not None
+                )
                 if any(
-                    p.kind == KIND_PLANNED and not dates_are_stated(p)
+                    p.kind == KIND_PLANNED
+                    and not dates_are_stated(p)
+                    and not one_of_several_days(p)
                     for _line, p in resolved
                 ):
                     notes.append(

@@ -59,10 +59,21 @@ LINE_KIND_KEY = "_mita_line_kind_v1"
 # month laid out by the rollover or the app has none (its periods start on
 # the 1st, as before).
 PLAN_SAVED_ON_KEY = "_mita_plan_saved_on_v1"
+# The user's local date a planned line was first given purchase dates in a
+# month that already had a plan (owner brief 2026-12-22, §2): "four times a
+# month" said on the 22nd says nothing about the dates before it, whenever
+# the month's plan began. Absent: the line has its dates since the plan's
+# first day.
+SCHEDULE_SINCE_KEY = "_mita_schedule_since_v1"
+# A line the user said is for this month only (a New Year's dinner, a last
+# instalment): never carried into the next month. Holds the line's own
+# pattern, which belongs to this month and is no monthly habit (owner brief
+# 2026-12-22, §3B).
+ONLY_THIS_MONTH_KEY = "_mita_only_this_month_v1"
 
 DAILY = "daily"
 WEEKDAYS = "weekdays"  # several days of every week (Mon–Fri lunches)
-WEEKLY = "weekly"  # one day of every week
+WEEKLY = "weekly"  # one purchase a week: on its day, or one of several days
 BIWEEKLY = "biweekly"
 TIMES_PER_MONTH = "times_per_month"
 MONTHLY = "monthly"
@@ -107,6 +118,21 @@ def plan_saved_on(rows) -> Optional[date]:
             continue
         if found is None or day < found:
             found = day
+    return found
+
+
+def schedule_since_of(rows) -> Dict[str, date]:
+    """``{line: SCHEDULE_SINCE_KEY's date}`` stamped on a month's plan rows."""
+    found: Dict[str, date] = {}
+    for row in rows:
+        metadata = row.plan_json if isinstance(row.plan_json, dict) else {}
+        raw = metadata.get(SCHEDULE_SINCE_KEY)
+        if not isinstance(raw, str) or not row.category:
+            continue
+        try:
+            found[row.category] = date.fromisoformat(raw)
+        except ValueError:
+            continue
     return found
 
 
@@ -158,9 +184,11 @@ class SpendingPattern:
             if not weekdays and frequency == WEEKDAYS:
                 raise PatternError("say which days of the week the purchases happen.")
             # "Once a week" with no day named is approximate: MITA proposes
-            # one date a week and says so (``dates_are_stated``).
-            if frequency == WEEKLY and len(weekdays) > 1:
-                frequency = WEEKDAYS  # "every Monday and Thursday"
+            # one date a week and says so (``dates_are_stated``). With several
+            # days it is still ONE purchase a week, on one of them ("once a
+            # week, on Saturday or Sunday") — a purchase on each of several
+            # days is ``weekdays`` (owner brief 2026-12-22, §3A: until then
+            # both days of the weekend were dated).
             days, times, anchor = (), None, None
         elif frequency == BIWEEKLY:
             if anchor is None:
@@ -217,6 +245,12 @@ def purchase_dates(pattern: SpendingPattern, year: int, month: int) -> List[date
         # About once a week, no day named: proposed every seven days from the
         # 4th, the middle of the first week (4, 11, 18, 25 every month).
         return [d for d in days if d.day % 7 == 4]
+    if frequency == WEEKLY and len(pattern.weekdays) > 1:
+        # One purchase a week on one of the days: proposed on the last of
+        # them, so a purchase on an earlier one is that week's purchase made
+        # early (the line settles it) and no week is counted twice when a
+        # month ends in the middle of it.
+        return [d for d in days if d.weekday() == pattern.weekdays[-1]]
     if frequency in (WEEKDAYS, WEEKLY):
         return [d for d in days if d.weekday() in pattern.weekdays]
     if frequency == BIWEEKLY:
@@ -286,11 +320,20 @@ def matching_days(pattern: SpendingPattern, year: int, month: int) -> int:
 def dates_are_stated(pattern: SpendingPattern) -> bool:
     """True when the user named the dates or weekdays; False when MITA
     proposed them: a number of purchases a month, or "once a week", with no
-    day named. Proposed dates are said to be proposed, never presented as
-    the user's."""
+    day named — or once a week on one of several days, where the day is
+    MITA's proposal. Proposed dates are said to be proposed, never presented
+    as the user's."""
     pattern = pattern.validated()
+    if one_of_several_days(pattern):
+        return False
     approximate = pattern.frequency in (TIMES_PER_MONTH, WEEKLY)
     return not (approximate and not pattern.weekdays)
+
+
+def one_of_several_days(pattern: SpendingPattern) -> bool:
+    """One purchase a week on one of several days the user named ("Saturday
+    or Sunday"): which of them is a question for the user."""
+    return pattern.frequency == WEEKLY and len(set(pattern.weekdays)) > 1
 
 
 @dataclass(frozen=True)
@@ -347,6 +390,11 @@ def describe(pattern: Optional[SpendingPattern]) -> str:
     if f == WEEKLY:
         if not names:
             return "about once a week (dates proposed by MITA)"
+        if len(names) > 1:
+            return (
+                f"once a week, on {', '.join(names[:-1])} or {names[-1]} "
+                f"(MITA proposes {names[-1]})"
+            )
         return f"every {names[0]}"
     if f == WEEKDAYS:
         return "every " + ", ".join(names)
@@ -360,9 +408,81 @@ def describe(pattern: Optional[SpendingPattern]) -> str:
     ordinal = ", ".join(str(d) for d in pattern.days_of_month)
     return (
         f"on day {ordinal} of each month"
-        if f == MONTHLY
+        if len(pattern.days_of_month) == 1
         else f"on days {ordinal} of each month"
     )
+
+
+def pattern_json(pattern: Optional[SpendingPattern]) -> Dict[str, object]:
+    """A pattern as plain JSON (``ONLY_THIS_MONTH_KEY``); {} for none."""
+    if pattern is None:
+        return {}
+    pattern = pattern.validated()
+    return {
+        "kind": pattern.kind,
+        "frequency": pattern.frequency,
+        "weekdays": list(pattern.weekdays),
+        "days_of_month": list(pattern.days_of_month),
+        "times_per_month": pattern.times_per_month,
+        "anchor_date": (
+            pattern.anchor_date.isoformat() if pattern.anchor_date else None
+        ),
+        "typical_amount": (
+            format(pattern.typical_amount, "f")
+            if pattern.typical_amount is not None
+            else None
+        ),
+    }
+
+
+def pattern_from_json(value) -> Optional[SpendingPattern]:
+    """The pattern ``pattern_json`` wrote; None for none or a malformed one."""
+    if not isinstance(value, dict) or not value.get("kind"):
+        return None
+    try:
+        anchor = value.get("anchor_date")
+        typical = value.get("typical_amount")
+        return SpendingPattern(
+            kind=str(value["kind"]),
+            frequency=value.get("frequency"),
+            weekdays=tuple(int(d) for d in value.get("weekdays") or ()),
+            days_of_month=tuple(int(d) for d in value.get("days_of_month") or ()),
+            times_per_month=value.get("times_per_month"),
+            anchor_date=date.fromisoformat(anchor) if anchor else None,
+            typical_amount=Decimal(typical) if typical is not None else None,
+        ).validated()
+    except (ArithmeticError, TypeError, ValueError):
+        return None
+
+
+def only_this_month_of(rows) -> Dict[str, Optional[SpendingPattern]]:
+    """The lines the user said are for this month only, with how each is
+    bought this month (None: no purchase dates given), as stamped on the
+    month's plan rows."""
+    found: Dict[str, Optional[SpendingPattern]] = {}
+    for row in rows:
+        metadata = row.plan_json if isinstance(row.plan_json, dict) else {}
+        if ONLY_THIS_MONTH_KEY in metadata and row.category:
+            found[row.category] = pattern_from_json(metadata[ONLY_THIS_MONTH_KEY])
+    return found
+
+
+def describe_once(
+    pattern: Optional[SpendingPattern], dates: Sequence[date] = ()
+) -> str:
+    """Plain words for a line that is for one month only: its own dates,
+    never "of each month"."""
+    if pattern is None or pattern.kind != KIND_PLANNED or not dates:
+        return "only this month (no purchase dates)"
+    if pattern.frequency in (MONTHLY, DATES):
+        spoken = [f"{d:%b} {d.day}" for d in dates]
+        named = (
+            " and ".join(spoken)
+            if len(spoken) <= 2
+            else ", ".join(spoken[:-1]) + " and " + spoken[-1]
+        )
+        return f"only this month, on {named}"
+    return f"only this month, {describe(pattern)}"
 
 
 def next_dates(pattern: SpendingPattern, start: date, months: int = 2) -> List[date]:

@@ -177,10 +177,15 @@ matching. Grants: `SELECT, INSERT, DELETE` for `mita_mcp`.
   ledger write already does.
 * **To put the bills on their dates**, the user previews and saves the month
   again (ChatGPT: "Show my November budget again and save it"). Nothing else
-  changes: the preview lists no amount change and says "No amount differs
-  from the plan saved for 2026-11. Saving this preview changes only the
-  day-by-day plan: each saved bill is planned in full on its due date …"; the
-  user's own lines are kept exactly.
+  changes: the preview lists no amount change; the user's own lines are kept
+  exactly. Since 2026-12-22 a bill is named only when its own dates differ
+  between the two plans (`schedule_changes`, `bill_dates`: "Car loan: this
+  month's amount stays $270.00; it is due on Nov 15, not … as in the saved
+  plan."); until then any preview with equal amounts and another day-by-day
+  layout said that saved bills had been spread over other dates — also when no
+  bill existed and a spending line's schedule had changed
+  (`release-2.13/defects.md`, D-1). A plan saved before MITA kept
+  how each line is spent says exactly that (`LEGACY_LAYOUT_NOTE`).
 * **Not done (owner decision needed):** a one-off re-layout of every user's
   current month. Impact: each user's current-month base plan would change
   dates for bill lines (amounts identical); rollback = restore the rows from a

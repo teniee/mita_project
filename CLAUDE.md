@@ -1130,9 +1130,9 @@ Rules:
   `planned_amount` can differ from the preview by MITA's in-month
   redistribution; the BASE plan (adjustment backed out) is the reviewed one.
   Saved obligations are laid out in full on their due dates
-  (`ObligationOut.due_dates`; `month_calendar(…, bills)`), never spread; a
-  preview whose only difference from the saved month is that layout says so
-  (`LAYOUT_ONLY_NOTE`).
+  (`ObligationOut.due_dates`; `month_calendar(…, bills)`), never spread. What
+  differs from the saved month is said line by line (`changes`,
+  `schedule_changes` — "A preview explains only what the plans show" below).
 - **The user's own budget lines** (F-11, owner decision 2026-10-28,
   `docs/chatgpt-app/user-budget-lines.md`). "Fuel €200", "Cigarettes €200":
   a free-form line `"my:<label>"` stored as a normal plan line and as the
@@ -2030,6 +2030,54 @@ Rules:
     - Kept and tested: the 50 % donor ceiling, last-day uncovered
       overspending (`test_overspending_on_the_last_day_stays_uncovered`),
       `spent_before_start`.
+- **2.13 (owner brief 2026-12-22, MCP 2.13.0, no migration;
+  `docs/chatgpt-app/release-2.13/`).** Each defect was reproduced by real
+  calls on fictional accounts at a fixed 22 December 2026 and pinned by a test
+  that failed before. Rules:
+  - **A preview explains only what the plans show.** `changes` stays the
+    money list; `schedule_changes` lists every line whose schedule differs
+    from the saved plan, also when no amount does: its kind (a limit ↔
+    purchases on dates), how often, its dates, or a bill whose own due dates
+    moved (`bill_dates`). Compared line by line on the saved rows
+    (`budget_draft._schedule_changes`), so flexible → every day is seen
+    though each date holds the same money. Each `summary` names its line and
+    says "stays $X"; it gives no cause. Never explain a difference by a bill
+    unless that bill's dates differ: until 2.13 any equal-money preview with
+    another layout said saved bills had been spread over other dates, with no
+    bill in the plan. A plan with no line kinds (before 2.7) says that
+    (`LEGACY_LAYOUT_NOTE`). Tests: `tests_mcp/test_preview_schedule_changes.py`.
+  - **A schedule begins when it is said.** A line first given purchase dates
+    in a month that already has a plan is stamped with that day
+    (`_mita_schedule_since_v1` in `daily_plan.plan_json`); its dates before
+    it are proposals or plans, never purchases: the preview asks before the
+    save, the calendar and `get_spending_now` hold their money
+    (`before_plan_start`, `began_on`) as for a plan begun mid-month. A
+    recorded expense on the line before that day is the answer: nothing asked.
+  - **One purchase, one line** (`spending_patterns.line_patterns`, the one
+    rule of the preview, the calendar, setup and the rollover). The user's
+    own line speaks for the MITA lines it replaces (`LineMap.replaces`):
+    those are listed nowhere; what the user said about one is kept for the
+    own line until they say something about it; `save_spending_patterns` by
+    MITA's name is stored on the own line. The later choice wins, by when it
+    was last said (`confirmed_at` is renewed when the same is said again): a
+    limit, own periods or accepted periods chosen after a schedule that was
+    never applied keep it out (one note; refusing periods is no such
+    choice). Two different schedules behind one line, one number of purchases
+    behind two own lines, or an older account's statement hidden behind an
+    own line: one question, no dates until answered. "Once a week, on
+    Saturday or Sunday" (`weekly` with several days) is ONE purchase a week,
+    proposed on the last of the days and asked about; a purchase on each day
+    is `weekdays`. Tests: `tests_mcp/test_line_patterns.py`.
+  - **A new month shows what it continues** (`carried_over`): the user's own
+    lines from the latest month with the same amounts, never scaled, in one
+    list with one question about the unclear ones only — an amount from a
+    plan first saved after the month's first week (whole month, week, rest
+    of the month or one-time?), a day of the month used for the first time.
+    A line the plan before that one already had is the user's monthly limit.
+    `only_this_month: true` (the user's word only, never the name) keeps a
+    line and its days in that month's plan (`_mita_only_this_month_v1`, no
+    row in `spending_patterns`): the next preview and the app's rollover
+    leave it out. Tests: `tests_mcp/test_month_carry_over.py`.
 - **One display name per category** (`app/mcp/categories.py`): every result
   carries `category_label`; budget status and the forecast put an expense
   category on its paired plan bucket's line ("Fuel" = `transport gas` +

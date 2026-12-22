@@ -121,6 +121,8 @@ facts the user confirmed are saved.
    `save_spending_patterns` (planned with the days; flexible; `not_applicable`
    for MITA lines they do not have — "no medical insurance"). "About once a
    week" with no day: MITA proposes the dates and labels them — tell them.
+   "Once a week, on Saturday or Sunday" is one purchase a week (weekly with
+   both days), never two: ask once which day suits them.
    Their amounts go in the preview's `budget_lines`, with their own names.
    Then ask: "Is that everything you regularly spend on?" Only when they say
    yes, save `setup_answers` everyday_spending `described` — from then on
@@ -237,7 +239,20 @@ facts the user confirmed are saved.
     change is saved with the plan. A pattern or answer saved with
     `save_spending_patterns` or `update_financial_profile` never changes a
     saved plan by itself: preview and save the month to apply it
-    (`plans_to_review`).
+    (`plans_to_review`). Against a saved plan the preview keeps two lists:
+    `changes` (amounts) and `schedule_changes` (when a line is spent, also
+    when its amount stays). Tell each `summary` as it is — which line changed
+    and that its amount stays; never explain it by a bill or anything else the
+    preview does not say.
+11. **A new month.** Preview it; the user's own lines continue with the same
+    amounts and `carried_over` lists them. Show them as one short list and ask
+    only its `question` (was an amount for a whole month, for a week, only for
+    the rest of last month, or one-time?). Change what they correct with
+    `budget_lines`, take out what is over with `remove_lines`. A cost for one
+    month alone (a holiday dinner, a last installment kept as a line) gets
+    `only_this_month: true` — only when the user says so, never from its name;
+    its days go in `spending_patterns` of the same preview and it does not
+    come back next month.
 11. **Finish with the cheat sheet** below, translated into the user's language.
 
 ## What can I spend today, or this weekend?

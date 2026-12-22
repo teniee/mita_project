@@ -54,7 +54,7 @@ from app.mcp.tools.common import (
     write_annotations,
 )
 from app.mcp.tools.inputs import money
-from app.services.core.engine.spending_schedule import KIND_NOT_APPLICABLE, describe
+from app.services.core.engine.spending_schedule import KIND_NOT_APPLICABLE
 from app.services.core.engine.user_budget_lines import is_user_line
 
 STATUS_DESCRIPTION = (
@@ -452,7 +452,8 @@ def spending_out(profile) -> SpendingProfileOut:
                     if line.pattern is not None and line.pattern.kind == "planned"
                     else "flexible"
                 ),
-                pattern=describe(line.pattern),
+                pattern=line.words,
+                only_this_month=line.only_this_month,
             )
             for line in profile.lines
         ],

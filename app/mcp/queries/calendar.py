@@ -71,7 +71,7 @@ fictional example runs through exactly this code (tests_mcp/test_auth_ui.py).
 from __future__ import annotations
 
 from collections import defaultdict
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import date, timedelta
 from decimal import ROUND_HALF_UP, Decimal
 from typing import Dict, Iterable, List, Mapping, Optional, Sequence, Set, Tuple
@@ -105,6 +105,7 @@ from app.services.core.engine.spending_rhythm import (
 from app.services.core.engine.spending_schedule import (
     dates_are_stated,
     describe,
+    describe_once,
     purchase_dates,
 )
 from app.services.core.engine.spending_windows import (
@@ -116,7 +117,12 @@ from app.services.core.engine.spending_windows import (
 )
 from app.services.monthly_obligations import due_dates_in_month, due_in_month
 from app.services.obligation_lines import bill_key, month_is_keyed
-from app.services.spending_patterns import stored_patterns
+from app.services.spending_patterns import (
+    LinePatterns,
+    line_patterns,
+    period_answers,
+    stored_statements,
+)
 
 ZERO = Decimal("0.00")
 
@@ -393,6 +399,14 @@ class CalendarMonth:
     # the day this month's plan was first saved, when after the 1st (2.12):
     # MITA's periods start then; spending recorded earlier still counts
     plan_started: Optional[date] = None
+    # the day a line was first given its purchase dates, when after the
+    # plan's own first day (owner brief 2026-12-22, §2)
+    schedule_since: Mapping[str, date] = field(default_factory=dict)
+
+    def line_started(self, line: str) -> Optional[date]:
+        """The day a line's schedule began in this month, when after the 1st:
+        its own, else the plan's."""
+        return self.schedule_since.get(line) or self.plan_started
 
     def _sum(self, group: Optional[str], attr: str) -> Decimal:
         return sum(
@@ -727,6 +741,7 @@ def build_calendar(
     plan_saved_on: Optional[date] = None,
     pay_days: Sequence[int] = (),
     undated: frozenset = frozenset(),
+    schedule_since: Optional[Mapping[str, date]] = None,
 ) -> CalendarMonth:
     """The calendar of one month from per-(local day, plan line) plan and
     spend. Pure: no I/O, no clock. ``replaces``: the user's own lines and
@@ -742,7 +757,8 @@ def build_calendar(
     ``patterns``: each planned line's pattern in words. ``history``: each
     line's cadence in the user's own complete months
     (``personalization.line_history``) — with the month's plan it gives the
-    spending suggestions (``spending_rhythm``)."""
+    spending suggestions (``spending_rhythm``). ``schedule_since``: the day a
+    line was first given its purchase dates, when after the plan's first."""
     replaces = replaces or {}
     paid = paid or {}
     kinds = kinds or {}
@@ -757,6 +773,11 @@ def build_calendar(
     for (_, category), amount in spent.items():
         spent_by_cat[category] += amount
     buckets: Set[str] = set(planned_by_cat)
+    since = {
+        line_key(code, buckets): day
+        for code, day in (schedule_since or {}).items()
+        if first < day <= last
+    }
 
     payments = list(payments)
     occurrences = sorted(
@@ -952,11 +973,15 @@ def build_calendar(
                 held_on[line_key(code, buckets)][day] += amount
         started = plan_start(year, month, plan_saved_on)
 
+        def line_start(key: str) -> Optional[date]:
+            return since.get(key) or started
+
         def before_start(key: str) -> Decimal:
-            if started is None:
+            begun = line_start(key)
+            if begun is None:
                 return ZERO
             return sum(
-                (a for (day, k), a in spent_on.items() if k == key and day < started),
+                (a for (day, k), a in spent_on.items() if k == key and day < begun),
                 ZERO,
             )
 
@@ -986,7 +1011,7 @@ def build_calendar(
                     if line.spending_type == "planned"
                     else ()
                 ),
-                started=started,
+                started=line_start(line.key),
                 spent_before_start=before_start(line.key),
             )
             for line in lines
@@ -1024,6 +1049,7 @@ def build_calendar(
         suggestions=suggestions,
         windows=windows,
         plan_started=started,
+        schedule_since=since,
     )
 
 
@@ -1179,22 +1205,22 @@ def calendar_month(
     # Stored patterns describe the month's planned lines — and a line laid
     # out with no date this month although the user gave a pattern (every
     # two weeks from a date after it), which is held, not proposed periods.
-    stated = (
-        stored_patterns(db, ctx.user_id)
+    # One rule with the preview and setup (``line_patterns``): a line of the
+    # user's own shows what they said for the MITA line it takes the place of.
+    said = (
+        line_patterns(
+            stored_statements(db, ctx.user_id),
+            view.lines.replaces,
+            period_answers(db, ctx.user_id),
+        )
         if {"planned", "flexible"} & set(kinds.values())
-        else {}
+        else LinePatterns()
     )
+    stated = said.patterns
     # A stored pattern describes a planned line only when it gives this plan's
     # own dates (one changed after the month was saved applies once it is
     # saved again).
-    current = {
-        line: stated[line]
-        for line, kind in kinds.items()
-        if kind == "planned"
-        and line in stated
-        and set(purchase_dates(stated[line], year, month))
-        == {d for (d, c), a in base.items() if c == line and a > 0}
-    }
+    current = view.described(said.said, year, month)
     # planned purchases with no date this month: the user's pattern gives
     # none before the next date they gave (the month was laid out flexible)
     no_date = {
@@ -1238,7 +1264,14 @@ def calendar_month(
         names=obligations.obligation_names(db, ctx),
         kinds=kinds,
         base=base,
-        patterns={line: describe(p) for line, p in {**current, **no_date}.items()},
+        patterns={
+            line: (
+                describe_once(p, view.purchase_days(line))
+                if line in view.once
+                else describe(p)
+            )
+            for line, p in {**current, **no_date}.items()
+        },
         stated_dates={line: dates_are_stated(p) for line, p in current.items()},
         undated=frozenset(no_date),
         history=(
@@ -1252,6 +1285,7 @@ def calendar_month(
             window_decisions(db, ctx, year, month) if history is not None else None
         ),
         plan_saved_on=view.saved_on,
+        schedule_since=view.schedule_since,
         # stated paydays split a few-times-a-month line per paycheck (2.12)
         pay_days=ctx.pay_days if ctx.pay_frequency == "twice_monthly" else (),
     )

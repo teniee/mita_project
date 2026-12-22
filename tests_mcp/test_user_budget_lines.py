@@ -167,6 +167,8 @@ async def test_fuel_200_is_kept_exactly_and_takes_mitas_fuel_line(
             # below)
             "spending_type": "flexible",
             "pattern": "flexible (no purchase dates)",
+            # not said to be for one month alone (2026-12-22)
+            "only_this_month": False,
             "pattern_source": "mita_default",
             "purchases": [],
             "purchase_dates_stated": None,

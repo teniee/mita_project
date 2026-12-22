@@ -799,13 +799,17 @@ class SpendingLineOut(_Out):
         description="planned: on known days; flexible: no purchase dates (also when not stated)."
     )
     pattern: str = Field(description="How the user buys for it, in plain words.")
+    only_this_month: bool = Field(
+        default=False, description="The user said it is for this month only."
+    )
 
 
 class SpendingProfileOut(_Out):
     lines: List[SpendingLineOut] = Field(
         description=(
             "The current month's spending lines (not bills, not savings) and any "
-            "line the user described."
+            "line the user described. One purchase is one line: a MITA line the "
+            "user's own line takes the place of is not listed."
         )
     )
     lines_without_pattern: List[str] = Field(
@@ -1807,6 +1811,13 @@ class AllocationOut(_Out):
     pattern: str = Field(
         description="How the user buys for this line, in plain words (e.g. 'every Wednesday')."
     )
+    only_this_month: bool = Field(
+        default=False,
+        description=(
+            "The user said the line is for this month only (a one-time cost): the "
+            "next month does not continue it."
+        ),
+    )
     pattern_source: PatternSource = Field(
         description=(
             "user_confirmed: the user stated the pattern; mita_default: nothing was "
@@ -2025,6 +2036,73 @@ class PlanChangeOut(_Out):
     source: LineSource = Field(description=SOURCE_DESCRIPTION)
 
 
+class ScheduleOut(_Out):
+    spending_type: Literal["planned", "flexible", "bill"] = Field(
+        description="planned: on dates; flexible: a limit with no dates; bill: on due dates."
+    )
+    how: str = Field(description="In plain words.")
+    dates: List[dt.date] = Field(
+        description="Purchase or due dates in the month; empty for a limit."
+    )
+
+
+class ScheduleChangeOut(_Out):
+    category: str
+    category_label: str = category_label_field()
+    changed: List[Literal["line_type", "frequency", "dates", "bill_dates"]] = Field(
+        description=(
+            "What differs: line_type (a limit with no dates ↔ purchases on "
+            "dates), frequency (how often), dates (when), bill_dates (a saved "
+            "payment's due dates)."
+        )
+    )
+    amount: Money = money_field("The line's monthly amount in this preview.")
+    amount_unchanged: bool = Field(
+        description="True when the saved plan has the same amount (then not in changes)."
+    )
+    before: ScheduleOut
+    after: ScheduleOut
+    summary: str = Field(description="One sentence for the user (also in warnings).")
+
+
+class CarriedLineOut(_Out):
+    category: str
+    category_label: str = category_label_field()
+    amount: Money = money_field("The same amount as in from_month: never scaled.")
+    how: str = Field(description="How the user buys for it, in plain words.")
+    reading: Literal["monthly_limit", "unclear"] = Field(
+        description=(
+            "monthly_limit: the user's limit for a whole month; unclear: MITA does "
+            "not know what the amount was for (see question)."
+        )
+    )
+
+
+class LeftOutLineOut(_Out):
+    category: str
+    category_label: str = category_label_field()
+    amount: Money = money_field("What it had in from_month.")
+
+
+class CarriedOverOut(_Out):
+    from_month: str = Field(pattern=r"^\d{4}-\d{2}$")
+    plan_began: Optional[dt.date] = Field(
+        description=(
+            "The day that month's plan was first saved, when after its first week: "
+            "its amounts may have been meant for the rest of that month."
+        )
+    )
+    lines: List[CarriedLineOut] = Field(
+        description="The user's own lines this month continues, largest first."
+    )
+    left_out: List[LeftOutLineOut] = Field(
+        description="Lines the user said were for that month only: not continued."
+    )
+    question: Optional[str] = Field(
+        description="The one question about the unclear lines, asked before saving."
+    )
+
+
 class DataSourceOut(_Out):
     input: str
     source: str
@@ -2151,8 +2229,25 @@ class BudgetPreviewOut(_Out):
     changes: List[PlanChangeOut] = Field(
         description=(
             "When a plan for the month is already saved: every line whose amount "
-            "differs, before and after. Empty otherwise."
+            "differs, before and after. Empty otherwise. Money only: a line "
+            "whose dates differ is in schedule_changes."
         )
+    )
+    schedule_changes: List[ScheduleChangeOut] = Field(
+        default_factory=list,
+        description=(
+            "When a plan for the month is already saved: every line whose schedule "
+            "differs from it — also when no amount does. Tell the user each "
+            "summary; give no other reason for it."
+        ),
+    )
+    carried_over: Optional[CarriedOverOut] = Field(
+        default=None,
+        description=(
+            "For a month with no saved plan: the user's own lines continued from "
+            "an earlier month. Show them as one short list before saving and ask "
+            "only its question."
+        ),
     )
     days_in_month: int
     days_remaining: Optional[int] = Field(
@@ -2781,7 +2876,7 @@ class SuggestionLineOut(_Out):
         "cadence for, one with no purchase date left this month (its days "
         "have passed, or the next one the user gave is after the month: "
         "no_occasion_left), or (before_plan_"
-        "start) what its purchase dates before this month's plan began hold — "
+        "start) what its purchase dates before its schedule began (began_on) hold — "
         "MITA does not know whether those purchases were made: ask once; if "
         "they were, record them; if not, agree the days still ahead and save "
         "them as the user's days. Never moved onto the dates ahead by MITA."
@@ -2795,6 +2890,14 @@ class SuggestionLineOut(_Out):
             "before_plan_start",
         ]
     ] = None
+    began_on: Optional[dt.date] = Field(
+        default=None,
+        description=(
+            "before_plan_start: the day the line's schedule began — the plan's "
+            "first day, or a later one when the user said how they buy it "
+            "part-way through the month."
+        ),
+    )
     withheld: Money = money_field(
         "What the suggestions leave out because unpaid bills, savings or "
         "overspending elsewhere need it first."

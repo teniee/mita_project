@@ -123,18 +123,23 @@ def say_days(days: List[date]) -> str:
 
 
 def before_start_questions(cal, currency: str) -> List[str]:
-    """For a plan begun mid-month: the planned lines whose purchase dates
+    """For a schedule begun mid-month — with the month's plan, or said later
+    in a month that already had one: the planned lines whose purchase dates
     before it are held because nothing was recorded on them before it (owner
-    brief 2026-12-20, §3 — "four times a month" saved on the 18th could mean
-    the whole month or four more). One question per line, asked once."""
+    briefs 2026-12-20, §3, and 2026-12-22, §2 — "four times a month" said on
+    the 22nd could mean the whole month or four more, and MITA's own earlier
+    dates are proposals, never purchases). One question per line, asked
+    once."""
     found = cal.suggestions
-    start = getattr(cal, "plan_started", None)
-    if found is None or start is None:
+    if found is None:
         return []
     by_key = {line.key: line for line in cal.lines}
     out: List[str] = []
     for held in found.lines:
         if held.held_reason != "before_plan_start" or held.held <= ZERO:
+            continue
+        start = cal.line_started(held.line)
+        if start is None:
             continue
         line = by_key.get(held.line)
         days = sorted(
@@ -145,8 +150,13 @@ def before_start_questions(cal, currency: str) -> List[str]:
         name = category_label(held.line)
         count = len(line.purchases)
         one = len(days) == 1
+        began = (
+            f"this month's plan began on {say_day(start)}"
+            if start == cal.plan_started
+            else f"it got its purchase dates on {say_day(start)}"
+        )
         out.append(
-            f"{name}: this month's plan began on {say_day(start)}, after "
+            f"{name}: {began}, after "
             f"{len(days)} of its {count} purchase dates ({say_days(days)}). MITA "
             f"does not know whether {'that purchase was' if one else 'those purchases were'} "
             f"made, so {say_money(held.held, currency)} is held for "

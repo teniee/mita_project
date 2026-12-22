@@ -882,6 +882,11 @@ def suggestions_out(cal: CalendarMonth) -> Optional[CalendarSuggestionsOut]:
                 suggested=money(sum((o.amount for o in line.opportunities), ZERO)),
                 held=money(line.held),
                 held_reason=line.held_reason,  # type: ignore[arg-type]
+                began_on=(
+                    cal.line_started(line.line)
+                    if line.held_reason == "before_plan_start"
+                    else None
+                ),
                 withheld=money(line.withheld),
             )
             for line in found.lines

@@ -281,7 +281,8 @@ async def test_four_times_a_month_said_on_the_18th_is_asked_once(mcp, seed):
     asked = [w for w in draft["warnings"] if w.startswith("Fuel: 2 of its 4")]
     assert asked == [
         "Fuel: 2 of its 4 purchase dates this month (Dec 4 and Dec 12) are before "
-        "today, when this plan would begin. Ask once before saving: were those "
+        "today, when this plan would begin: dates MITA proposed, not purchases. "
+        "Ask once before saving: were those "
         "purchases made (record them), or are all of them still ahead (agree the "
         "days ahead and preview again with them as the user's days)? MITA never "
         "moves their money onto the dates ahead by itself."
@@ -344,7 +345,8 @@ async def test_one_date_before_the_plan_is_asked_about_in_the_singular(mcp, seed
     m, token, draft = await saved(mcp, seed, user, 18, pattern)
     assert [w for w in draft["warnings"] if w.startswith("Fuel: 1 of its 2")] == [
         "Fuel: 1 of its 2 purchase dates this month (Dec 8) is before today, when "
-        "this plan would begin. Ask once before saving: was that purchase made "
+        "this plan would begin: a date MITA proposed, not a purchase. "
+        "Ask once before saving: was that purchase made "
         "(record it), or are all of them still ahead (agree the days ahead and "
         "preview again with them as the user's days)? MITA never moves its money "
         "onto the dates ahead by itself."

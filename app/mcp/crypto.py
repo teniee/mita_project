@@ -100,10 +100,12 @@ class DraftClaims:
     remove: Tuple[str, ...] = ()
     # How the user buys for a line, asked for in this preview (saved with it).
     patterns: Tuple[DraftPattern, ...] = ()
+    # (line key, True: this month only | False: every month again)
+    once: Tuple[Tuple[str, bool], ...] = ()
 
     @property
     def has_request(self) -> bool:
-        return bool(self.lines or self.remove or self.patterns)
+        return bool(self.lines or self.remove or self.patterns or self.once)
 
 
 @dataclass(frozen=True)
@@ -227,6 +229,8 @@ class DataKeys:
                 [key, kind, freq, list(wd), list(dom), times, anchor, typical]
                 for key, kind, freq, wd, dom, times, anchor, typical in claims.patterns
             ]
+        if claims.once:
+            body["o"] = [[key, bool(flag)] for key, flag in claims.once]
         request = json.dumps(body, separators=(",", ":"), ensure_ascii=False).encode()
         sealed = self._draft_siv.encrypt(
             payload + request, [b"budget-draft/v2", user_id.bytes]
@@ -282,6 +286,7 @@ class DataKeys:
                     "p", []
                 )
             )
+            once = tuple((str(key), bool(flag)) for key, flag in request.get("o", []))
         except (ValueError, KeyError, TypeError):
             return None
         return DraftClaims(
@@ -292,6 +297,7 @@ class DataKeys:
             lines,
             remove,
             patterns,
+            once,
         )
 
     def cursor(self, user_id: UUID, position: CursorPosition) -> str:

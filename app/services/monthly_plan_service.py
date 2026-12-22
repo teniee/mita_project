@@ -42,7 +42,7 @@ import logging
 from dataclasses import dataclass, field
 from datetime import date, datetime, time, timezone
 from decimal import Decimal
-from typing import Dict, Iterable, Optional, Sequence, Tuple
+from typing import Dict, Iterable, Mapping, Optional, Sequence, Tuple
 from uuid import UUID
 
 from sqlalchemy.exc import IntegrityError
@@ -74,6 +74,7 @@ from app.services.core.engine.spending_schedule import (
     SpendingPattern,
     lay_out_line,
     line_kinds_of,
+    only_this_month_of,
     plan_saved_on,
 )
 from app.services.core.engine.user_budget_lines import PlanDoesNotFit
@@ -803,6 +804,27 @@ def stamp_line_kinds(
     db.flush()
 
 
+def stamp_line_metadata(
+    db: Session,
+    user_id: UUID,
+    year: int,
+    month: int,
+    stamps: Mapping[str, Mapping[str, object]],
+) -> None:
+    """Write ``{line: {key: value}}`` into the month's plan rows' metadata
+    (``plan_json``). Does not commit."""
+    if not any(stamps.values()):
+        return
+    for row in _month_rows(db, user_id, year, month):
+        values = stamps.get(row.category or "")
+        if not values or row.goal_id is not None:
+            continue
+        metadata = dict(row.plan_json) if isinstance(row.plan_json, dict) else {}
+        metadata.update(values)
+        row.plan_json = metadata
+    db.flush()
+
+
 def month_base_plan(
     db: Session, user_id: UUID, year: int, month: int
 ) -> Dict[Tuple[date, str], Decimal]:
@@ -836,12 +858,15 @@ def replace_month_plan(
     calendar_map: Dict[str, Dict[str, Decimal]],
     line_kinds: Optional[Dict[str, str]] = None,
     saved_on: Optional[date] = None,
+    line_metadata: Optional[Mapping[str, Mapping[str, object]]] = None,
 ) -> None:
     """Make ``calendar_map`` the month's base plan. Does not commit.
 
     ``saved_on`` (the user's local date) is stamped on the rows as the day
     the month's plan was first saved, unless an earlier save of the same
     month already stamped an earlier day (``PLAN_SAVED_ON_KEY``).
+    ``line_metadata``: what the plan knows of a line beyond its kind
+    (``SCHEDULE_SINCE_KEY``, ``ONLY_THIS_MONTH_KEY``), stamped on its rows.
 
     For a plan the USER chose (the ChatGPT app's reviewed budget), never for a
     read path: reads only ever call ``ensure_month_plan`` and never overwrite
@@ -862,6 +887,7 @@ def replace_month_plan(
     db.flush()  # deletes must land before inserts on the same (day, category)
     save_calendar_for_user(db, user_id, calendar_map, commit=False)
     stamp_line_kinds(db, user_id, year, month, line_kinds or {})
+    stamp_line_metadata(db, user_id, year, month, line_metadata or {})
     started = (
         min(d for d in (first_saved, saved_on) if d is not None)
         if (first_saved or saved_on)
@@ -1058,7 +1084,13 @@ def _materialize_month(
             allocations, frequencies = _base_month_allocations(
                 db, user_id, *template_month
             )
-            template_kinds = line_kinds_of(_month_rows(db, user_id, *template_month))
+            template_rows = _month_rows(db, user_id, *template_month)
+            template_kinds = line_kinds_of(template_rows)
+            # what the user said is for that month only is not carried on
+            # (owner brief 2026-12-22, §3B)
+            for line in only_this_month_of(template_rows):
+                allocations.pop(line, None)
+                frequencies.pop(line, None)
             source = "rollover"
 
     if not allocations:
@@ -1128,9 +1160,21 @@ def _materialize_month(
         # A month laid out by how its money is spent rolls forward the same
         # way: the user's stated patterns (spending_patterns) on THIS month's
         # real dates — never the number of dates last month happened to have.
-        from app.services.spending_patterns import not_applicable, stored_patterns
+        # A line of the user's own keeps what they said for the MITA line it
+        # takes the place of, by the reviewed budget's own rule.
+        from app.services.expense_lines import month_line_map
+        from app.services.spending_patterns import (
+            line_patterns,
+            not_applicable,
+            period_answers,
+            stored_statements,
+        )
 
-        patterns = stored_patterns(db, user_id)
+        patterns = line_patterns(
+            stored_statements(db, user_id),
+            month_line_map(db, user_id, allocations).replaces,
+            period_answers(db, user_id),
+        ).patterns
         dropped = not_applicable(patterns)
         allocations = {c: a for c, a in allocations.items() if c not in dropped}
         calendar_map, line_kinds = behavioral_month_calendar(
