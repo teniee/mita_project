@@ -137,6 +137,7 @@ others too, each with one version. Rules:
   public databases) and the weekly `security.yml`. Raise the version, or ignore
   the one number there with a written reason why MITA is not affected. Never
   drop the step or end an audit with `|| true`.
+- What was found, what is left and why: `docs/security/dependency-audit-2026-12-22.md`.
 
 ## Monthly plan rollover — invariant (added 2026-09-03)
 
