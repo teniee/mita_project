@@ -285,6 +285,17 @@ OVERLAPS = """() => [...document.querySelectorAll('.cell .dn, .mini .mcell')].fi
   return r.some((a, i) => r.slice(i + 1).some(b => a.left < b.right - 0.5 && b.left < a.right - 0.5
     && a.top < b.bottom - 0.5 && b.top < a.bottom - 0.5));
 }).map(c => c.textContent.trim())"""
+# Nor is a number, a mark or an icon cut by the edge of its date's square.
+CUT_MARKS = """() => [...document.querySelectorAll('.cell, .mini .mcell')].flatMap(c => {
+  const box = c.getBoundingClientRect();
+  const left = box.left + c.clientLeft, right = left + c.clientWidth;
+  const top = box.top + c.clientTop, bottom = top + c.clientHeight;
+  return [...c.querySelectorAll('.n, b, .mark, .sdot, .ico')].filter(n => {
+    const r = n.getBoundingClientRect();
+    return r.width && (r.left < left - 0.5 || r.right > right + 0.5 || r.top < top - 0.5 || r.bottom > bottom + 0.5);
+  }).map(n => [c.id, String(n.getAttribute('class')),
+    Math.round(10 * (n.getBoundingClientRect().right - right)) / 10]);
+})"""
 DAY = """() => {
   const box = document.getElementById('inline-day');
   if (!box) return null;
@@ -338,6 +349,7 @@ def fits(harness, host, where: str) -> None:
     assert host.frame.evaluate(CLIPPED) == [], where
     assert host.frame.evaluate(DASHED) == [], where
     assert host.frame.evaluate(OVERLAPS) == [], where
+    assert host.frame.evaluate(CUT_MARKS) == [], where
 
 
 def each(

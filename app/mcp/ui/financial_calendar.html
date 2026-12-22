@@ -439,7 +439,8 @@ h1,h2,h3,h4,p,dl,dd,ul{margin:0}
 .billrows .sub{grid-column:1/-1;display:flex;flex-wrap:wrap;align-items:center;gap:4px 8px;font-size:12.5px;color:var(--color-text-secondary)}
 /* MITA's suggestions: a mark on the date, a list in its detail — never an amount */
 .sdot{display:inline-block;flex:none;width:7px;height:7px;border-radius:1px;background:var(--period-mark);transform:rotate(45deg);vertical-align:middle}
-.cell .dn{display:inline-flex;align-items:center;gap:5px}
+/* marks with no room beside the number go under it: never cut by the square */
+.cell .dn{display:inline-flex;flex-wrap:wrap;align-items:center;gap:5px}
 .next{margin-top:10px;font-size:13px;line-height:1.5;color:var(--color-text-primary)}
 .next .sdot{margin:0 7px 1px 0}
 .sugg .note{margin-top:6px}
@@ -477,6 +478,10 @@ h1,h2,h3,h4,p,dl,dd,ul{margin:0}
 @media (max-width:559px){
   .cell{padding:6px 4px 5px;border-radius:10px}
   .cell .amt{font-size:13px}
+  .cell .dn{gap:6px 3px}
+  .cell.today .n{margin-left:-2px;padding:4px}
+  .cell .dn .mark.mper{width:7px}
+  .cell .dn .sdot{width:6px;height:6px}
 }
 @media (max-width:380px){
   /* a 320 px screen: narrower gutters, so an amount keeps its cents (271.50) */
@@ -484,10 +489,6 @@ h1,h2,h3,h4,p,dl,dd,ul{margin:0}
   .app[data-mode=fullscreen]{padding-left:8px;padding-right:8px}
   .calendar{padding:6px}
   .weekdays,.grid{gap:3px}
-  .cell .dn{flex-wrap:wrap;gap:6px 3px}
-  .cell.today .n{margin-left:-2px;padding:4px}
-  .cell .dn .mark.mper{width:7px}
-  .cell .dn .sdot{width:6px;height:6px}
   .kpi{padding:0 5px}
   .kpi dt{font-size:12px}
   .kpi dd{font-size:15px}

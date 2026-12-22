@@ -2100,6 +2100,11 @@ Rules:
       its own system font, and Linux's is a fifth wider than Apple's (CI run
       50962160767 failed on it, no run on a Mac did).
       `test_a_wider_host_font_cuts_nothing` asks for Verdana by name.
+      A number, a mark or an icon lies wholly inside its date's square
+      (`CUT_MARKS`, in every rendered `fits`): marks with no room beside the
+      number go under it. The checks of text could not see it: the open
+      calendar cut a suggestion's diamond beside a period's mark at 390–430
+      px, found on a picture.
     - **A month loaded again reads its expenses again** (`setPayload` drops
       `state.tx`). Before, in v8 too, an expense recorded in the chat was in the
       amounts and missing from the list behind them
