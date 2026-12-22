@@ -259,7 +259,7 @@ async def test_a_month_ahead_gets_its_whole_budget_as_guidance_never_as_dates(
 
 
 def test_the_published_words_name_the_guide_as_a_layer_apart():
-    assert MCP_SERVER_VERSION == "2.13.0"
+    assert MCP_SERVER_VERSION == "2.13.1"
     assert CALENDAR_URI == "ui://mita/financial-calendar-v9.html"
     # en-US (owner override 2026-12-19): "labeled", was "labelled"
     assert "separate, labeled layer" in CALENDAR_METHOD

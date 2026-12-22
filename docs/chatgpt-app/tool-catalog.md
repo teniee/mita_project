@@ -1,6 +1,6 @@
-# MITA in ChatGPT — tool catalog (2.13.0, 30 tools)
+# MITA in ChatGPT — tool catalog (2.13.1, 30 tools)
 
-From the live tool list (`app/mcp/tools`), checked against 2.13.0 on
+From the live tool list (`app/mcp/tools`), checked against 2.13.1 on
 2026-12-22; the semantics column is pinned by
 `tests_mcp/test_tool_contract.EXPECTED`. Every tool: identity from
 the OAuth token only, undeclared arguments rejected, `openWorldHint` false,
@@ -40,7 +40,7 @@ only from a signed preview, feedback only on explicit request.
 
 | Tool | Purpose | Destructive | Idempotent | How retries are safe | Scope |
 |---|---|---|---|---|---|
-| `update_financial_profile` | save stated income, currency, timezone, household size, savings target; since 2.8 the confirmed country (ISO code; never a city, address or coordinates), income regularity, pay frequency and days, minimum monthly income for variable income, the regional switch and `setup_answers` (`none` / `described` / `skipped`); since 2.11 `children_under_14`; since 2.12 the US state and, only if the user wants, the household's yearly income before tax (`forget_household_gross_annual_income` removes that income alone) | yes (overwrites) | yes | same values → `unchanged` | finance:write |
+| `update_financial_profile` | save stated income, currency, timezone, household size, savings target; since 2.8 the confirmed country (ISO code; never a city, address or coordinates), income regularity, pay frequency and days, minimum monthly income for variable income, the regional switch and `setup_answers` (`none` / `described` / `skipped`); since 2.11 `children_under_14`; since 2.12 the US state and, only if the user wants, the household's yearly income before tax (`forget_household_gross_annual_income` removes that income alone; since 2.13.1 `forget_us_state` removes the state alone, never together with a new `us_state`) | yes (overwrites; forgets on request) | yes | same values, or nothing left to forget → `unchanged` | finance:write |
 | `save_spending_patterns` | save how the user buys for each line: planned (frequency + days), flexible, or a MITA line that does not apply; never changes a saved plan (`plans_to_review`) — since 2.7.0 | yes (overwrites a line's pattern) | yes | same patterns → `unchanged` | finance:write |
 | `add_transaction` | record one expense, under a category or one of the user's own budget lines (`budget_line`), or as the payment of a saved payment (`obligation_ref`, since 2.7.0: the only thing that pays a bill) | no | yes | `idempotency_key` → `already_recorded` | finance:write |
 | `add_transactions` | record up to 25 expenses, all or nothing | no | yes | `idempotency_key` | finance:write |

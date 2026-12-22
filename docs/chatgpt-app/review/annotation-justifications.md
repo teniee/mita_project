@@ -1,4 +1,4 @@
-# Tool annotation justifications (MCP 2.13.0: the same 30 tools and values as 2.12.0)
+# Tool annotation justifications (MCP 2.13.1: the same 30 tools and values as 2.12.0)
 
 OpenAI's guidelines say annotation justifications are no longer required,
 while the submission-error list still has `justification_required`, and since
@@ -45,7 +45,7 @@ Facts that hold for every tool:
 
 | Tool | destructiveHint | Why |
 |---|---|---|
-| `update_financial_profile` | **true** | Overwrites the previous value of each field sent (income, currency, timezone, household size, savings target; since 2.8 also the confirmed country, the income schedule, the regional switch and setup answers — "skipped" for the region clears the stored country); only fields the user stated are sent. It does not change a saved budget. |
+| `update_financial_profile` | **true** | Overwrites the previous value of each field sent (income, currency, timezone, household size, savings target; since 2.8 also the confirmed country, the income schedule, the regional switch and setup answers — "skipped" for the region clears the stored country and, since 2.13.1, the US state and the household's yearly income that belong to it). On the user's request it deletes one optional US fact: the household's yearly income (`forget_household_gross_annual_income`) or, since 2.13.1, the state (`forget_us_state`); asking twice changes nothing. Only what the user stated or asked for is sent. It does not change a saved budget. |
 | `save_spending_patterns` | **true** | Overwrites the earlier spending pattern of each line sent (how the user buys for it: on known days, flexible, or a MITA line that does not apply); only what the user stated is sent. It never changes a saved monthly plan — the user previews and saves a month to apply it. Saving the same patterns again changes nothing. |
 | `add_transaction` | false | Inserts one new expense; nothing the user entered is deleted or overwritten. MITA then recomputes this month's **derived** layer, its automatic redistribution: the visible daily amounts of other lines. That layer is never stored as the user's plan. It is rebuilt from the reviewed base plan and the ledger on every change (`rebuild_month_plan`), so it holds no information of its own that could be lost. Deleting the expense yields exactly the earlier figures. An `idempotency_key` makes a retried call a no-op. (Open owner decision G3-44: keep false on this basis, recommended, or mark it destructive and accept a confirmation on every expense.) |
 | `add_transactions` | false | Same as `add_transaction` for up to 25 new expenses, all or none. |

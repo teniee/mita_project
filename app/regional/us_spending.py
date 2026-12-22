@@ -103,8 +103,8 @@ FLAG_PROVISIONAL = "provisional_survey_year_dollars"
 
 REASONS = {
     "no_us_state": (
-        "MITA does not know which US state the household lives in, so it has no "
-        "price level for it: ask for the state."
+        "MITA has no US state for the household, so it has no price level for "
+        "it. It is optional: only the user can name it."
     ),
     "no_gross_income": (
         "Spending by income group needs the household's gross annual income "

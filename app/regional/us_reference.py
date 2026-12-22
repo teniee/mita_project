@@ -20,6 +20,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import re
 from dataclasses import dataclass
 from decimal import Decimal
 from functools import lru_cache
@@ -32,6 +33,7 @@ DATA = Path(__file__).with_name("data") / "us_reference_2025.json"
 CONTENT_SHA256 = "0e51692ff7743b410b0b277d46c8dddeae02353486eb4d6e75a401c7f5d471a2"
 DATASET_VERSION = "2025.1"
 AREAS = 51
+CODE = re.compile(r"US-[A-Z]{2}")  # ISO 3166-2, as the budget engine's regions
 
 
 class ReferenceError(RuntimeError):
@@ -93,6 +95,18 @@ def state(code: Optional[str]) -> Optional[StateReference]:
     if not code:
         return None
     return _load()[1].get(code.strip().upper())
+
+
+def names_state(region: Optional[str]) -> bool:
+    """Whether an account's free-text region is one US state: its code
+    ("US-CA", the budget engine's own) or its name ("California"). Two letters
+    alone are a country ("CA" is Canada)."""
+    text = (region or "").strip()
+    if not text:
+        return False
+    if CODE.fullmatch(text.upper()):
+        return True
+    return text.casefold() in {ref.name.casefold() for ref in _load()[1].values()}
 
 
 def sources() -> list:

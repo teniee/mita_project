@@ -8,11 +8,12 @@ Owner brief 2026-12-19 (§3–§6): with TWO new fictional US accounts and real
 OAuth sign-ups (no account is ever looked up or touched by another path),
 through the public endpoints:
 
-* the build: ``/health`` ok, version 2.13.0, schema revision 0047, the
+* the build: ``/health`` ok, version 2.13.1, schema revision 0047, the
   component URI v9 and its SHA-256 equal to this checkout's, the tool list's
   digest equal to this checkout's AND to the digest of the list a client
-  receives, ``initialize.serverInfo`` 2.13.0, the four new tools with their
-  annotations, the v9 component plus the earlier v8 / v7 / v5 addresses (serving
+  receives, ``initialize.serverInfo`` 2.13.1, the four new tools with their
+  annotations, the arguments ``only_this_month`` and ``forget_us_state`` as a
+  client is offered them, the v9 component plus the earlier v8 / v7 / v5 addresses (serving
   the same component), ``show_financial_calendar`` bound to v9 only;
 * onboarding: a preliminary plan is never saved without the user's
   choice; one saved bill does not complete the setup;
@@ -37,7 +38,13 @@ through the public endpoints:
   continues, and asks what the amount was for only when the plan began after
   the month's first week; 5,200.00 a month, a 5,000.00 payment and a goal of
   500.00 are refused, 300.00 over, with the goal unchanged;
-* a new connection (reconnect) sees the same answer.
+* a one-time cost (Winter tires, 120.00, this month only) is in this month's
+  saved plan and in neither next month's preview nor its saved plan;
+* a new connection (reconnect) sees the same answer;
+* 2.13.1: the US state is forgotten alone, on request, and stays forgotten:
+  the rest of the profile and the saved month are the same, a second request
+  changes nothing, a state and its deletion together are refused, the next
+  preview names no state and rests on MITA's own shares.
 
 Valid on any run date (owner brief 2026-12-20, §6): every figure that
 depends on the date — which bills fall in this month, when the rent starts,
@@ -61,6 +68,7 @@ import argparse
 import asyncio
 import calendar
 import hashlib
+import json
 import re
 import secrets
 import sys
@@ -82,7 +90,7 @@ from e2e_v2 import PASSED, Session, check, cleanup, connect  # noqa: E402
 
 from app.mcp.build_info import tools_digest  # noqa: E402
 
-VERSION = "2.13.0"
+VERSION = "2.13.1"
 SCHEMA = "0047"
 COMPONENT = "ui://mita/financial-calendar-v9.html"
 LEGACY = (
@@ -100,6 +108,8 @@ NEW_TOOLS = {
 D = Decimal
 FUEL = {"label": "Fuel", "amount": "200.00", "replaces": ["transport gas"]}
 FUEL_LINE = "my:Fuel"
+TIRES = {"label": "Winter tires", "amount": "120.00", "only_this_month": True}
+TIRES_LINE = "my:Winter tires"
 
 
 class PacedSession(Session):
@@ -294,6 +304,15 @@ async def contract(s: Session, remote: dict) -> None:
             and hints.destructive_hint is destructive,
             str(hints),
         )
+    line = by_name["preview_monthly_budget"].input_schema
+    offered = json.dumps(line.get("$defs") or line)
+    check(
+        "a client is offered only_this_month on a budget line, and forget_us_state",
+        '"only_this_month"' in offered
+        and "forget_us_state"
+        in by_name["update_financial_profile"].input_schema["properties"],
+        offered[:200],
+    )
     bound = {
         t.name: ((t.meta or {}).get("ui") or {}).get("resourceUri")
         for t in tools
@@ -709,6 +728,39 @@ async def expense_lifecycle(s: Session, x: Expect) -> None:
         )
 
 
+async def a_one_time_cost(s: Session, x: Expect) -> None:
+    """2.13: a cost the user says is for this month alone is planned in this
+    month and carried into no other (``next_month_periods`` then saves the
+    next month and looks for it there too)."""
+    draft = await s.call("preview_monthly_budget", {"budget_lines": [FUEL, TIRES]})
+    line = next(a for a in draft["category_allocations"] if a["category"] == TIRES_LINE)
+    check(
+        "Winter tires 120.00 is planned for this month only",
+        (line["amount"], line["only_this_month"]) == ("120.00", True),
+        str((line["amount"], line["only_this_month"])),
+    )
+    await s.call(
+        "save_monthly_budget",
+        {"draft_token": draft["draft_token"], "preliminary_confirmed": True},
+    )
+    month = await s.call("get_calendar_month")
+    saved = [c["planned"] for c in month["categories"] if c["category"] == TIRES_LINE]
+    check("it is in this month's saved plan", saved == ["120.00"], str(saved))
+    jan = x.next_month
+    ahead = await s.call(
+        "preview_monthly_budget", {"month": f"{jan.year}-{jan.month:02d}"}
+    )
+    over = ahead["carried_over"]
+    check(
+        "next month's preview leaves the Winter tires out, and says so",
+        TIRES_LINE not in {c["category"] for c in over["lines"]}
+        and [(c["category"], c["amount"]) for c in over["left_out"]]
+        == [(TIRES_LINE, "120.00")]
+        and TIRES_LINE not in {a["category"] for a in ahead["category_allocations"]},
+        str(over)[:300],
+    )
+
+
 async def next_month_periods(s: Session, x: Expect) -> None:
     jan = x.next_month
     weeks = [
@@ -744,7 +796,14 @@ async def next_month_periods(s: Session, x: Expect) -> None:
         "save_monthly_budget",
         {"draft_token": draft["draft_token"], "preliminary_confirmed": True},
     )
-    windows = (await s.call("get_calendar_month", target))["windows"]
+    ahead = await s.call("get_calendar_month", target)
+    windows = ahead["windows"]
+    names = {c["category"] for c in ahead["categories"]}
+    check(
+        "next month's saved plan has Fuel and no one-time cost",
+        FUEL_LINE in names and TIRES_LINE not in names,
+        str(sorted(names)),
+    )
     check(
         "next month: four weekly Fuel periods of 50.00",
         shape(periods(windows, FUEL_LINE)) == [(a, b, "50.00") for a, b in weeks],
@@ -935,6 +994,70 @@ async def reviews(s: Session, refs: Dict[str, str], x: Expect) -> Dict[str, str]
     return {"review_token": (await review(s, refs["Gym"], "confirm"))["review_token"]}
 
 
+async def the_state_is_forgotten(s: Session) -> None:
+    """2.13.1: only the state goes, once, and nothing brings it back."""
+    known = (await s.call("get_setup_status"))["known"]
+    status = await s.call("get_budget_status")
+    await refused(
+        s,
+        "update_financial_profile",
+        {"forget_us_state": True, "us_state": "US-NY"},
+        "either us_state or forget_us_state",
+        "a state and its deletion in one call are refused",
+    )
+    out = await s.call("update_financial_profile", {"forget_us_state": True})
+    check(
+        "the US state is forgotten and the rest of the profile is the same",
+        known["us_state"] == "US-CA"
+        and (out["status"], out["updated_fields"]) == ("updated", ["us_state"])
+        and out["profile"] == {**known, "us_state": None},
+        str((out["status"], out["updated_fields"])),
+    )
+    again = await s.call("update_financial_profile", {"forget_us_state": True})
+    check(
+        "forgetting it again changes nothing",
+        (again["status"], again["updated_fields"]) == ("unchanged", []),
+        str((again["status"], again["updated_fields"])),
+    )
+    check(
+        "the saved month is the same to the last field",
+        await s.call("get_budget_status") == status,
+    )
+
+
+async def the_state_stays_forgotten(s: Session, x: Expect) -> None:
+    """On a later connection: no state, no class, no estimate at its prices."""
+    known = (await s.call("get_setup_status"))["known"]
+    draft = await s.call("preview_monthly_budget")
+    lines = {a["category"]: a for a in draft["category_allocations"]}
+    basis = {c: lines[c]["amount_basis"] for c in US_LINES}
+    position = draft["income_position"]
+    # Prices too old to use are refused first, whatever state is known.
+    why = "prices_not_carried_forward" if x.us_amounts == REFUSED else "no_us_state"
+    check(
+        "a new connection holds no state, and the country and incomes as said",
+        (
+            known["us_state"],
+            known["country"],
+            known["monthly_net_income"],
+            known["household_gross_annual_income"],
+        )
+        == (None, "US", "5200.00", "78000.00"),
+        str((known["us_state"], known["country"])),
+    )
+    check(
+        "the next preview names no state, no class and rests on MITA's own shares",
+        "California" not in str(draft)
+        and "US-CA" not in str(draft)
+        and (position["status"], position["income_fifth"]) == ("not_classified", None)
+        and all(
+            (b["basis"], b["reference"]["reason"]) == ("mita_default", why)
+            for b in basis.values()
+        ),
+        str({c: (b["basis"], b["reference"]["reason"]) for c, b in basis.items()}),
+    )
+
+
 async def other_user(base: str, email: str, password: str, refs, review_token) -> None:
     tokens = await connect(base, email, password, register=True)
     async with PacedSession(base, tokens["access"], "smoke-212-b") as s:
@@ -1062,8 +1185,10 @@ async def run(base: str, expect_commit: Optional[str], database_url: Optional[st
             await a_schedule_alone_is_named(s)
             await current_periods(s, x)
             await expense_lifecycle(s, x)
+            await a_one_time_cost(s, x)
             await next_month_periods(s, x)
             token_info = await reviews(s, refs, x)
+            await the_state_is_forgotten(s)
             after_reviews = await s.call("get_spending_now")
         await other_user(base, email_b, password_b, refs, token_info["review_token"])
         again = await connect(base, email_a, password_a, register=False)
@@ -1073,6 +1198,7 @@ async def run(base: str, expect_commit: Optional[str], database_url: Optional[st
                 "a new connection (reconnect) sees the same answer",
                 now == after_reviews,
             )
+            await the_state_stays_forgotten(s, x)
         print(f"smoke {VERSION} complete: {len(PASSED)} checks passed")
     finally:
         if database_url:

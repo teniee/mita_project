@@ -118,7 +118,10 @@ REASONS: Dict[str, str] = {
     ),
     # the United States (2.12, owner brief 2026-12-18, §6): the state's
     # household income fifths (Census ACS), from the gross annual income only
-    "no_us_state": "the user has not said which US state (or DC) they live in",
+    "no_us_state": (
+        "MITA has no US state (or DC) for the household — optional, only the "
+        "user can name it"
+    ),
     "no_gross_income": (
         "the user has not stated the household's gross annual income — optional, "
         "only for this comparison; MITA never derives it from the monthly net income"

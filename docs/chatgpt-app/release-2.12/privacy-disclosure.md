@@ -1,4 +1,4 @@
-# MITA 2.12.0 — privacy disclosure changes (owner brief 2026-12-20, §6)
+# MITA 2.12.0 — privacy disclosure changes (owner brief 2026-12-20, §6; updated for 2.13.1)
 
 The privacy policy at the listing's `PRIVACY_URL` is the owner's page. Nothing
 here is published by the session. This document lists what 2.12.0 collects
@@ -11,6 +11,11 @@ privacy policy").
 > the saved monthly plan: the day a budget's schedule began, and "for this
 > month only" when the user says so. They are part of the budget the policy
 > already covers. The table below is still complete.
+
+> **2.13.1 (2026-12-22) collects nothing new and lets go of more.** The US
+> state can be forgotten alone on the user's request (P-1b, approved by the
+> owner on 2026-12-22), and a user who would rather not say where they live
+> keeps no state or yearly income behind.
 
 ## What is new in 2.12.0 (migration 0047)
 
@@ -33,6 +38,14 @@ Facts that bound the wording (all in code, `us-economics.md`):
 * Changing the country away from the United States forgets the state and the
   gross income at once (`test_another_country_forgets_the_state_and_the_gross_income`).
   Stating new values overwrites the old ones.
+* **Preferring not to say where one lives forgets both too** (since 2.13.1).
+  Until 2.13.0 the answer said "No country is kept for the user" while the
+  state and the gross income stayed stored, and confirming the United States
+  again brought both back. Now both go with the country, together with the
+  account's region setting. Values an earlier version left behind are never
+  restored: confirming the country again drops them
+  (`test_a_user_who_will_not_say_where_they_live_leaves_no_state`,
+  `test_a_state_left_by_an_earlier_version_never_comes_back`).
 * **The gross income can be forgotten alone** (P-1, independent review of
   2026-12-21). `update_financial_profile` takes
   `forget_household_gross_annual_income: true`, only when the user asks. It
@@ -44,11 +57,19 @@ Facts that bound the wording (all in code, `us-economics.md`):
   It also checks the database row and that the figure appears in no later
   preview. No other copy exists: idempotency records keep digests only, and
   logs and usage events never carry tool arguments or amounts.
-* **The state alone** still cannot be forgotten while the country stays the
-  United States (P-1b, below). It sets the price level of every US
-  estimate. It goes when the country changes or the account is deleted.
-  Sending nothing keeps the stored value, and stating another value
-  overwrites it.
+* **The state can be forgotten alone** (P-1b, since 2.13.1).
+  `update_financial_profile` takes `forget_us_state: true`, only when the user
+  asks. It removes the state wherever MITA keeps one: the profile, and the
+  account's region setting when that names a state. Everything else stays: the
+  country, both incomes, the savings target, expenses, spending patterns and
+  saved budgets (every row MITA holds about the user is compared before and
+  after in `tests_mcp/test_forget_us_state.py`). MITA then answers exactly as
+  for a household that never named a state: no state's prices, no income
+  position. Asking twice changes nothing. A new state and its deletion in one
+  call are refused. Neither ChatGPT's approximate location nor the country
+  confirmed again brings the state back; only the user naming one does. The
+  gross income stays stored but is used for nothing without a state, and MITA
+  says so.
 * With statistics turned off (`regional_comparisons: false`) neither value
   sets any amount; they stay stored until changed or forgotten as above.
 
@@ -63,9 +84,11 @@ Facts that bound the wording (all in code, `us-economics.md`):
 > either to build your budget, never guesses them from your location, time
 > zone or other data, and never uses your income for credit decisions or
 > advertising. Both are stored with your MITA profile until you change them,
-> change your country (which removes both) or delete your account. You can
-> also ask MITA in ChatGPT to forget your household income at any time; your
-> state, your budget and your account stay. The
+> ask MITA to forget them, change your country or tell MITA that you would
+> rather not say where you live (either removes both), or delete your account.
+> In ChatGPT you can ask MITA to forget your state, your household income or
+> both at any time; your budget, your other information and your account
+> stay. The
 > statistics MITA compares them with are public tables from the U.S. Census
 > Bureau, the Bureau of Labor Statistics and the Bureau of Economic Analysis
 > that are stored with MITA; MITA does not send your information to those
@@ -83,7 +106,7 @@ Facts that bound the wording (all in code, `us-economics.md`):
 | # | Item | Why |
 |---|---|---|
 | P-1 | **Done for the income (2026-12-21):** `forget_household_gross_annual_income` removes only the gross income. Publish the sentence above with the policy | Data minimization (OpenAI guidelines 4.2, 6.4) and the user's control over optional data |
-| P-1b | Decide whether ChatGPT should also forget the state alone while the country stays the United States | The state sets the US estimates' price level. Today it goes with a country change or the account |
+| P-1b | **Done (2.13.1, 2026-12-22, owner's approval):** `forget_us_state` removes only the state. Publish the wording above with the policy | The user's control over each optional fact |
 | P-2 | Publish the wording above (adapted) on the privacy page, then re-check the policy's other sections against 2.12.0 | The listing links it (`privacyPolicyURL`) |
 | P-3 | Working contact addresses on an owned domain | `legal-audit.md`: `privacy@` / `dpo@mita.finance` cannot receive mail (blocker since October) |
 | P-4 | The data-residency answer in OpenAI's form | Unchanged from 2.11 (`openai-recheck-2026-12-19.md`) |

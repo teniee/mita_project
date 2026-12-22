@@ -1813,7 +1813,9 @@ Rules:
     MITA's old US thresholds. A range across a limit, an income within the
     90 % margin of a limit, or an income two or more years after the survey
     is provisional. `us_state` and the gross income live in
-    `mcp_user_profiles` (0047) and are forgotten when the country changes.
+    `mcp_user_profiles` (0047) and are forgotten when the country changes,
+    when the user would rather not say where they live, or each alone on
+    request (2.13.1 below).
     The state position itself sets no amount.
   - **US estimates for MITA's own lines** (owner briefs 2026-12-19 §2 and
     2026-12-20 §4; `app/regional/us_spending.py`, dataset
@@ -1899,10 +1901,9 @@ Rules:
     the mid-month question; US "estimates"), `review/demo-script.md` (2.12,
     California, $), `review/review-account.md` (the synthetic review
     account), `release-2.12/privacy-disclosure.md` (state and gross income:
-    optional, never inferred, forgotten when the country changes; since
-    2026-12-21 the income alone on the user's request, P-1; the state alone
-    is owner item P-1b), `release-2.12/owner-steps.md`
-    §4 (owner items O-1 … O-8).
+    optional, never inferred, forgotten when the country changes; each alone
+    on the user's request: the income since 2026-12-21, P-1, the state since
+    2.13.1, P-1b). What is left for the owner: `release-2.13.1/owner-steps.md`.
   - `/health` names the build (commit, schema revision, component URI and
     SHA-256, payload version, tools count and SHA-256, instructions SHA-256:
     `app/mcp/build_info.py`). Without a saved plan, budget figures are null
@@ -2134,6 +2135,26 @@ Rules:
     The calendar harness (`calendar_widget_review.py --axe`) reads averages
     with `include_averages`; run it before every release, not only the tests:
     it had not run since 2.11 and still expected them by default.
+- **2.13.1 (the owner's second brief of 2026-12-22, no migration;
+  `docs/chatgpt-app/release-2.13.1/`).** Rules:
+  - **The US state can be forgotten alone (P-1b).**
+    `update_financial_profile(forget_us_state=true)`, only when the user asks
+    for it; `false` or nothing changes nothing; with a state in the same call
+    it is refused; a second time the answer is `unchanged`. It clears
+    `mcp_user_profiles.us_state` AND `users.region` when that names a US state
+    (`us_reference.names_state`). Every other row stays
+    (`tests_mcp/test_forget_us_state.py` compares all of them). The gross
+    income stays stored and is used for nothing without a state; MITA says so.
+  - **Only the user brings a forgotten fact back.** Never ChatGPT's
+    approximate location, never the country confirmed again. "I'd rather not
+    say where I live" and another country drop the state and the gross income;
+    confirming the US again drops what 2.13.0 and earlier left behind.
+  - **A field missing in ChatGPT is first its old copy of the tools.** It
+    reads the list again only after Settings → Apps → MITA → Refresh. Compare
+    the server's `tools/list` with the repository
+    (`scripts/mcp/build_fingerprint.py`) before changing any code: on
+    2026-12-22 `only_this_month` was missing in ChatGPT and the server had
+    offered it all along.
 - **One display name per category** (`app/mcp/categories.py`): every result
   carries `category_label`; budget status and the forecast put an expense
   category on its paired plan bucket's line ("Fuel" = `transport gas` +

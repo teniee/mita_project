@@ -54,6 +54,7 @@ from app.mcp.tools.common import (
     write_annotations,
 )
 from app.mcp.tools.inputs import money
+from app.regional import us_reference
 from app.services.core.engine.spending_schedule import KIND_NOT_APPLICABLE
 from app.services.core.engine.user_budget_lines import is_user_line
 
@@ -94,8 +95,10 @@ UPDATE_DESCRIPTION = (
     "gross annual income before tax in USD (household_gross_annual_income, "
     "or a range up to household_gross_annual_income_to): MITA places it among "
     "the state's household income fifths (Census ACS), never from the net "
-    "monthly income; the user can ask MITA to forget it "
-    "(forget_household_gross_annual_income true: only that goes); and "
+    "monthly income; the user can ask MITA to forget the state "
+    "(forget_us_state true) or that income "
+    "(forget_household_gross_annual_income true): only what they name goes, "
+    "and it is never sent again unless they state it again; and "
     "setup_answers: "
     "regular_payments none ('I have no regular payments'), everyday_spending "
     "described (the user has said what they regularly spend on — MITA then "
@@ -566,8 +569,6 @@ def _valid_timezone(name: str) -> str:
 
 
 def _valid_us_state(code: str) -> str:
-    from app.regional import us_reference
-
     found = us_reference.state(code)
     if found is None:
         raise ValidationError(
@@ -764,7 +765,9 @@ def register(server: MCPServer, runtime: McpRuntime) -> None:
             Field(
                 description=(
                     "United States only: the state the user says they live in, as "
-                    "ISO 3166-2 'US-XX' (DC is 'US-DC'). Never guessed."
+                    "ISO 3166-2 'US-XX' (DC is 'US-DC'). Never guessed. After "
+                    "the user asked MITA to forget it, only if they name a "
+                    "state again."
                 ),
                 pattern=r"^[Uu][Ss]-[A-Za-z]{2}$",
             ),
@@ -794,6 +797,19 @@ def register(server: MCPServer, runtime: McpRuntime) -> None:
                 description="The upper end when the user gave a range.",
             ),
         ] = None,
+        forget_us_state: Annotated[
+            Optional[bool],
+            Field(
+                description=(
+                    "true only when the user asks MITA to forget which US state "
+                    "they live in: MITA removes the state and nothing else. The "
+                    "country, the incomes, the savings target, the expenses, the "
+                    "spending patterns and every saved budget stay; MITA then "
+                    "uses no state's prices and places the household in no "
+                    "income fifth. Never together with us_state."
+                )
+            ),
+        ] = None,
         forget_household_gross_annual_income: Annotated[
             Optional[bool],
             Field(
@@ -808,6 +824,11 @@ def register(server: MCPServer, runtime: McpRuntime) -> None:
         ] = None,
     ) -> Annotated[CallToolResult, ProfileUpdateOut]:
         async def body(session, user_ctx, call):
+            forget_state = forget_us_state is True
+            if forget_state and us_state is not None:
+                raise ValidationError(
+                    "Send either us_state or forget_us_state, not both."
+                )
             forget_gross = forget_household_gross_annual_income is True
             if forget_gross and (
                 household_gross_annual_income is not None
@@ -841,14 +862,14 @@ def register(server: MCPServer, runtime: McpRuntime) -> None:
                 ),
             }
             sent = {k: v for k, v in sent.items() if v is not None}
-            if not sent and not forget_gross:
+            if not sent and not forget_state and not forget_gross:
                 raise ValidationError(
                     "Send at least one field the user stated: monthly_net_income, "
                     "currency, timezone, household_size, children_under_14, "
                     "monthly_savings_target, country, income_regularity, "
                     "pay_frequency, pay_days, minimum_monthly_income, "
                     "regional_comparisons, setup_answers, us_state, "
-                    "household_gross_annual_income or "
+                    "household_gross_annual_income, forget_us_state or "
                     "forget_household_gross_annual_income."
                 )
             answers_sent: Dict[str, str] = sent.get(FIELD_ANSWERS, {})
@@ -976,6 +997,30 @@ def register(server: MCPServer, runtime: McpRuntime) -> None:
                         setattr(profile, attr, value)
                         changed.append(field)
 
+                def drop_us_state() -> None:
+                    """The state wherever MITA keeps one: the profile, and the
+                    account's region when that names a state ("US-CA" puts the
+                    budget engine on California's rules)."""
+                    in_region = us_reference.names_state(user.region)
+                    if profile.us_state is None and not in_region:
+                        return
+                    profile.us_state = None
+                    if in_region:
+                        user.region = None
+                    changed.append(FIELD_US_STATE)
+
+                def drop_gross_income() -> None:
+                    if (
+                        profile.household_gross_income_min is None
+                        and profile.household_gross_income_max is None
+                        and profile.household_gross_income_year is None
+                    ):
+                        return
+                    profile.household_gross_income_min = None
+                    profile.household_gross_income_max = None
+                    profile.household_gross_income_year = None
+                    changed.append(FIELD_GROSS)
+
                 if setup_queries.FIELD_INCOME in sent:
                     confirm(
                         setup_queries.FIELD_INCOME,
@@ -1057,17 +1102,17 @@ def register(server: MCPServer, runtime: McpRuntime) -> None:
                     profile.country_source = source
                     profile.country_confirmed_at = now  # last confirmation
                     _clear_answer(s, user_ctx.user_id, setup_queries.TOPIC_REGION)
-                    if code != "US" and (
-                        profile.us_state is not None
-                        or profile.household_gross_income_min is not None
-                    ):
-                        # a state and a gross income belong to the US: another
-                        # country forgets them rather than keep a wrong place
-                        profile.us_state = None
-                        profile.household_gross_income_min = None
-                        profile.household_gross_income_max = None
-                        profile.household_gross_income_year = None
-                        changed.extend([FIELD_US_STATE, FIELD_GROSS])
+                    if code != "US" or old_country != "US":
+                        # A state and a gross income belong to a confirmed US:
+                        # another country forgets them rather than keep a wrong
+                        # place. Neither can be saved before the US is
+                        # confirmed, so what is found when it is confirmed
+                        # again was left by an earlier "I'd rather not say"
+                        # (until 2.13.0) and never comes back by itself.
+                        if profile.us_state is not None:
+                            profile.us_state = None
+                            changed.append(FIELD_US_STATE)
+                        drop_gross_income()
                 us_country = sent.get(FIELD_COUNTRY, old_country)
                 if FIELD_US_STATE in sent or FIELD_GROSS in sent:
                     if us_country != "US":
@@ -1079,17 +1124,12 @@ def register(server: MCPServer, runtime: McpRuntime) -> None:
                 if FIELD_US_STATE in sent and profile.us_state != sent[FIELD_US_STATE]:
                     profile.us_state = sent[FIELD_US_STATE]
                     changed.append(FIELD_US_STATE)
-                if forget_gross and (
-                    profile.household_gross_income_min is not None
-                    or profile.household_gross_income_max is not None
-                    or profile.household_gross_income_year is not None
-                ):
-                    # P-1 (privacy): only the gross income goes — the account,
-                    # the country, the state and every budget stay
-                    profile.household_gross_income_min = None
-                    profile.household_gross_income_max = None
-                    profile.household_gross_income_year = None
-                    changed.append(FIELD_GROSS)
+                # P-1b and P-1 (privacy): only what the user names goes — the
+                # account, the country, the other fact and every budget stay
+                if forget_state:
+                    drop_us_state()
+                if forget_gross:
+                    drop_gross_income()
                 if FIELD_GROSS in sent:
                     low, high = sent[FIELD_GROSS]
                     if (
@@ -1132,6 +1172,19 @@ def register(server: MCPServer, runtime: McpRuntime) -> None:
                     )
 
                 for topic, answer in answers_sent.items():
+                    if (
+                        topic == setup_queries.TOPIC_REGION
+                        and answer == setup_queries.ANSWER_SKIPPED
+                    ):
+                        # The user prefers not to say: no country is used, and
+                        # nothing that names a place or belongs to one stays —
+                        # said again, a country never brings them back.
+                        user.country = UNSTATED_COUNTRY
+                        profile.country_source = None
+                        profile.country_confirmed_at = None
+                        drop_us_state()
+                        drop_gross_income()
+                        user.region = None
                     row = s.get(McpSetupAnswer, (user_ctx.user_id, topic))
                     if row is None:
                         s.add(
@@ -1149,14 +1202,6 @@ def register(server: MCPServer, runtime: McpRuntime) -> None:
                         continue
                     if FIELD_ANSWERS not in changed:
                         changed.append(FIELD_ANSWERS)
-                    if (
-                        topic == setup_queries.TOPIC_REGION
-                        and answer == setup_queries.ANSWER_SKIPPED
-                    ):
-                        # The user prefers not to say: no country is used.
-                        user.country = UNSTATED_COUNTRY
-                        profile.country_source = None
-                        profile.country_confirmed_at = None
                 if changed:
                     user.updated_at = now
                     profile.updated_at = now
@@ -1181,7 +1226,9 @@ def register(server: MCPServer, runtime: McpRuntime) -> None:
                     analytics.emit("onboarding_completed")
 
                 notes = _update_notes(changed, after, after_ctx, answers_sent)
-                if forget_gross and FIELD_GROSS in changed:
+                if forget_state:
+                    notes[:0] = _forgotten_state_notes(changed, forget_gross, after_ctx)
+                elif forget_gross and FIELD_GROSS in changed:
                     notes.insert(
                         0,
                         "MITA forgot the household's gross annual income. The "
@@ -1214,6 +1261,46 @@ def register(server: MCPServer, runtime: McpRuntime) -> None:
         )
 
 
+def _forgotten_state_notes(changed, with_income: bool, after_ctx) -> List[str]:
+    """P-1b: what MITA forgot, what stayed and what it changes. Says "nothing
+    else changed" only when that is so."""
+    gone = [FIELD_US_STATE] if FIELD_US_STATE in changed else []
+    if with_income and FIELD_GROSS in changed:
+        gone.append(FIELD_GROSS)
+    if not gone:
+        return ["MITA holds no US state for this user, so there was nothing to forget."]
+    what = " and ".join(
+        {
+            FIELD_US_STATE: "the US state",
+            FIELD_GROSS: "the household's gross annual income",
+        }[field]
+        for field in gone
+    )
+    if set(changed) == set(gone):
+        incomes = "the monthly net income" if FIELD_GROSS in gone else "the incomes"
+        kept = (
+            f"MITA forgot {what}. Nothing else changed: the country, {incomes}, the "
+            "savings target, the recorded expenses, the spending patterns and the "
+            "saved budgets are as they were."
+        )
+    else:
+        kept = (
+            f"MITA forgot {what} and saved the other facts sent. The recorded "
+            "expenses, the spending patterns and the saved budgets are as they were."
+        )
+    notes = [
+        f"{kept} From the next preview MITA uses no state's prices and places the "
+        "household in no income fifth. Send us_state again only if the user names "
+        "a state again."
+    ]
+    if after_ctx.household_gross_income_min is not None:
+        notes.append(
+            "The household's gross annual income stays saved, but MITA does not "
+            "use it without a state. MITA forgets it too if the user asks."
+        )
+    return notes
+
+
 def _clear_answer(s, user_id, topic: str) -> None:
     """A fact the user now stated replaces an earlier "skipped"."""
     row = s.get(McpSetupAnswer, (user_id, topic))
@@ -1237,13 +1324,23 @@ def _update_notes(changed, after, after_ctx, answers_sent) -> List[str]:
             f"MITA now uses {country_name(after_ctx.country)} as the user's country. "
             "The currency, recorded expenses and saved budgets are unchanged."
         )
-    if (
-        answers_sent.get(setup_queries.TOPIC_REGION) == setup_queries.ANSWER_SKIPPED
-        and FIELD_ANSWERS in changed
+    if answers_sent.get(
+        setup_queries.TOPIC_REGION
+    ) == setup_queries.ANSWER_SKIPPED and (
+        FIELD_ANSWERS in changed or FIELD_US_STATE in changed or FIELD_GROSS in changed
     ):
+        us_facts = [
+            words
+            for field, words in (
+                (FIELD_US_STATE, "the US state"),
+                (FIELD_GROSS, "the household's gross annual income"),
+            )
+            if field in changed
+        ]
+        forgot = f", and MITA forgot {' and '.join(us_facts)}" if us_facts else ""
         notes.append(
-            "No country is kept for the user; MITA will not ask again unless they "
-            "bring it up."
+            f"No country is kept for the user{forgot}; MITA will not ask again "
+            "unless they bring it up."
         )
     if (
         answers_sent.get(setup_queries.TOPIC_EVERYDAY_SPENDING)

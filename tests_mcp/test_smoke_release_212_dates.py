@@ -94,8 +94,11 @@ async def test_the_smoke_holds_on_this_run_date(mcp, seed, checks, day):
     await smoke.a_schedule_alone_is_named(s)
     await smoke.current_periods(s, x)
     await smoke.expense_lifecycle(s, x)
+    await smoke.a_one_time_cost(s, x)
     await smoke.next_month_periods(s, x)
     token_info = await smoke.reviews(s, refs, x)
+    await smoke.the_state_is_forgotten(s)
+    await smoke.the_state_stays_forgotten(s, x)
     other = InProcess(at, at.token(await fresh_account(seed)))
     await smoke.isolation(other, refs, token_info["review_token"])
     assert len(checks) >= 80, checks

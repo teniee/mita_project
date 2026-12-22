@@ -1,7 +1,7 @@
-# Demo video script (reviewer-accessible URL required) — 2.13.0, en-US
+# Demo video script (reviewer-accessible URL required) — 2.13.1, en-US
 
 OpenAI's review needs "a demo-recording URL that shows the main use cases and
-tools across supported platforms". This script shows what the 2.13.0 listing
+tools across supported platforms". This script shows what the 2.13.1 listing
 and release notes claim (`release-notes.md`), and nothing they do not.
 Rewritten on 2026-12-20 for the US launch (owner briefs 2026-12-19 and
 2026-12-20): en-US, US dollars, a fictional California household. Updated on
@@ -9,7 +9,7 @@ Rewritten on 2026-12-20 for the US launch (owner briefs 2026-12-19 and
 
 How to record:
 
-* Record only after 2.13.0 is in production, on the production MITA server.
+* Record only after 2.13.1 is in production, on the production MITA server.
   Use a **fresh fictional account** created on camera, or the review account
   (`review-account.md`). Never real users' data.
 * Record on the **web** and on a **phone** (the ChatGPT iOS app), about 8
@@ -117,7 +117,7 @@ onto the days ahead by itself.
     * Mention that changing the MITA password also ends access, and the
       phrase "stop sharing my usage statistics".
 
-Not shown, because 2.13.0 does not claim it: bank balances, payments, local
+Not shown, because 2.13.1 does not claim it: bank balances, payments, local
 prices, and any personalized daily amount.
 
 Upload the video unlisted (no sign-in needed to watch). Put its URL in
