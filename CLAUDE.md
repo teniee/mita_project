@@ -2213,6 +2213,29 @@ Rules:
     Proposals A, B (both touch the mobile app's ledger) and C (the driver's
     statement memory, half the trips of every call) wait for the owner. Never
     slip one into another change.
+- **Releasing to production** (added 2026-12-22; the checklist with its STOP
+  conditions: `docs/release/production-runbook.md`; every way back:
+  `docs/release/recovery.md`). Rules:
+  - **Two steps.** First the recovery build (branch
+    `claude/recovery-schema-0047`: `main`'s code, the release's migrations and
+    its pinned packages), which migrates 0036 → 0047; then the release, which
+    changes no schema. A database at 0047 runs only these two: the build of
+    before cannot start on it.
+  - **The way back after the migration is step 1's deployment.** No database
+    step, no row lost. Never `alembic downgrade` (it deletes what people did
+    since), never a restore over the live database.
+  - **A backup counts only after it was restored and compared**
+    (`scripts/release/compare_databases.py --hold`, row by row, while people
+    go on writing). The same tool says what a restore would destroy and writes
+    the statements that bring back only the damaged rows.
+  - **`scripts/release/preflight.sql` says GO or STOP** minutes before the
+    migration. It reads only.
+  - **The rehearsal** (`scripts/release/rehearse_production.py`: the three
+    real builds started by `start.sh`, the ChatGPT service as its own role,
+    fictional people) runs in CI on PostgreSQL 17, production's version, when
+    `alembic/`, `requirements.txt`, `start.sh` or `scripts/release/` change
+    (`production-rehearsal.yml`). It must be green on the commit that is
+    released. When the recovery branch moves, change `RECOVERY` there.
 - **Launch privacy fixes (owner's third brief of 2026-12-22; branch
   `feat/launch-privacy-fixes`, on top of the package upgrades, no migration).**
   Found while the privacy policy was written against the code. Rules:
