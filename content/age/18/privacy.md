@@ -1,0 +1,1 @@
+MITA is for people who are 18 or older. We don’t knowingly keep information about anyone younger. If you think a younger person has given us information, write to {{privacy_email_link}} and we delete it.
