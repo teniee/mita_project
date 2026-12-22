@@ -14,7 +14,12 @@ from enum import Enum
 from typing import Any, Dict, Optional
 
 from app.core.external_services import RedisService
-from app.services.email_service import EmailPriority, EmailService, EmailType
+from app.services.email_service import (
+    EmailPriority,
+    EmailService,
+    EmailType,
+    password_reset_link,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -761,7 +766,7 @@ async def queue_password_reset_email(
     user_email: str, user_name: str, reset_token: str, user_id: str
 ) -> str:
     """Queue password reset email"""
-    reset_link = f"https://app.mita.finance/reset-password?token={reset_token}&email={user_email}"
+    reset_link = password_reset_link(reset_token, user_email)
     expires_at = datetime.now(timezone.utc) + timedelta(hours=2)
 
     variables = {

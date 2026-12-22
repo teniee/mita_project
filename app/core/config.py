@@ -155,6 +155,12 @@ class Settings(BaseSettings):
     SMTP_PASSWORD: str = ""
     SMTP_FROM: str = "noreply@mita.finance"
 
+    # The website that can open a password reset link ("/reset-password").
+    # Empty = there is none yet, and no link is mailed. The links used to name
+    # app.mita.finance, a domain nobody has registered: whoever did would have
+    # received every reset token together with the address it belongs to.
+    WEB_APP_URL: str = ""
+
     # APNs settings
     APNS_KEY: str = ""
     APNS_KEY_ID: str = ""

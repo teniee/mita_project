@@ -2218,6 +2218,14 @@ Rules:
     waitlist's log lines name the entry, never the address. Nothing is ever
     added there that identifies the person
     (`app/tests/test_waitlist_privacy.py`).
+  - **No link with a token to a place MITA does not run.** Reset links named
+    `app.mita.finance`; nobody has registered `mita.finance`, so whoever does
+    would have received each token with the address it opens. One function
+    builds the link (`email_service.password_reset_link`) from `WEB_APP_URL`;
+    empty, the default, means no page can open one, and the mail is refused
+    (the route still gives its usual answer). Set it only together with a page
+    that works. The mail templates still name `mita.finance` in plain links:
+    owner item (`app/tests/test_password_reset_link.py`).
 - **One display name per category** (`app/mcp/categories.py`): every result
   carries `category_label`; budget status and the forecast put an expense
   category on its paired plan bucket's line ("Fuel" = `transport gas` +
