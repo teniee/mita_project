@@ -345,6 +345,10 @@ app = FastAPI(
     docs_url="/docs" if _docs_enabled else None,
     redoc_url="/redoc" if _docs_enabled else None,
     openapi_url="/openapi.json" if _docs_enabled else None,
+    # A JSON body sent without a Content-Type header is read, as it always was:
+    # since 0.132 FastAPI refuses it by default. The default guards apps that
+    # trust the browser's own cookies; MITA only ever trusts a bearer token.
+    strict_content_type=False,
     description="""
 ## MITA Finance API
 

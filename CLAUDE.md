@@ -117,6 +117,28 @@ Release invariant: push to `main` -> Railway builds exactly that commit ->
 deployment becomes active. Verify the deployed SHA against GitHub `main`
 after every release.
 
+## Backend packages are pinned, all of them (added 2026-12-22)
+
+`requirements.txt` names every package a build installs, the ones brought in by
+others too, each with one version. Rules:
+
+- **Raise a version here, with the packages it needs**, then run the suite.
+  `app/tests/test_requirements_pinned.py` fails when a package is missing or
+  the tests run on other versions. `greenlet` must stay named: SQLAlchemy asks
+  for it only below Python 3.13, and without it there is no async engine.
+- **Python 3.12 everywhere** (`runtime.txt` for Railpack, the Dockerfile, CI).
+  Not `.python-version`: pyenv would read it on the owner's Mac.
+- **FastAPI stays below 0.137** while `fastapi-limiter` 0.1.6 reads
+  `app.routes` as a flat list. `strict_content_type=False` keeps the API
+  reading a JSON body sent without a Content-Type, as it always did.
+- PyJWT, cryptography, Starlette and python-multipart have the same versions
+  as `requirements-mcp.lock`: raise them together.
+- **A known vulnerability fails Backend CI** (step "Dependency audit", both
+  public databases) and the weekly `security.yml`. Raise the version, or ignore
+  the one number there with a written reason why MITA is not affected. Never
+  drop the step or end an audit with `|| true`.
+- What was found, what is left and why: `docs/security/dependency-audit-2026-12-22.md`.
+
 ## Monthly plan rollover — invariant (added 2026-09-03)
 
 `daily_plan` rows are materialized **lazily, on read**, by
@@ -1989,6 +2011,10 @@ Rules:
     the same build. Prove that with `build_fingerprint.py` (equal component,
     tools and instructions SHA-256); never invent a code change to trigger
     CI.
+  - **The scan of the container's log for the amount 42.17 leaves clock times
+    out.** A service that started at 20:01:42.178 failed the end-to-end step
+    (run 51145823912, every test green, nothing leaked). A red check is read
+    in the log before it is run again.
   - Tool descriptions carry placeholders, never example amounts (the brief's
     own profile — €700 rent — was in them).
   - **The independent review of `70f4085b`** (2026-12-21,

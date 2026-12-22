@@ -30,11 +30,11 @@ locust==2.32.4                      # Load testing
 
 # Security Testing
 bandit==1.8.0                       # Security linter
-safety==3.2.11                      # Dependency vulnerability checker
+pip-audit==2.10.1                   # Known vulnerabilities (the CI step "Dependency audit")
 
 # Documentation Generation
 mkdocs==1.6.1                       # Documentation generator
-mkdocs-material==9.5.44             # Material theme
+mkdocs-material==9.8.3              # Material theme
 
 # Test Database Drivers
 aiosqlite==0.20.0                    # Async SQLite driver for isolated test fixtures
