@@ -1,5 +1,11 @@
 # The average left per day is a layer, not an event — calendar v5 (MCP 2.11.0)
 
+> **Update 2026-12-22 (component v9, 2.13.0).** The switch has been off by
+> default since v7 (owner brief 2026-12-09), and since 2.12 the chat gives an
+> average only on request (`include_averages`). The switch is in the open
+> calendar. While it is on, the open calendar and the card in the chat both
+> show the "≈" figure; while it is off, neither does.
+
 > **Update 2026-12-01 (`economic-personalization.md`).** §2's "MITA has no
 > method that personalizes a daily figure" is no longer the whole story:
 > `get_calendar_month.suggestions` now gives, per category and date from

@@ -77,9 +77,11 @@ month:
 * the grocery purchases on Wednesdays;
 * the expenses on their days;
 * the savings set aside;
-* in Today, what is left in today's spending periods and the date each has
-  to last until, and the Periods list under the calendar (component v8);
-  the ≈ average left per day only if the reviewer switches it on.
+* a mark on each date for what it holds, and under the month two of MITA's
+  suggestions with the date each has to last until, with "View all" for the
+  rest (component v9);
+* the ≈ average left per day only if the reviewer switches it on, in the
+  open calendar.
 
 The saved rent and StreamFlix are reminders. MITA never records them as
 spent by itself (`../scheduled-obligations-safety.md`). To show one as paid,
@@ -93,7 +95,7 @@ households (Census ACS) and takes its estimates from BLS's income group 3
 estimates use every U.S. consumer unit, with dining out left to MITA's own
 share. Either way the amounts the user set come first.
 
-What the reviewer should never see with this data (2.12.0, owner brief
+What the reviewer should never see with this data (since 2.12.0, owner brief
 2026-12-20): an amount a day by default (the calendar's average switch is
 off and the chat gives an average only when asked); a budget listed both in
 periods and under "No date yet"; a plan saved as preliminary without the

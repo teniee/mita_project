@@ -1,6 +1,10 @@
 # The disputed "Rent 700" — provenance (owner brief 2026-12-19, §5)
 
-## Verdict: UNKNOWN — the staging investigation is BLOCKED
+## Verdict: UNKNOWN — the read-only run on staging was never made
+
+> **2026-12-22:** staging runs 2.12.0 now, so the owner can correct the
+> payment in ChatGPT without any database step (last section). The text below
+> is of 2026-12-19.
 
 The brief authorised a narrowly scoped, READ-ONLY look at the record in the
 verified staging database. On 2026-12-19 the staging target was verified
@@ -82,4 +86,5 @@ holds for it stays held until the owner saves a corrected plan. Verified on
 fictional accounts: `tests_mcp/test_obligation_review.py` (not_mine,
 stop_from, change_from, correct, undo, retries, stale reviews, linked
 payments, two users) and `scripts/mcp/smoke_release_212.py` against a local
-server (173/173); on staging: BLOCKED with the deployment.
+server (173/173). On staging: the smoke of 2.13.0, which contains the same
+cases (`../release-2.13/evidence-matrix.md` §6).

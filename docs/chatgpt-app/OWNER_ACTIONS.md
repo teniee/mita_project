@@ -373,7 +373,7 @@ DEMO_RECORDING_URL=<video URL> python scripts/mcp/build_plugin.py --release
 
 ## Step 13 — Submit
 
-**O-15b** Upload `dist/plugin/mita-finance-2.11.0.zip` (Plugins → Upload,
+**O-15b** Upload `dist/plugin/mita-finance-<version>.zip` (2.13.0 now; Plugins → Upload,
 choosing the verified developer identity); connect the MCP server (the portal
 reads OAuth/DCR from `mcp.json`), complete domain verification and the tool
 scan; enter the review credentials in **Review details**; if the portal asks

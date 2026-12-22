@@ -1,5 +1,9 @@
 # MITA 2.12.0 — staging preflight (written before any access)
 
+> **History (2026-12-22).** Staging has run 2.12.0 with 0047 since
+> 2026-12-21, 19:33 UTC (`../staging.md`). Do not run this operation again:
+> 0047 is applied. 2.13.0 has no migration; its deployment is a re-pin.
+
 Owner brief 2026-12-19 (§5, §6): migration 0047 and the reviewed build ONLY
 on the verified isolated staging, after local checks pass, a recoverable
 backup exists and rollback has been verified; a narrowly scoped READ-ONLY

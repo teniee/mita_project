@@ -1,4 +1,4 @@
-# MITA MCP — staging (observed 2026-10-03, v2 update 2026-10-13, credentials rotated 2026-10-23, MCP 2.4.0 since 2026-10-28, `0af8435` deployed 2026-11-02, MCP 2.5.0 `fad9110` since 2026-11-02 22:39 UTC, MCP 2.6.0 `c5a317c` since 2026-11-03 17:58 UTC; MCP 2.7.0 `2ab2e0f` since 2026-11-04 07:27 UTC; MCP 2.8.0 `601a3d7` since 2026-11-04 23:19 UTC, alembic 0044; MCP 2.8.0 `601a3d7` since 2026-11-04 23:19 UTC; MCP 2.9.0 `789bfb6` since 2026-11-09 18:13 UTC; MCP 2.10.0 `8970756` since 2026-11-12 18:28 UTC; MCP 2.11.0 `65adcd9` since 2026-11-16 17:22 UTC; MCP 2.11.0 with Gate 1 `edb306f` since 2026-11-24 17:57 UTC, alembic 0045; MCP 2.11.0 with the G2-D1 fix `7893eca` since 2026-11-29 17:58 UTC; MCP 2.11.0 with MB-1 / ME-2 / ME-3 `ae95f9c` since 2026-11-30 18:46 UTC; the final sprint `38a3e6f` with alembic 0046 since 2026-12-10 16:21 UTC)
+# MITA MCP — staging (observed 2026-10-03, v2 update 2026-10-13, credentials rotated 2026-10-23, MCP 2.4.0 since 2026-10-28, `0af8435` deployed 2026-11-02, MCP 2.5.0 `fad9110` since 2026-11-02 22:39 UTC, MCP 2.6.0 `c5a317c` since 2026-11-03 17:58 UTC; MCP 2.7.0 `2ab2e0f` since 2026-11-04 07:27 UTC; MCP 2.8.0 `601a3d7` since 2026-11-04 23:19 UTC, alembic 0044; MCP 2.8.0 `601a3d7` since 2026-11-04 23:19 UTC; MCP 2.9.0 `789bfb6` since 2026-11-09 18:13 UTC; MCP 2.10.0 `8970756` since 2026-11-12 18:28 UTC; MCP 2.11.0 `65adcd9` since 2026-11-16 17:22 UTC; MCP 2.11.0 with Gate 1 `edb306f` since 2026-11-24 17:57 UTC, alembic 0045; MCP 2.11.0 with the G2-D1 fix `7893eca` since 2026-11-29 17:58 UTC; MCP 2.11.0 with MB-1 / ME-2 / ME-3 `ae95f9c` since 2026-11-30 18:46 UTC; the final sprint `38a3e6f` with alembic 0046 since 2026-12-10 16:21 UTC; MCP 2.12.0 `e17c252d` with alembic 0047 since 2026-12-21 19:33 UTC; MCP 2.13.0 `374da23a` since 2026-12-22 07:07 UTC)
 
 ## What exists
 
@@ -6,8 +6,8 @@
 |---|---|---|
 | Railway project | `mita-mcp-staging` (`497476f2-de93-44b7-b170-2b175c8d5621`) — **separate project**, no access to the production project's variables, services or database | STAGING VERIFIED |
 | Environment | `staging` (`0f67cf7a-5ce4-472e-a842-2e5448d64c08`) | STAGING VERIFIED |
-| MCP service | `mita-mcp-staging` (`833466fc-f7f2-4d51-8db1-48edfbb46057`), Dockerfile `deploy/mcp/Dockerfile`, healthcheck `/health`, restart ON_FAILURE ×5, **1 replica** (region `asia-southeast1-eqsg3a`), source `teniee/mita_project` @ `feat/chatgpt-auth-ui` **pinned to commit `ae95f9c`** (MCP 2.11.0 with Gate 1, the G2-D1 fix and MB-1 / ME-2 / ME-3: a payment starts on its first due date, no average a day without a day ahead, the next due date derived) since 2026-11-30 18:46 UTC, deployment `f579a497-a561-4b40-a7e1-e50370f39dc1` (before: `7893eca` / `7007919d` 2.11.0 with the G2-D1 fix from 2026-11-29 17:58 UTC, `edb306f` / `4e22b865` 2.11.0 with Gate 1 and migration 0045 from 2026-11-24 17:57 UTC, `65adcd9` / `da577082` 2.11.0 from 2026-11-16 17:22 UTC, `8970756` / `b1b09ac9` 2.10.0 from 2026-11-12 18:28 UTC, `789bfb6` / `20c1191f` 2.9.0 from 2026-11-09 18:13 UTC, `601a3d7` / `618cd6d9` 2.8.0 from 2026-11-04 23:19 UTC, `2ab2e0f` / `390805cb` 2.7.0 from 2026-11-04 07:27 UTC, `c5a317c` / `62d3a0d1` 2.6.0 from 2026-11-03 17:58 UTC). Deploy another commit by connecting the source again with it — not "Redeploy", which rebuilds the current one (before: `f59401b` / `148b5467` 2.6.0 from 2026-11-03 17:33 UTC, `fad9110` / `ef108adc` 2.5.0 from 2026-11-02 22:39 UTC, `0af8435` / `ef207e6e` 2.4.0 with V7 from 2026-11-02 18:42 UTC, `73ff153` / `56524faf` 2.4.0 from 2026-10-28 19:10 UTC, `2817bb6` / `724189ec` 2.3.0 from 2026-10-28 02:08 UTC, `dbdc118` / `7fd7783b` 2.2.0 — the financial calendar and the v4 sign-in page — from 2026-10-24 20:10 UTC, `de96251` / `b4f6d2fd` from 2026-10-23 20:13 UTC — the v3 sign-in page, not approved, and `opentelemetry-api` 1.45.1 —, `1e24bf4` / `dd8b4894` from 2026-10-23 18:02 UTC, `ee388c0` / `33783139` from 2026-10-23 12:12 UTC, `79efb1d` / `87d26668` 2.1.0 from 2026-10-18 — the re-pin of 2026-10-21 waited for Railway's build pause —, `461abcf` / `174528cf` 2.0.0 from 2026-10-13, `fcd7ae3` from 2026-10-11, `842d365` on which the v1 real-ChatGPT acceptance ran). Pushes do not redeploy it | STAGING VERIFIED |
-| Database | Railway Postgres 18 template (18.6), private network only, alembic `0045` since 2026-11-24 17:56 UTC (two columns on `scheduled_expenses`, Gate 2 below; before: `0044` — 2.9.0 added no migration, only 1,838 regional observations on 2026-11-09; since 2026-11-04 23:0x UTC: `mcp_setup_answers`, `regional_observations`, `regional_ingestion_runs`; `0042` since 2026-11-04 07:2x; `0040` since 2026-10-28). The MCP service connects as the least-privilege role `mita_mcp` (`scripts/mcp/mcp_service_role.sql`) on `postgres.railway.internal`; the read-only `mita_analytics_reader` exists (password not kept — reset before use). Both stored passwords were rotated on 2026-10-23 (see "Credential rotation"). Temporary TCP proxies used for migrations and checks (2026-10-03, 2026-10-13, 2026-10-18, three times on 2026-10-23, twice on 2026-10-28, once on 2026-11-02) were removed and verified no longer serving Postgres; none was opened on 2026-10-24 (no migration; see "Left on staging") | STAGING VERIFIED |
+| MCP service | `mita-mcp-staging` (`833466fc-f7f2-4d51-8db1-48edfbb46057`), Dockerfile `deploy/mcp/Dockerfile`, healthcheck `/health`, restart ON_FAILURE ×5, **1 replica** (region `asia-southeast1-eqsg3a`), source `teniee/mita_project` @ `feat/chatgpt-release-2.12` **pinned to commit `374da23a`** (MCP 2.13.0) since 2026-12-22 07:07 UTC, deployment `531b7c3b-ff70-4acc-a1ae-7f0cbea2b111` (before: `e17c252d` / `d1d279fe` 2.12.0 with migration 0047 from 2026-12-21 19:33 UTC, `38a3e6f` / `f3af946d` 2.11.0, the final sprint with migration 0046, from 2026-12-10 16:21 UTC, `ae95f9c` / `f579a497` 2.11.0 with MB-1 / ME-2 / ME-3 from 2026-11-30 18:46 UTC, `7893eca` / `7007919d` 2.11.0 with the G2-D1 fix from 2026-11-29 17:58 UTC, `edb306f` / `4e22b865` 2.11.0 with Gate 1 and migration 0045 from 2026-11-24 17:57 UTC, `65adcd9` / `da577082` 2.11.0 from 2026-11-16 17:22 UTC, `8970756` / `b1b09ac9` 2.10.0 from 2026-11-12 18:28 UTC, `789bfb6` / `20c1191f` 2.9.0 from 2026-11-09 18:13 UTC, `601a3d7` / `618cd6d9` 2.8.0 from 2026-11-04 23:19 UTC, `2ab2e0f` / `390805cb` 2.7.0 from 2026-11-04 07:27 UTC, `c5a317c` / `62d3a0d1` 2.6.0 from 2026-11-03 17:58 UTC). Deploy another commit by connecting the source again with it — not "Redeploy", which rebuilds the current one (before: `f59401b` / `148b5467` 2.6.0 from 2026-11-03 17:33 UTC, `fad9110` / `ef108adc` 2.5.0 from 2026-11-02 22:39 UTC, `0af8435` / `ef207e6e` 2.4.0 with V7 from 2026-11-02 18:42 UTC, `73ff153` / `56524faf` 2.4.0 from 2026-10-28 19:10 UTC, `2817bb6` / `724189ec` 2.3.0 from 2026-10-28 02:08 UTC, `dbdc118` / `7fd7783b` 2.2.0 — the financial calendar and the v4 sign-in page — from 2026-10-24 20:10 UTC, `de96251` / `b4f6d2fd` from 2026-10-23 20:13 UTC — the v3 sign-in page, not approved, and `opentelemetry-api` 1.45.1 —, `1e24bf4` / `dd8b4894` from 2026-10-23 18:02 UTC, `ee388c0` / `33783139` from 2026-10-23 12:12 UTC, `79efb1d` / `87d26668` 2.1.0 from 2026-10-18 — the re-pin of 2026-10-21 waited for Railway's build pause —, `461abcf` / `174528cf` 2.0.0 from 2026-10-13, `fcd7ae3` from 2026-10-11, `842d365` on which the v1 real-ChatGPT acceptance ran). Pushes do not redeploy it | STAGING VERIFIED |
+| Database | Railway Postgres 18 template (18.6), private network only, alembic `0047` since 2026-12-21 (2.12.0 below; before: `0046` since 2026-12-10 16:20 UTC, one column on `mcp_user_profiles`; `0045` since 2026-11-24 17:56 UTC, two columns on `scheduled_expenses`, Gate 2 below; `0044` — 2.9.0 added no migration, only 1,838 regional observations on 2026-11-09; since 2026-11-04 23:0x UTC: `mcp_setup_answers`, `regional_observations`, `regional_ingestion_runs`; `0042` since 2026-11-04 07:2x; `0040` since 2026-10-28). The MCP service connects as the least-privilege role `mita_mcp` (`scripts/mcp/mcp_service_role.sql`) on `postgres.railway.internal`; the read-only `mita_analytics_reader` exists (password not kept — reset before use). Both stored passwords were rotated on 2026-10-23 (see "Credential rotation"). Temporary TCP proxies used for migrations and checks (2026-10-03, 2026-10-13, 2026-10-18, three times on 2026-10-23, twice on 2026-10-28, once on 2026-11-02) were removed and verified no longer serving Postgres; none was opened on 2026-10-24 (no migration; see "Left on staging") | STAGING VERIFIED |
 | Public URL | `https://mita-mcp-staging-staging.up.railway.app` (Railway-managed TLS) | STAGING VERIFIED |
 | Custom domain | none (not needed for staging) | — |
 
@@ -112,27 +112,57 @@ Every account the checks created was deleted (5 users, as before); the
 temporary proxy was removed and Postgres no longer answers there. Rollback:
 re-pin `73ff153` (per-IP limits then break again, nothing else changes).
 
-## MCP 2.12.0 — NOT deployed (2026-12-19): the database step is blocked
+## MCP 2.13.0 — deployed 2026-12-22 07:07 UTC (`374da23a`, deployment `531b7c3b`, no migration)
 
-Staging still serves `38a3e6f` (2.11.0, deployment `f3af946d`, alembic
-0046). Verified from outside only, read-only, on 2026-12-19: project
-`mita-mcp-staging` with one environment (`staging`) and two services
-(Postgres `0d97d1f6…`, `mita-mcp-staging` `833466fc…`), no TCP proxy on
-either, no SSH key registered with the account; `/health` 200 `2.11.0`
-without a build fingerprint (`build_fingerprint.py`: every field DIFF);
-Postgres redeployed by Railway on 2026-12-13 (`vuln-remediation`,
-`postgres-ssl:18`) with a Railway volume backup of that moment
-("Pre-Security-Patch Backup", expires 2027-01-12) — not a backup the release
-relies on (not restore-tested; restoring it would overwrite the live
-volume).
+2.13.0 was deployed on 2026-12-22 at 07:07 UTC, after CI was green on that
+exact commit. Every check was run from outside over public HTTPS, with
+fictional accounts made for it. The calendar was drawn in Chromium and WebKit
+on a computer, by MITA's own review page. That is not ChatGPT and not an
+iPhone.
 
-The operation of `release-2.12/staging-preflight.md` stopped at its first
-access step: registering the temporary key `mita-staging-212` was refused by
-the session's permission system (the brief authorised the migration and the
-read-only look, not the key in so many words). The key was never
-registered; the key, its agent and its socket were deleted. **Nothing on
-staging was read or changed** — no backup, no 0047, no grants, no deploy, no
-sign-up. The owner's options: `release-2.12/owner-steps.md` §1.
+| Step | Result |
+|---|---|
+| Before | 07:05 UTC: 2.12.0, `e17c252d`, schema 0047, deployment `d1d279fe`; `build_fingerprint.py` from a checkout of that commit: MATCH on all nine fields. No staged change, no TCP proxy, one replica. Nobody had changed staging since the check of 06:12 UTC |
+| Access | The owner allowed one temporary SSH key, `mita-staging-212`, for this check and this deployment (brief §6). No key was registered before. It was needed for three things the CLI and HTTPS cannot do: deleting the test accounts, comparing every account's rows before and after, and the OAuth checks that make their own user. The way in was SSH through the Postgres container, never a TCP proxy |
+| Database | Read only: alembic 0047, 23 accounts, a digest of every account's rows. The rights of `mita_mcp` are the same as `mcp_service_role.sql` gives (39 entries compared), so 0047 was applied with its grants. No migration was run |
+| An account on the old build | 07:06 UTC, still on 2.12.0: a fictional US account signed up through the page (Fuel $200, $42 spent, $158 left; $585 left to spend) and a separate OAuth connection (34 checks) |
+| Deployment | The service's source was pinned to `374da23aa745df435c4a4422a5abb23f926fbc6b` at 07:07:04 UTC, and `/health` answered with the new build at 07:07:31. Deployment `531b7c3b-ff70-4acc-a1ae-7f0cbea2b111`, SUCCESS. No migration |
+| Build | `build_fingerprint.py --expect-commit 374da23a…`: MATCH on all nine fields (2.13.0, schema 0047, component v9 `b314ad7a…`, payload 3, 30 tools) |
+| Across the deployment | The account made on 2.12.0, read by 2.13.0: every field of seven reads is the same, the old connection still works, no setup questions again, and the v8, v7 and v5 addresses open the new calendar. Then 2.13's own writes on it. **63/63**. The separate OAuth connection after the restart: **24/24** |
+| Release smoke | `smoke_release_212.py`: **193/193**. Among them: Fuel 200 leaves 158, 155 and 200 on every surface; 5,200 / 5,000 / 500 is refused, 300.00 over, and the goal is still 500; a new schedule is named and no bill is blamed |
+| Calendar | `calendar_widget_review.py --axe`: **90/90**. Chromium and WebKit, 320 to 1280 px, light and dark: nothing cut, no console error, no axe violation; the saved image. Picture: `review/calendar-v9/staging-390.png` |
+| Every tool, two people, reconnect | `e2e_v2.py`: **86/86** |
+| Refusals | `staging_failure_modes.py`: **25/25**, the per-IP limits included |
+| Logs | 07:07 to 07:10 UTC, 619 records: 614 info and 5 warnings that the checks cause on purpose (3 refused registrations, 2 replayed refresh tokens). No error, no 5xx answer, no address, token or amount. The copy was deleted |
+| Clean-up | Every account made for the checks was deleted. The same 23 accounts before and after, every account's rows identical by digest, the owner's included. 47 rows of usage statistics remain; none is tied to an account or a session |
+| Access removed | 07:13 UTC: the key was removed from Railway by its fingerprint, from the agent and from this Mac. The list of keys is empty, as it was before. No TCP proxy on either service |
+
+To go back: connect the source again with
+`e17c252d949e91d646e8c62d935b3c81a550b32e`. The schema is the same, 0047:
+never a database downgrade. Rehearsed locally on 2026-12-22
+(`release-2.12/rollback.md`).
+
+## MCP 2.12.0 — deployed 2026-12-21 19:33 UTC (`e17c252d`, deployment `d1d279fe`, alembic 0047)
+
+Checked from outside, read-only, on 2026-12-22 (06:12 UTC): `/health` ok,
+2.12.0, commit `e17c252d949e91d646e8c62d935b3c81a550b32e`, schema `0047`,
+component v8 `d57c4d9c…`, payload 3, 30 tools; `build_fingerprint.py
+--expect-commit e17c252d…`: MATCH on all nine fields. Deployment
+`d1d279fe-9805-4bca-a07b-b660da7f13e3`, SUCCESS.
+
+**Not recorded here:** who applied 0047 and how, and whether a backup was made
+before it. The deployment is not from a session that kept this file.
+`/health` answers ok only when `mita_mcp` can see every table and column that
+0047 added, so the migration and its grants are in place. **Never apply 0047
+again.**
+
+The owner then used this build by hand in ChatGPT: a new account from zero,
+the questions, a saved budget, and the suggestions in the calendar.
+
+Before it, on 2026-12-19, the operation of `release-2.12/staging-preflight.md`
+had stopped at its first access step: registering the temporary key
+`mita-staging-212` was refused by that session's permission system. Nothing
+on staging was read or changed then.
 
 ## MCP 2.11.0 final sprint — deployed 2026-12-10 16:21 UTC (`38a3e6f`, deployment `f3af946d`, alembic 0046)
 
@@ -633,7 +663,9 @@ on 2026-10-24.
   `0039 → 0040` on 2026-10-28, `0040 → 0042` on 2026-11-04 over Railway
   SSH with a temporary key, no TCP proxy (`alembic current` = `0042 (head)`);
   `0042 → 0044` on 2026-11-04; `0044 → 0045` on 2026-11-24 over Railway SSH
-  with a temporary key and `lock_timeout`, no TCP proxy (Gate 2 below).
+  with a temporary key and `lock_timeout`, no TCP proxy (Gate 2 below);
+  `0045 → 0046` on 2026-12-10 the same way; `0046 → 0047` on 2026-12-21
+  (not recorded here by whom or how: "MCP 2.12.0" below).
 * `mcp_oauth_authorization_codes` and `mcp_oauth_refresh_tokens` include
   `token_version` and `credential_fingerprint`.
 * Seeded with `scripts/mcp/seed_staging_db.py` (canonical writers only):

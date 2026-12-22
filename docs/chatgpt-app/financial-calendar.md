@@ -1,5 +1,19 @@
 # MITA's financial calendar in ChatGPT (MCP Apps) — v1, 2026-10-24
 
+> **Update 2026-12-22 (MCP 2.13.0, component `ui://mita/financial-calendar-v9.html`,
+> `release-2.13/`).** The card in the chat, from the top: the month and the
+> way back to today, one figure (`summary.left_to_spend`), one strip (Spent,
+> Held for bills, Savings), a shortage or an urgent bill when there is one,
+> the whole month's grid with a mark for what each date holds, its legend,
+> then either two suggestions with "View all" or the day of the picked date.
+> The small squares hold marks, not amounts: an amount is in the date's label
+> and in its day. No daily share on any date. The payload is still version 3.
+> Colours and logo come from the Figma brand file, the logo only in the saved
+> image. Pictures: `review/calendar-v9/`. Between v5 and v9: v6 and v7
+> (suggestions, money first, the average off by default:
+> `economic-personalization.md` §10–§11), v8 (spending periods:
+> `release-2.12/`).
+
 > **Update 2026-11-13 (MCP 2.11.0, component `ui://mita/financial-calendar-v5.html`,
 > `calendar-guidance-layer.md`).** Two layers on a date, never merged: the
 > date's **amount** is activity — recorded spending, planned purchases from a

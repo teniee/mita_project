@@ -6,6 +6,14 @@ Nothing merged; production, Flutter, publication and submission untouched.
 
 ## Status by layer (2026-12-21, after the independent review of `70f4085b`)
 
+> **Update, 2026-12-22.** Staging has run 2.12.0 (`e17c252d`) with migration
+> 0047 since 2026-12-21, 19:33 UTC (deployment
+> `d1d279fe-9805-4bca-a07b-b660da7f13e3`). Checked from outside on 2026-12-22:
+> `build_fingerprint.py` says MATCH on commit, schema, component, tools and
+> instructions. The staging and real-ChatGPT rows
+> below are corrected; the other rows are as they were written. Work goes on
+> in 2.13: `../release-2.13/README.md`.
+
 The independent review of `70f4085b` found six issues, R-1 … R-6, and
 closed P-1. All are fixed, each reproduced first; see
 `review-2026-12-21.md`.
@@ -25,9 +33,9 @@ evidence of the previous candidate, kept for history.
 | GitHub (`70f4085b`, previous candidate) | **PASS** on `70f4085b`: run 50599335249. Backend 1,346 passed; MCP security gate 254; MCP full suite with the rendered calendar 1,221, none skipped; MCP image and container end-to-end; Mobile. `70f4085b` was the release candidate until the review of 2026-12-21. Later commits change only Markdown and `docs/`; the workflow skips such pushes by design (`paths-ignore`), and the MCP image copies only `app/` and the lock, so they ship the same build |
 | Direct remote MCP (new candidate, 2026-12-21) | **PASS** — a local server built from `e17c252d` and connected as the least-privilege `mita_mcp` role, with real OAuth sign-ups of two fictional US accounts. `build_fingerprint.py`: MATCH on commit, schema 0047, component, 30 tools, and the tools and instructions SHA-256. `smoke_release_212.py`: **181/181**, and both accounts were deleted. The server log has 214 records, all INFO: no privilege error and no warning |
 | Direct remote MCP (`70f4085b`, local server, real OAuth sign-ups) | **PASS** — against a local server built from `70f4085b`. Re-run on `f61c56e9`, which adds documents only, with the server as `mita_mcp`: fingerprint MATCH (the same component, tools and instructions SHA-256), 181/181. `build_fingerprint.py`: MATCH. `scripts/mcp/smoke_release_212.py`: **181/181**, and **181/181** again with the server connected as the least-privilege `mita_mcp` role, whose grants come from `mcp_service_role.sql`; its log has no privilege error and no warning. The smoke's own scenario also runs in process at 8 run dates (`test_smoke_release_212_dates.py`) |
-| Staging | **BLOCKED** — one permission is missing: the owner's explicit authorisation of the temporary SSH key (`owner-steps.md` §4, O-1). Read-only on 2026-12-20 at 08:22 UTC (Railway CLI, staging IDs only), staging still serves `38a3e6f`: deployment `f3af946d`, 2.11.0, no build in `/health` (9 MISMATCH against the candidate). No existing private job or runner can do the database work: the project has only the MCP service and Postgres. Nothing in its database was read or written; nothing was deployed. On 2026-12-21 the owner said: "Do not deploy yet" and "Do not create an SSH key yet". No key was created, and the candidate to deploy once authorised is `e17c252d` |
-| Real ChatGPT web / iOS | **BLOCKED**. It needs the candidate on staging; the shortest script is in `owner-steps.md` §3 |
-| Publication readiness | **NO-GO**. Open: staging, real ChatGPT, the rent's provenance, and the owner's items O-1 … O-8 |
+| Staging | **DEPLOYED** on 2026-12-21 at 19:33 UTC, deployment `d1d279fe`, schema 0047. The fingerprint matches `e17c252d` (2026-12-22, 06:12 UTC). The deployment and the migration were made after this document's last entry, so it holds no record of their steps (backup, restore test, grants). See `../staging.md` |
+| Real ChatGPT web / iOS | **Partly run by the owner** on staging 2.12.0: a new account from zero, the questions, a saved budget, and MITA's suggestions in the calendar (owner brief of 2026-12-22). The full script and an iPhone run are not recorded. The current script is `../release-2.13/owner-steps.md` |
+| Publication readiness | **NO-GO**. Open: the acceptance of 2.13 in real ChatGPT and the owner's items in `../release-2.13/owner-steps.md` §3 |
 
 ## What changed
 
@@ -97,10 +105,8 @@ evidence of the previous candidate, kept for history.
 
 ## Open
 
-* **Staging access** (`owner-steps.md` §4, O-1): the owner's explicit
-  authorisation of the temporary SSH key `mita-staging-212`, for the staging
-  operation only, or the owner runs it (§1). The Railway CLI is already
-  signed in.
+* Staging access: closed. 2.12.0 is deployed and 0047 is applied
+  (2026-12-21).
 * **Rent 700**: UNKNOWN until the read-only run on staging (`rent-700.md`).
 * **The transient `get_setup_status` −32603**: the cause is UNKNOWN. Staging's
   retained logs (Dec 13–20) record no failed call: 8 calls, all ok, no error
@@ -108,7 +114,8 @@ evidence of the previous candidate, kept for history.
   then shows whether the call reached MITA. Staging's logs did show a
   different failure that 2.12 fixes: reads of the old v5 calendar address on
   Dec 18 ("Unknown resource").
-* **Real ChatGPT web and iOS**: after staging (`owner-steps.md` §3).
+* **Real ChatGPT web and iOS**: the script of 2.13
+  (`../release-2.13/owner-steps.md`).
 * **Privacy** (`privacy-disclosure.md`): the policy wording is to be
   published. P-1 is done (the gross income can be forgotten alone,
   2026-12-21). P-1b, forgetting the state alone, is the owner's decision.

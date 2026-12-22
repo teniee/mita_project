@@ -1,43 +1,17 @@
-# MITA 2.12.0 — what the owner does next (2026-12-19, updated 2026-12-20)
+# MITA 2.12.0 — what the owner does next (2026-12-19, updated 2026-12-22)
 
-## 1. Staging access — your decision
+> **Use `../release-2.13/owner-steps.md` now.** It has the current acceptance
+> script and what is left before the public release. This file is kept as the
+> record of 2.12.
 
-**What stopped.** Reaching the staging database needs a temporary SSH key
-on your Railway account (staging has no public database endpoint, by your
-rule). Registering the key `mita-staging-212` was refused by the permission
-system of this session as "unauthorized access": your brief authorised the
-migration, the backup and the read-only rent investigation, but not, in so
-many words, a new key on your account (an account key reaches every service,
-production included, until it is removed). The key was never registered; the
-local key and its agent were deleted. Nothing on staging was read or changed.
+## 1. Staging access — closed
 
-Status on 2026-12-20 (08:22 UTC): the Railway CLI is signed in, and a
-read-only check by the staging IDs alone shows staging still on `38a3e6f`
-(deployment `f3af946d`, 2.11.0). The key is the only missing permission. It
-is account-wide while it exists, which is why the session never registers it
-without your explicit words. Its use is limited by the operation:
-
-* the staging IDs only;
-* a dedicated agent in the scratchpad;
-* removal checked with `railway ssh keys list` → none.
-
-Choose one:
-
-1. **Authorise the key explicitly** — reply in your own words, e.g.: "I
-   authorise registering a temporary Railway SSH key `mita-staging-212` on my
-   account for the 2.12 staging operation only (staging project
-   `mita-mcp-staging`); remove it at the end." The operation then runs
-   exactly as `staging-preflight.md` (identity → your account's fingerprint →
-   rent, read-only → backup and restore test → rollback rehearsal → 0047 →
-   grants → deploy → checks → fingerprint again → key removed).
-2. **Run it yourself** from `staging-preflight.md`, then tell the session
-   "staging is at 0047 and serves `<commit>`": the session verifies it from
-   outside (`build_fingerprint.py`, `smoke_release_212.py`) and continues.
-3. **Leave staging on 2.11.0.** Then the rent stays UNKNOWN and nothing of
-   2.12 can be accepted in real ChatGPT.
-
-Rate limits: staging allows 5 sign-ups an hour per address; the checks need
-4 (smoke 2, e2e_v2 1, e2e_http 1).
+2.12.0 (`e17c252d`) has run on staging with migration 0047 since 2026-12-21,
+19:33 UTC (deployment `d1d279fe-9805-4bca-a07b-b660da7f13e3`). **0047 is
+applied and is not to be applied again.** On 2026-12-19 the operation had
+stopped because the brief did not authorise the temporary SSH key
+`mita-staging-212` in so many words. On 2026-12-22 the owner authorised that
+key for staging only, to be removed in every outcome.
 
 ## 2. Decision U-1 — resolved by the 2026-12-20 brief (§4)
 
@@ -127,9 +101,9 @@ session. In order:
 
 | # | Item | Where |
 |---|---|---|
-| O-1 | Staging access: **one permission is missing**. Authorise, in your own words, a temporary SSH key `mita-staging-212` on your Railway account. It is for the 2.12 staging operation only (project `mita-mcp-staging`, environment `staging`, by their IDs) and is removed at the end. The Railway CLI is already signed in: on 2026-12-20 at 08:22 UTC a read-only check by the staging IDs alone confirmed `f3af946d` / `38a3e6f` (2.11.0) live. Only the Railway MCP connector reported rejected credentials, and the operation does not need it (reconnecting it, or `! railway login`, is optional). Alternatively, run the operation yourself (§1, option 2). | §1, `staging-preflight.md` |
+| O-1 | Done on 2026-12-21: 2.12.0 is on staging with 0047 | §1 |
 | O-2 | Real ChatGPT acceptance, web and iOS, on a fictional account after staging serves the candidate commit | §3 |
-| O-3 | The rent 700: the read-only provenance run on staging (part of O-1) | `rent-700.md` |
+| O-3 | The rent 700: UNKNOWN; the read-only provenance run on staging has not been made | `rent-700.md` |
 | O-4 | The privacy policy: publish the 2.12 wording (it now says the income can be forgotten: P-1 done 2026-12-21); decide whether the state alone can be forgotten (P-1b); working contact addresses (P-3); the data-residency answer (P-4) | `privacy-disclosure.md` |
 | O-5 | Merge #288 and #289, then production (migration 0047 after a restore-tested backup, as on staging) | your decision after O-1–O-3 |
 | O-6 | The review account on production, its credentials only in OpenAI's form | `../review/review-account.md` |

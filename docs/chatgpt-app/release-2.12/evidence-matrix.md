@@ -17,16 +17,14 @@ Later commits change only Markdown and `docs/`: the workflow skips them by desig
 
 **New release candidate (2026-12-21): `e17c252d949e91d646e8c62d935b3c81a550b32e`.** It fixes the six issues the independent review of `70f4085b` found, and P-1 (§0b). CI run 50869215166 on that exact SHA is green: backend 1,350, MCP security gate 254, MCP full suite with the rendered calendar 1,240 (none skipped), and the image. The container end-to-end passed 61/61, before and after a restart. Mobile passed. Commits after it change documents only.
 
-Staging is still 2.11.0 (`38a3e6f`, deployment `f3af946d`). That was
-confirmed read-only on 2026-12-20 at 08:22 UTC, by the Railway CLI with the
-staging IDs alone. Its `/health` names no build (`build_fingerprint.py`
-against the candidate: 9 MISMATCH). The database steps stopped before any
-access: on 2026-12-19 registering the temporary SSH key was refused by the
-operator's permission system. On 2026-12-20 the Railway MCP connector
-rejected its credentials at session start, while the CLI was signed in. The
-one missing permission is the owner's explicit authorisation of that key
-(`owner-steps.md` §4, O-1). Nothing in the staging database was read or
-written, and nothing was deployed.
+**Staging (corrected on 2026-12-22).** 2.12.0 (`e17c252d`) has run on staging
+with migration 0047 since 2026-12-21, 19:33 UTC (deployment `d1d279fe`).
+`build_fingerprint.py --expect-commit e17c252d…` on 2026-12-22 at 06:12 UTC:
+MATCH on all nine fields. The rows below that said BLOCKED because staging
+was still 2.11.0 now say what is known today. **NOT RECORDED** means that the
+step happened, or may have happened, and this repository holds no evidence of
+it. The checks of the build that follows are in
+`../release-2.13/evidence-matrix.md`.
 
 ## 0. Finish brief 2026-12-20 (PR #289)
 
@@ -67,7 +65,7 @@ before this work (a worktree, the local database at 0047):
 | 3 | US end-to-end cases: 2 / 4 / 6 times a month, named Saturdays, no cadence, a monthly limit only; "four" said mid-month asked once; 40/65/45/50 with a $42 expense → 158, edited to 45 → 155, deleted → 200; $199.99 to the cent; spending before the plan began; no balance or paycheck inferred; paid twice a month / weekly; bills and savings first | `test_us_spending_cases.py` (17 tests) | PASS | see `README.md` |
 | 3 | The calendar says the mid-month question as the chat does (dates, amount held, never moved onto the dates ahead); gone once the earlier purchases are recorded | rendered `test_calendar_rendering.py::test_a_plan_begun_mid_month_says_what_the_chat_asks` (the component had no words for it and folded it under "No date yet") | PASS | see `README.md` |
 | 4 | BLS CE groups by lower limits; "estimates"; RPP once; provisional 2025 dollars in 2027; fuel from the workbook on confirmed fuel lines; verified categories documented | §2 below; `us-economics.md` | PASS | see `README.md` |
-| 5 | Staging: identity, backup with a restore test, rollback rehearsal, 0047, deploy, fingerprint, rent provenance (read-only) | Identity only, read-only, 2026-12-20 08:22 UTC: the Railway CLI is signed in. By the staging IDs alone, the live deployment is `f3af946d` (SUCCESS, 2026-12-10, `38a3e6f`, 2.11.0). `/health` names no build (`build_fingerprint.py` against the candidate: 9 MISMATCH). No existing private job or runner can do the database work: the staging project has two services, the MCP service and Postgres. The MCP service connects as `mita_mcp` without DDL and must never hold database credentials. Every database step therefore needs the temporary SSH key, which is not authorised (`owner-steps.md` O-1); nothing was read or written in the database | BLOCKED | — |
+| 5 | Staging: identity, backup with a restore test, rollback rehearsal, 0047, deploy, fingerprint, rent provenance (read-only) | Deployed on 2026-12-21 at 19:33 UTC: `d1d279fe`, `e17c252d`, schema 0047; fingerprint MATCH on 2026-12-22. The backup, its restore test and the rent's provenance: no record. Before that, on 2026-12-20 at 08:22 UTC, staging was `f3af946d` / `38a3e6f` (2.11.0) | PASS (deploy, fingerprint); NOT RECORDED (backup); UNKNOWN (rent) | — |
 | 6 | `smoke_release_212.py` valid on any run date: its scenario in process at Dec 1, Dec 18, Dec 29, Dec 31, Jan 1, Jan 31, Feb 28 and a 2028 date, expectations from `expectations(today)`, none loosened | `test_smoke_release_212_dates.py` (9 tests) | PASS | see `README.md` |
 | 6 | Migration 0047 up → down to 0046 → up on a scratch database (2026-12-20): 49 → 47 tables (the 0047 columns gone) → 49 | `rollback.md` | PASS | — |
 | 6 | The smoke over HTTP against a local server built from the candidate (2026-12-20). Real OAuth sign-ups of two fictional US accounts; the four new tools; periods, reviews, isolation and reconnect | `build_fingerprint.py`: MATCH (commit, schema 0047, component, 30 tools, tools and instructions SHA-256). `smoke_release_212.py`: 181/181; both accounts deleted. Re-run on `f61c56e9` (documents only on top) with the server as `mita_mcp`: MATCH, 181/181. A first run stopped with a 401 after the Mac slept 17 minutes mid-run (token 900 s, `pmset -g log`); the re-run used `caffeinate`, with no assertion changed | PASS | — |
@@ -75,7 +73,7 @@ before this work (a worktree, the local database at 0047):
 | 6 | Test isolation: a production-engine test left an engine open and broke `test_analytics_background` when run before it | `test_read_only_and_endpoints.py::test_production_read_only_session_is_read_only` closes it (1 error before, 16 passed after) | PASS | see `README.md` |
 | 6 | The transient `get_setup_status` −32603 seen once | Staging logs, read-only (Railway CLI by the staging IDs), retained 2026-12-13 10:45 → 2026-12-20 08:10 UTC, 271 records. `get_setup_status` was called 8 times, all `ok` (178–307 ms). There is no error or warning record, no HTTP 5xx, and no failed tool call except 3 input validations. The Dec 20 connection called it once (01:57:51 UTC, ok) and no retry reached the server. No failure is recorded on the server, so the cause is not determined and is not inferred. Locally, the smoke calls it repeatedly without an error | UNKNOWN (cause) | — |
 | 6 | Earlier calendar addresses keep working | Failed before, on staging 2.11.0: on Dec 18 at 10:11–10:12 UTC, five reads of `ui://mita/financial-calendar-v5.html` failed with "Unknown resource" (JSON-RPC −32602, HTTP 400) for a ChatGPT client holding the earlier address. On the candidate, the smoke lists v8, v7 and v5, and reads the current component from both earlier addresses | PASS (local) | — |
-| 6 | Real ChatGPT web and iOS | needs the candidate on staging | BLOCKED | — |
+| 6 | Real ChatGPT web and iOS | The owner made a new account from zero on staging 2.12.0, answered the questions, saved a budget and saw the suggestions in the calendar (brief of 2026-12-22). The full script and an iPhone are not recorded | PARTLY | — |
 
 ## 0b. Independent review of `70f4085b` (2026-12-21)
 
@@ -143,16 +141,16 @@ Before and after figures, root causes and changed files are in
 
 | Check | Evidence | Local | CI | ChatGPT |
 |---|---|---|---|---|
-| Each setup topic on its own (unknown / partial / none / answered / skipped); one bill never completes setup; an old plan never hides questions | `test_setup_state_matrix.py`, `test_release_212_defects.py::test_an_old_plan_is_not_a_finished_setup` | PASS | PASS | BLOCKED |
-| Clean first session, partial profile, returning user, reconnect | `test_setup_state_matrix.py::test_through_the_tools_and_across_a_reconnect`; smoke (reconnect) | PASS | PASS | BLOCKED |
+| Each setup topic on its own (unknown / partial / none / answered / skipped); one bill never completes setup; an old plan never hides questions | `test_setup_state_matrix.py`, `test_release_212_defects.py::test_an_old_plan_is_not_a_finished_setup` | PASS | PASS | NOT RECORDED |
+| Clean first session, partial profile, returning user, reconnect | `test_setup_state_matrix.py::test_through_the_tools_and_across_a_reconnect`; smoke (reconnect) | PASS | PASS | NOT RECORDED |
 | Direct remote MCP (real OAuth sign-up over HTTP) | `smoke_release_212.py` against a local server: 173/173 | PASS | — | — |
 | Packaged plugin | `build_plugin.py --check`, `test_plugin_package.py` | PASS | PASS | — |
-| Showing saves nothing; save once, show once; never a ChatGPT-made calendar; on a render failure read again, never write again | server instructions + skill (`test_tool_contract.py::test_showing_the_calendar_is_never_a_yes_and_a_save_shows_it_once`, added 2026-12-19: no test pinned them before); reads write nothing (`::test_a_read_writes_nothing_and_is_deterministic`); writes replay by idempotency key | PASS (texts, tools) | PASS | BLOCKED |
-| en-US throughout (sign-in page, component, texts, USD examples) | `test_auth_ui.py`, rendered tests, `test_plugin_package.py` | PASS | PASS | BLOCKED |
-| Active periods, 320 / 390 px and desktop, light and dark, export, axe | rendered `test_the_calendar_draws_periods_apart_from_amounts`; in USD for a California household `test_a_us_household_sees_dollars_and_us_dates` (a component forced to EUR fails it) | PASS | PASS | BLOCKED |
-| Empty states, filters, export | rendered `test_the_rendered_calendar_keeps_activity_and_guidance_apart` | PASS | PASS | BLOCKED |
-| Focus date, two calendars in one chat, an earlier (cached) template | rendered `test_two_calendars_a_date_asked_about_and_an_earlier_template`; `test_calendar.py` (v7 / v5 addresses) | PASS | PASS (until `17510264` the earlier-template render was skipped in CI's shallow clone; the final commit fetches `38a3e6f` and requires it) | BLOCKED |
-| Real iOS | browser emulation does not prove it | — | — | BLOCKED |
+| Showing saves nothing; save once, show once; never a ChatGPT-made calendar; on a render failure read again, never write again | server instructions + skill (`test_tool_contract.py::test_showing_the_calendar_is_never_a_yes_and_a_save_shows_it_once`, added 2026-12-19: no test pinned them before); reads write nothing (`::test_a_read_writes_nothing_and_is_deterministic`); writes replay by idempotency key | PASS (texts, tools) | PASS | NOT RECORDED |
+| en-US throughout (sign-in page, component, texts, USD examples) | `test_auth_ui.py`, rendered tests, `test_plugin_package.py` | PASS | PASS | NOT RECORDED |
+| Active periods, 320 / 390 px and desktop, light and dark, export, axe | rendered `test_the_calendar_draws_periods_apart_from_amounts`; in USD for a California household `test_a_us_household_sees_dollars_and_us_dates` (a component forced to EUR fails it) | PASS | PASS | NOT RECORDED |
+| Empty states, filters, export | rendered `test_the_rendered_calendar_keeps_activity_and_guidance_apart` | PASS | PASS | NOT RECORDED |
+| Focus date, two calendars in one chat, an earlier (cached) template | rendered `test_two_calendars_a_date_asked_about_and_an_earlier_template`; `test_calendar.py` (v7 / v5 addresses) | PASS | PASS (until `17510264` the earlier-template render was skipped in CI's shallow clone; the final commit fetches `38a3e6f` and requires it) | NOT RECORDED |
+| Real iOS | browser emulation does not prove it | — | — | NOT RUN |
 
 Screenshots (fictional data, not ChatGPT): `../review/calendar-v8/`.
 
@@ -160,8 +158,8 @@ Screenshots (fictional data, not ChatGPT): `../review/calendar-v8/`.
 
 | Check | Evidence | Status |
 |---|---|---|
-| Provenance on staging (read-only) | key registration refused; nothing read | BLOCKED → verdict **UNKNOWN** (`rent-700.md`) |
-| `review_recurring_expense` / `apply_recurring_expense_review`: not_mine, stop_from, change_from, corrections, undo, retries, stale reviews, linked payments, two users | `test_obligation_review.py` (8 tests); smoke 173/173 locally | PASS local + CI; staging BLOCKED |
+| Provenance on staging (read-only) | nothing read | NOT RUN → verdict **UNKNOWN** (`rent-700.md`) |
+| `review_recurring_expense` / `apply_recurring_expense_review`: not_mine, stop_from, change_from, corrections, undo, retries, stale reviews, linked payments, two users | `test_obligation_review.py` (8 tests); smoke 173/173 locally | PASS local + CI; staging: NOT RECORDED |
 | The saved plan's reserve shown until a corrected plan is saved | `::test_not_mine_keeps_the_saved_reserve_until_a_corrected_plan` | PASS |
 | A disputed payment never counted as paid | same, and `::test_a_partial_payment_stays_paid_after_a_denial` | PASS |
 
@@ -172,10 +170,10 @@ Screenshots (fictional data, not ChatGPT): `../review/calendar-v8/`.
 | The ten defects reproduced first | `defects.md`: 10 failed on `10df1ea`, pass on the branch | PASS |
 | Full `tests_mcp` with rendered checks after all edits | `README.md` (counts) | PASS |
 | CI | `README.md` (runs) | PASS |
-| Backup, rollback rehearsal, migration 0047, grants | `staging-preflight.md` | BLOCKED (no access) |
-| Deploy; SHA, `/health`, serverInfo, tools/list, resources/list, schema revision, widget URI, HTML fingerprint | `build_fingerprint.py` (local: MATCH; staging: every field DIFF — 2.11.0) | BLOCKED |
-| The four new tools, calendar, onboarding, lifecycle, isolation, reconnect through real MCP | `smoke_release_212.py` 173/173 against a local server | PASS local; staging BLOCKED |
-| Real ChatGPT web and iOS | needs 2.12.0 on staging | BLOCKED (`owner-steps.md`) |
+| Backup, rollback rehearsal, migration 0047, grants | 0047 is applied (`/health` schema 0047, and it is ok only when `mita_mcp` can see every table and column it needs). No record of the backup or of a rollback rehearsal on staging | PASS (0047, grants); NOT RECORDED (backup) |
+| Deploy; SHA, `/health`, serverInfo, tools/list, resources/list, schema revision, widget URI, HTML fingerprint | `build_fingerprint.py` against staging, 2026-12-22: MATCH | PASS |
+| The four new tools, calendar, onboarding, lifecycle, isolation, reconnect through real MCP | `smoke_release_212.py` 173/173 against a local server | PASS local; staging: NOT RECORDED |
+| Real ChatGPT web and iOS | the owner's own run (row 6 of §0); the script of 2.13 is `../release-2.13/owner-steps.md` | PARTLY |
 
 ## 7. Report and release decision
 

@@ -1,5 +1,21 @@
 # MITA 2.12.0 — rollback (staging; production is untouched)
 
+> **From 2.13.0 back to 2.12.0 (since 2026-12-22):** re-pin
+> `e17c252d949e91d646e8c62d935b3c81a550b32e`. The schema is the same, 0047:
+> no database step, never a downgrade. After it `/health` says 2.12.0 and the
+> calendar's address is `…-v8.html` again, so refresh the connector
+> (Settings → Apps → MITA → Refresh). 2.13's two marks in
+> `daily_plan.plan_json` (the day a schedule began, "only this month") are
+> ignored by 2.12.0: a line kept for one month only then continues in the
+> next month's plan, as it did before.
+>
+> Rehearsed on 2026-12-22 on local servers with one database and a fictional
+> account: a month saved by 2.13.0 with both marks was read by 2.12.0 with
+> the same money on every line, an expense was recorded and deleted there,
+> and 2.13.0 then read the same figures again (62 checks).
+>
+> The rest of this file is the way back from 2.12.0 to 2.11.0.
+
 Staging: project `mita-mcp-staging` (`497476f2-…`), environment `staging`
 (`0f67cf7a-…`), service `mita-mcp-staging` (`833466fc-…`). The working
 directory is linked to PRODUCTION: always name the staging project,

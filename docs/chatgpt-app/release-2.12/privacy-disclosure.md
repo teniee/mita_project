@@ -7,6 +7,11 @@ owner adapts the wording and publishes it before any submission
 (`openai-recheck-2026-12-19.md`, "Data minimization": "disclose both in the
 privacy policy").
 
+> **2.13.0 (2026-12-22) adds no new kind of data.** Two marks are kept inside
+> the saved monthly plan: the day a budget's schedule began, and "for this
+> month only" when the user says so. They are part of the budget the policy
+> already covers. The table below is still complete.
+
 ## What is new in 2.12.0 (migration 0047)
 
 | Data | Stored in | Asked when | Used for | Never used for |
