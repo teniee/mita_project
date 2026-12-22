@@ -2011,6 +2011,10 @@ Rules:
     the same build. Prove that with `build_fingerprint.py` (equal component,
     tools and instructions SHA-256); never invent a code change to trigger
     CI.
+  - **The scan of the container's log for the amount 42.17 leaves clock times
+    out.** A service that started at 20:01:42.178 failed the end-to-end step
+    (run 51145823912, every test green, nothing leaked). A red check is read
+    in the log before it is run again.
   - Tool descriptions carry placeholders, never example amounts (the brief's
     own profile — €700 rent — was in them).
   - **The independent review of `70f4085b`** (2026-12-21,

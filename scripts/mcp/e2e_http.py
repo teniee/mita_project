@@ -385,7 +385,9 @@ async def second_phase(args, base: str) -> None:
                 not leaked,
                 f"leaked items: {leaked}",
             )
-            check("logs contain no amounts", "42.17" not in logs)
+            # The time 20:01:42.178 is not the amount 42.17
+            said = re.sub(r"\d\d:\d\d:\d\d\.\d+", "", logs)
+            check("logs contain no amounts", "42.17" not in said)
             # app.core.logging_config prints two plain-text lines at import,
             # before configure_logging() takes over; nothing else may.
             stray = [
