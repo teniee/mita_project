@@ -8,6 +8,9 @@
         "com.openai": {
           "auth": {
             "type": "oauth",
+            "authorizationUrl": "{{MCP_PUBLIC_URL}}/authorize",
+            "tokenUrl": "{{MCP_PUBLIC_URL}}/token",
+            "registrationUrl": "{{MCP_PUBLIC_URL}}/register",
             "client": {
               "mode": "dcr"
             }

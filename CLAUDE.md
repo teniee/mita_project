@@ -2207,9 +2207,13 @@ Rules:
   rules (`docs/chatgpt-app/openai-compliance-2026-10-27.md`): category list,
   brand contrast, one-line fields, release notes and demo URL, no reviewer
   credentials, screenshot format, and `mcp.json` declaring
-  `extensions["com.openai"].auth = {"type": "oauth", "client": {"mode":
-  "dcr"}}` (the portal reads auth from it; the portable schema does not model
-  the extension, so the validator strips it before the schema check). The
+  `extensions["com.openai"].auth`: `"type": "oauth"`, `"client": {"mode":
+  "dcr"}` and the three addresses `authorizationUrl`, `tokenUrl` and
+  `registrationUrl` (`/authorize`, `/token`, `/register` of the server's own
+  host). Without the addresses OpenAI refuses the ZIP
+  (`mcp_auth_incomplete`), although the server publishes them; the package
+  lacked them until 2.13.1. The portable schema does not model the
+  extension, so the validator strips it before the schema check. The
   listing never mentions pricing, trials or Premium, and never promises
   records "in the MITA app" while the app is not in the stores (tested).
   `tests_mcp/golden_prompts.json` (en/ru/bg,

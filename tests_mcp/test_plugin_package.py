@@ -9,6 +9,7 @@ from pathlib import Path
 import pytest
 
 from app.mcp.tools.calendar import SHOW_DESCRIPTION
+from tests_mcp.conftest import PUBLIC_URL
 
 ROOT = Path(__file__).resolve().parents[1]
 spec = importlib.util.spec_from_file_location(
@@ -18,8 +19,8 @@ build_plugin = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(build_plugin)
 
 
-def _docs():
-    values = build_plugin.CHECK_VALUES
+def _docs(**changed):
+    values = {**build_plugin.CHECK_VALUES, **changed}
     plugin = json.loads(
         build_plugin.render(
             (build_plugin.PLUGIN_DIR / "plugin.template.json").read_text(), values
@@ -31,6 +32,11 @@ def _docs():
         )
     )
     return plugin, mcp
+
+
+def _auth(package):
+    server = package["mcpServers"]["mita-finance"]
+    return server["extensions"]["com.openai"]["auth"]
 
 
 def test_package_is_valid():
@@ -46,14 +52,22 @@ def test_listing_states_mita_cannot_move_money():
     )
 
 
-def test_mcp_json_declares_oauth_with_dynamic_client_registration():
-    """The portal reads the server's authentication from mcp.json
-    (developers.openai.com/plugins/deploy/submission, "Configure
-    authentication for submission"); MITA's authorization server offers DCR."""
-    _, mcp = _docs()
-    server = mcp["mcpServers"]["mita-finance"]
-    assert server["extensions"]["com.openai"]["auth"] == {
+async def test_the_package_names_the_sign_in_addresses_the_service_publishes(mcp):
+    """The portal reads the server's authentication from mcp.json. For DCR it
+    requires the three addresses "even if your provider publishes discovery
+    metadata" and refuses the ZIP without them (``mcp_auth_incomplete``;
+    developers.openai.com/plugins/deploy/submission, "Configure authentication
+    for submission"). Until 2.13.0 the package named only the mode. They are
+    compared with what MITA's authorization server itself publishes."""
+    async with mcp.http() as http:
+        published = (await http.get("/.well-known/oauth-authorization-server")).json()
+    _, package = _docs(MCP_PUBLIC_URL=PUBLIC_URL)
+    assert package["mcpServers"]["mita-finance"]["url"] == f"{PUBLIC_URL}/mcp"
+    assert _auth(package) == {
         "type": "oauth",
+        "authorizationUrl": published["authorization_endpoint"],
+        "tokenUrl": published["token_endpoint"],
+        "registrationUrl": published["registration_endpoint"],
         "client": {"mode": "dcr"},
     }
 
@@ -259,6 +273,23 @@ def test_test_cases_reference_only_published_tools():
                 headers={"Authorization": "Bearer x"}
             ),
             "headers",
+        ),
+        (lambda p, m: _auth(m).pop("authorizationUrl"), "authorizationUrl"),
+        (lambda p, m: _auth(m).pop("tokenUrl"), "tokenUrl"),
+        (lambda p, m: _auth(m).pop("registrationUrl"), "registrationUrl"),
+        (
+            lambda p, m: _auth(m).update(tokenUrl="http://mcp.example.invalid/token"),
+            "tokenUrl",
+        ),
+        (
+            lambda p, m: _auth(m).update(tokenUrl="https://elsewhere.invalid/token"),
+            "tokenUrl",
+        ),
+        (
+            lambda p, m: _auth(m).update(
+                registrationUrl="https://u:p@mcp.example.invalid/register"
+            ),
+            "registrationUrl",
         ),
     ],
 )
