@@ -2209,6 +2209,15 @@ Rules:
     Proposals A, B (both touch the mobile app's ledger) and C (the driver's
     statement memory, half the trips of every call) wait for the owner. Never
     slip one into another change.
+- **Launch privacy fixes (owner's third brief of 2026-12-22; branch
+  `feat/launch-privacy-fixes`, on top of the package upgrades, no migration).**
+  Found while the privacy policy was written against the code. Rules:
+  - **An invitation link never says whose it is.** `GET
+    /api/waitlist/status/{ref_code}` is public and the code is in the link
+    people pass around; it answered with the sender's e-mail address. The
+    waitlist's log lines name the entry, never the address. Nothing is ever
+    added there that identifies the person
+    (`app/tests/test_waitlist_privacy.py`).
 - **One display name per category** (`app/mcp/categories.py`): every result
   carries `category_label`; budget status and the forecast put an expense
   category on its paired plan bucket's line ("Fuel" = `transport gas` +

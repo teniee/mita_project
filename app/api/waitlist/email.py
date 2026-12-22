@@ -51,7 +51,12 @@ async def send_waitlist_confirmation(
             html_content=html,
         )
     except Exception as e:
-        logger.warning(f"Waitlist confirmation email failed for {entry.email}: {e}")
+        # Never the address: this line is written whenever a mail cannot be sent
+        logger.warning(
+            "Waitlist confirmation email failed for entry %s: %s",
+            entry.id,
+            type(e).__name__,
+        )
 
 
 async def send_referrer_notification(ref_code: str, db: AsyncSession):
@@ -87,4 +92,4 @@ async def send_referrer_notification(ref_code: str, db: AsyncSession):
             html_content=html,
         )
     except Exception as e:
-        logger.warning(f"Referrer notification failed for {ref_code}: {e}")
+        logger.warning("Referrer notification failed: %s", type(e).__name__)
