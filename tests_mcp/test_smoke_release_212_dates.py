@@ -91,6 +91,7 @@ async def test_the_smoke_holds_on_this_run_date(mcp, seed, checks, day):
     x = smoke.expectations(today)
     refs = await smoke.bills(s, x)
     await smoke.us_amounts_and_save(s, x)
+    await smoke.a_schedule_alone_is_named(s)
     await smoke.current_periods(s, x)
     await smoke.expense_lifecycle(s, x)
     await smoke.next_month_periods(s, x)

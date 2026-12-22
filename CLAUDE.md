@@ -2115,6 +2115,12 @@ Rules:
     - Tests: `tests_mcp/test_calendar_v9_rendering.py`; in
       `test_calendar_rendering.py` a folded list is opened (`unfolded`) before
       it is read.
+  - The release smoke (`scripts/mcp/smoke_release_212.py`, 2.12 and 2.13)
+    also checks a schedule change named without blaming a bill, the lines a
+    new month continues and the refusal 5,200 / 5,000 / 500 → 300.00 over.
+    The calendar harness (`calendar_widget_review.py --axe`) reads averages
+    with `include_averages`; run it before every release, not only the tests:
+    it had not run since 2.11 and still expected them by default.
 - **One display name per category** (`app/mcp/categories.py`): every result
   carries `category_label`; budget status and the forecast put an expense
   category on its paired plan bucket's line ("Fuel" = `transport gas` +

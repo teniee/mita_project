@@ -642,9 +642,13 @@ def _review(args, mcp: McpBridge, out: Path, today: date) -> None:
         "render tool: the model gets a short view, the component the month",
         "days" not in view and len(payload["month"]["days"]) == len(month_data["days"]),
     )
+    # averages are given only on request (2.12); the component's own data keeps
+    # them for its "Daily average" switch, off by default
+    averaged = mcp.ok("get_calendar_month", {"include_averages": True})
     check(
         "render tool and data tool agree",
-        payload["month"]["summary"] == month_data["summary"] == view["summary"],
+        view["summary"] == month_data["summary"]
+        and payload["month"]["summary"] == averaged["structuredContent"]["summary"],
     )
     resource = mcp.resource(CALENDAR_URI)
     content = resource["contents"][0]

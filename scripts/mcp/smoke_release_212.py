@@ -32,6 +32,11 @@ through the public endpoints:
   linked payment is never orphaned by stop_from, correct, undo, never shown
   as paid; another user can neither find the payment nor use the review;
 * no plan and 360.00 spent: 360.00 spent, nothing "left", no false deficit;
+* 2.13: Fuel four times a month instead of no dates is named as that, with its
+  amount unchanged and no bill blamed; the next month names the line it
+  continues, and asks what the amount was for only when the plan began after
+  the month's first week; 5,200.00 a month, a 5,000.00 payment and a goal of
+  500.00 are refused, 300.00 over, with the goal unchanged;
 * a new connection (reconnect) sees the same answer.
 
 Valid on any run date (owner brief 2026-12-20, §6): every figure that
@@ -515,6 +520,35 @@ async def us_amounts_and_save(s: Session, x: Expect) -> dict:
     return draft
 
 
+async def a_schedule_alone_is_named(s: Session) -> None:
+    """2.13: when only WHEN money is spent changes, the preview names the line
+    and what differs; it never puts it down to a bill whose dates are the
+    same. Nothing is saved."""
+    pattern = {
+        "line": "Fuel",
+        "kind": "planned",
+        "frequency": "times_per_month",
+        "times_per_month": 4,
+    }
+    draft = await s.call("preview_monthly_budget", {"spending_patterns": [pattern]})
+    changes = draft["schedule_changes"]
+    said = " ".join(c["summary"] for c in changes)
+    check(
+        "a new schedule is named: Fuel, four times a month, still 200.00",
+        [(c["category"], c["amount"], c["amount_unchanged"]) for c in changes]
+        == [(FUEL_LINE, "200.00", True)]
+        and draft["changes"] == []
+        and "4 times a month" in said,
+        str((changes, draft["changes"]))[:300],
+    )
+    told = [w for w in draft["warnings"] if "Fuel" in w]
+    check(
+        "no bill is blamed for it",
+        not re.search(r"\bbills?\b|due date", " ".join([said, *told]).lower()),
+        str(told)[:300],
+    )
+
+
 async def current_periods(s: Session, x: Expect) -> None:
     today = x.today
     month = await s.call("get_calendar_month")
@@ -687,6 +721,18 @@ async def next_month_periods(s: Session, x: Expect) -> None:
         )
     ]
     target = {"year": jan.year, "month": jan.month}
+    carried = (
+        await s.call("preview_monthly_budget", {"month": f"{jan.year}-{jan.month:02d}"})
+    )["carried_over"]
+    late = x.today.day > 7  # the plan began after its month's first week
+    check(
+        "next month names the line it continues, asked about only when unclear",
+        [(c["category"], c["amount"], c["reading"]) for c in carried["lines"]]
+        == [(FUEL_LINE, "200.00", "unclear" if late else "monthly_limit")]
+        and carried["plan_began"] == (x.today.isoformat() if late else None)
+        and bool(carried["question"]) == late,
+        str(carried)[:300],
+    )
     draft = await s.call(
         "preview_monthly_budget",
         {"month": f"{jan.year}-{jan.month:02d}", "budget_lines": [FUEL]},
@@ -952,6 +998,44 @@ async def isolation(s: Session, refs: Dict[str, str], review_token: str) -> None
         "another user's list holds only their own two expenses",
         sorted(t["amount"] for t in mine["transactions"]) == ["160.00", "200.00"],
     )
+    await a_goal_is_never_lowered(s, today)
+
+
+async def a_goal_is_never_lowered(s: Session, today: date) -> None:
+    """5,200.00 a month, a 5,000.00 payment due this month, a goal of 500.00 and
+    no lines of the user's own: refused, the goal as stated, nothing saved."""
+    await s.call(
+        "update_financial_profile",
+        {"monthly_net_income": "5200.00", "monthly_savings_target": "500.00"},
+    )
+    await s.call(
+        "add_recurring_expense",
+        {
+            "name": "Mortgage",
+            "amount": "5000.00",
+            "category": "mortgage",
+            "recurrence": "monthly",
+            "day_of_month": today.day,
+            "idempotency_key": key(),
+        },
+    )
+    result = await s.call("preview_monthly_budget", {}, ok=False)
+    details = ((result.structured_content or {}).get("error") or {}).get("details")
+    check(
+        "5,200 a month, 5,000 of bills and a goal of 500 are refused, 300.00 over",
+        result.is_error
+        and (details or {}).get("reason") == "plan_exceeds_income"
+        and "300.00" in result.content[0].text,
+        str(details)[:300],
+    )
+    status = await s.call("get_setup_status")
+    now = await s.call("get_spending_now")
+    check(
+        "the goal is still 500.00 and nothing was saved",
+        "'monthly_savings_target': '500.00'" in str(status)
+        and now["plan_status"] == "not_generated",
+        str(now["plan_status"]),
+    )
 
 
 async def run(base: str, expect_commit: Optional[str], database_url: Optional[str]):
@@ -975,6 +1059,7 @@ async def run(base: str, expect_commit: Optional[str], database_url: Optional[st
             )
             refs = await bills(s, x)
             await us_amounts_and_save(s, x)
+            await a_schedule_alone_is_named(s)
             await current_periods(s, x)
             await expense_lifecycle(s, x)
             await next_month_periods(s, x)
