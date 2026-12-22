@@ -2226,6 +2226,13 @@ Rules:
     (the route still gives its usual answer). Set it only together with a page
     that works. The mail templates still name `mita.finance` in plain links:
     owner item (`app/tests/test_password_reset_link.py`).
+  - **What the policy promises and only support can do** is
+    `scripts/mcp/answer_request.py` (`copy`, `password`, `waitlist`), beside
+    `delete_account.py`, until the app is released. The copy
+    (`app/services/account_export.py`) reads the tables from the database as
+    the deletion does, so a new table is in it by itself, and leaves out every
+    column that is a secret or its digest. The address is typed, never an
+    argument and never printed (`app/tests/test_support_requests.py`).
 - **One display name per category** (`app/mcp/categories.py`): every result
   carries `category_label`; budget status and the forecast put an expense
   category on its paired plan bucket's line ("Fuel" = `transport gas` +
