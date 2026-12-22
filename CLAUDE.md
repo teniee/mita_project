@@ -2095,7 +2095,15 @@ Rules:
       `_WORDMARK_PATH`; tested), as are the plugin icons.
     - **Nothing is cut.** A name wraps, a sum moves under a name with no room,
       a cell's amounts shrink as one (floor 8 px): `fitText`. On v8 a long
-      name made a 320 px page 452 px wide.
+      name made a 320 px page 452 px wide. The layout follows what is
+      MEASURED, never a font's usual width: the host draws the component with
+      its own system font, and Linux's is a fifth wider than Apple's (CI run
+      50962160767 failed on it, no run on a Mac did).
+      `test_a_wider_host_font_cuts_nothing` asks for Verdana by name.
+    - **A month loaded again reads its expenses again** (`setPayload` drops
+      `state.tx`). Before, in v8 too, an expense recorded in the chat was in the
+      amounts and missing from the list behind them
+      (`test_two_calendars_in_one_chat_do_not_mix`).
     - **A refusal shows MITA's sentence or the component's**, never a
       validator's text or an address (`errorText`).
     - **Open calendar: each purchase once.** "Recorded spending" has one row

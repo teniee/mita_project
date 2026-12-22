@@ -241,6 +241,9 @@ h1,h2,h3,h4,p,dl,dd,ul{margin:0}
 .prows .nm{font-weight:650;overflow-wrap:anywhere}
 .prows .amtc{font-weight:650;white-space:nowrap;text-align:right}
 .nw{display:inline-block;white-space:nowrap}
+.wrap .nw{white-space:normal}
+.prows.wide li{grid-template-columns:minmax(0,1fr)}
+.prows.wide .amtc{text-align:left;white-space:normal;overflow-wrap:anywhere}
 .prows .sub{grid-column:1/-1;font-size:12.5px;line-height:1.45;color:var(--color-text-secondary)}
 /* the same rows with their budget's tile, where budgets are listed together */
 .prows.tiled{gap:0}
@@ -273,6 +276,7 @@ h1,h2,h3,h4,p,dl,dd,ul{margin:0}
 .empty{margin-top:14px;padding:14px;border-radius:var(--border-radius-md);background:var(--surface)}
 .empty h2{font-size:15px}
 .empty p{margin-top:4px}
+.empty .btn{max-width:100%;white-space:normal}
 
 /* --- fullscreen --- */
 .fhead{display:flex;align-items:flex-end;justify-content:space-between;gap:12px;flex-wrap:wrap}
@@ -390,6 +394,7 @@ h1,h2,h3,h4,p,dl,dd,ul{margin:0}
 .breakdown{margin-top:14px;padding:16px;border-radius:var(--border-radius-xl);background:var(--color-background-primary);border:1px solid var(--color-border-secondary);box-shadow:var(--shadow-md)}
 .breakdown h2{font-size:17px}
 .group{margin-top:14px}
+.group h3 .num{text-align:right}
 .group h3{margin:0 0 4px;font-size:13.5px;font-weight:650;color:var(--color-text-secondary);display:flex;justify-content:space-between;gap:8px}
 .line{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:5px 12px;width:calc(100% + 16px);padding:9px 8px;margin:0 -8px;border:0;border-radius:var(--border-radius-md);background:none;text-align:left;cursor:pointer;transition:background-color .15s ease}
 .line:hover{background:var(--color-background-secondary)}
@@ -479,7 +484,8 @@ h1,h2,h3,h4,p,dl,dd,ul{margin:0}
   .app[data-mode=fullscreen]{padding-left:8px;padding-right:8px}
   .calendar{padding:6px}
   .weekdays,.grid{gap:3px}
-  .cell .dn{flex-wrap:wrap;gap:3px}
+  .cell .dn{flex-wrap:wrap;gap:6px 3px}
+  .cell.today .n{margin-left:-2px;padding:4px}
   .cell .dn .mark.mper{width:7px}
   .cell .dn .sdot{width:6px;height:6px}
   .kpi{padding:0 5px}
@@ -917,6 +923,9 @@ h1,h2,h3,h4,p,dl,dd,ul{margin:0}
     state.payload = payload;
     state.view = view || { focus: null, category: null };
     var month = payload.month;
+    // the expenses behind a month are read again with it: one recorded in the
+    // chat meanwhile is in the amounts and in the list, or in neither
+    delete state.tx[monthKey(month)];
     var lineKeys = month.categories.map(function (c) { return c.category; });
     state.filter = view && view.category && lineKeys.indexOf(view.category) !== -1 ? view.category : null;
     var focus = view && view.focus;
@@ -1765,13 +1774,18 @@ h1,h2,h3,h4,p,dl,dd,ul{margin:0}
       if (clipped(boxes[k], "dt, dd")) boxes[k].classList.add("stack");
       if (boxes[k].classList.contains("tiles") && clipped(boxes[k], "dt, dd")) boxes[k].classList.add("single");
     }
-    // a long name beside a large sum: the sum goes under the name, whole
-    var lists = scope.querySelectorAll(".srows, .prows.tiled, .lines");
+    // a long name beside a large sum: the sum goes under the name, whole. A
+    // period's dates stay on one line while they fit (the host's font may be
+    // wider than the one this was drawn with), and break between them if not.
+    var lists = scope.querySelectorAll(".srows, .prows, .lines");
     for (var q = 0; q < lists.length; q++) {
       // the room a name has: 96 px, and in a category's line its icon beside it
       var room = lists[q].classList.contains("lines") ? 124 : 96;
-      var words = lists[q].querySelectorAll(".words, .prows .nm, .line .nm");
-      for (var w = 0; w < words.length; w++) if (words[w].clientWidth > 0 && words[w].clientWidth < room) { lists[q].classList.add("wide"); break; }
+      var words = lists[q].querySelectorAll(".words, li>.nm, .line .nm");
+      var narrow = false;
+      for (var w = 0; w < words.length; w++) if (words[w].clientWidth > 0 && words[w].clientWidth < room) { narrow = true; break; }
+      if (narrow || clipped(lists[q], ".nm, .words")) lists[q].classList.add("wide");
+      if (clipped(lists[q], ".nm, .words")) lists[q].classList.add("wrap");
     }
     var rows = scope.querySelectorAll(".actions");
     for (var r = 0; r < rows.length; r++) {

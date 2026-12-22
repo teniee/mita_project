@@ -35,6 +35,7 @@ from tests_mcp.test_calendar_rendering import (
     no_console_error,
     page_text,
     text_of,
+    unfolded,
     wait_title,
 )
 
@@ -278,6 +279,12 @@ CLIPPED = """() => [...document.querySelectorAll('body *')].filter(n => {
   if (![...n.childNodes].some(c => c.nodeType === 3 && c.textContent.trim())) return false;
   return getComputedStyle(n).display !== 'inline' && n.scrollWidth > n.clientWidth + 1;
 }).map(n => [n.className, n.textContent.trim().slice(0, 40), n.scrollWidth, n.clientWidth])"""
+# A mark never lies over its date's number, nor over another mark.
+OVERLAPS = """() => [...document.querySelectorAll('.cell .dn, .mini .mcell')].filter(c => {
+  const r = [...c.querySelectorAll('.n, b, .mark, .sdot')].filter(n => n.offsetParent).map(n => n.getBoundingClientRect());
+  return r.some((a, i) => r.slice(i + 1).some(b => a.left < b.right - 0.5 && b.left < a.right - 0.5
+    && a.top < b.bottom - 0.5 && b.top < a.bottom - 0.5));
+}).map(c => c.textContent.trim())"""
 DAY = """() => {
   const box = document.getElementById('inline-day');
   if (!box) return null;
@@ -300,12 +307,14 @@ def groups(host, root: str = "#today-suggestions") -> List[dict]:
     return host.frame.evaluate(GROUPS, root)
 
 
-def open_card(harness, engine, bridge, result, width: int, theme="light", input=None):
+def open_card(
+    harness, engine, bridge, result, width: int, theme="light", input=None, html=None
+):
     phone = width < 560
     host = harness.HostPage(
         engine,
         bridge,
-        calendar_html(),
+        html or calendar_html(),
         result,
         input or {},
         viewport={"width": width, "height": 844 if phone else 900},
@@ -328,9 +337,12 @@ def fits(harness, host, where: str) -> None:
     assert fit["overflow"] <= 0 and not fit["cut"], (where, fit)
     assert host.frame.evaluate(CLIPPED) == [], where
     assert host.frame.evaluate(DASHED) == [], where
+    assert host.frame.evaluate(OVERLAPS) == [], where
 
 
-def each(harness, bridge, result, look, *, widths=WIDTHS, themes=("light", "dark")):
+def each(
+    harness, bridge, result, look, *, widths=WIDTHS, themes=("light", "dark"), html=None
+):
     """``look(host, width, where)`` in both engines, at each width and theme."""
     with sync_playwright() as p:
         engines = {name: getattr(p, name).launch() for name in ENGINES}
@@ -338,7 +350,9 @@ def each(harness, bridge, result, look, *, widths=WIDTHS, themes=("light", "dark
             for name, engine in engines.items():
                 for width in widths:
                     for theme in themes:
-                        host = open_card(harness, engine, bridge, result, width, theme)
+                        host = open_card(
+                            harness, engine, bridge, result, width, theme, html=html
+                        )
                         look(host, width, f"{name} {width} {theme}")
                         no_console_error(host)
                         host.close()
@@ -856,6 +870,15 @@ async def test_no_plan_and_a_month_that_does_not_load_are_said(mcp, seed):
     )
 
     failing = Refusing(asyncio.get_running_loop(), m, token)
+    # a tool's own error text can be a validator's, with an address in it: the
+    # component says it in its words
+    raw = await asyncio.to_thread(failing.call, "get_calendar_month")
+    assert raw["isError"] and "validation error" in raw["content"][0]["text"]
+    said_when = {
+        "refused": "MITA could not load that month. Try again in a moment.",
+        "empty": "MITA's calendar data did not arrive for that month. "
+        "Try again in a moment.",
+    }
 
     def errors() -> None:
         with sync_playwright() as p:
@@ -863,13 +886,13 @@ async def test_no_plan_and_a_month_that_does_not_load_are_said(mcp, seed):
             try:
                 host = open_card(harness, webkit, failing, result, 390)
                 open_full(host)
-                for answer in ("refused", "empty"):
+                for answer, sentence in said_when.items():
                     failing.answer = answer
                     host.frame.click("#next-month")
                     host.wait_for("[role=alert]")
                     host.settle(200)
-                    said = text_of(host, "[role=alert]")
-                    assert len(said) > 20 and "undefined" not in said, (answer, said)
+                    said = text_of(host, "[role=alert]").strip()
+                    assert said == sentence, (answer, said)
                     assert "December 2026" in text_of(host, ".fhead .title"), answer
                     assert host.frame.query_selector("#day-2026-12-20"), answer
                     fits(harness, host, f"error, {answer}")
@@ -880,6 +903,255 @@ async def test_no_plan_and_a_month_that_does_not_load_are_said(mcp, seed):
                 webkit.close()
 
     await asyncio.to_thread(errors)
+
+    # what MITA itself refuses with is said word for word
+    await seed.bump_token_version(user)
+    failing = InProcessBridge(asyncio.get_running_loop(), m, token)
+    said_when = {"ended": "Your MITA session has ended. Reconnect MITA to continue."}
+    await asyncio.to_thread(errors)
+
+
+# --- a host with a wider font ---------------------------------------------------------------------
+
+
+async def test_a_wider_host_font_cuts_nothing(mcp, seed):
+    """The host's own font draws the component, and some are a fifth wider
+    than Apple's: in the first CI run of v9 (Linux) a period's dates and "Ask
+    ChatGPT to plan December" ran past their column at 320 px, which no run on
+    a Mac had shown. A wide font asked for by name, on every machine: each
+    state of the card and the open calendar, every list opened, nothing cut,
+    no sideways page, and the month still within the first 600 px at 390."""
+    harness = _harness()
+    own = "--font-sans:ui-sans-serif,"
+    assert calendar_html().count(own) == 1
+    wide = calendar_html().replace(own, "--font-sans:Verdana,'DejaVu Sans',sans-serif,")
+    _user, m, token = await december(mcp, seed, 22)
+    bridge, result = await shown(m, token)
+
+    def look(host, width: int, where: str) -> None:
+        if width == 390:
+            assert host.frame.evaluate(BLOCKS)["grid"][1] <= ON_FIRST_SCREEN, where
+        fits(harness, host, where)
+        host.frame.click("#view-all")
+        host.settle(200)
+        fits(harness, host, where + ", all of them")
+        host.frame.click("#mday-2026-12-22")
+        host.settle(200)
+        unfolded(host, "#app")
+        fits(harness, host, where + ", a day")
+        open_full(host)
+        unfolded(host, "#app")
+        fits(harness, host, where + ", open")
+        keep(host, f"v9-wide-font-{where.replace(' ', '-')}", full=True)
+
+    some = dict(widths=(320, 390, 1280), themes=("light",), html=wide)
+    await asyncio.to_thread(each, harness, bridge, result, look, **some)
+
+    user = await household(mcp, seed, answers=False)
+    bridge, result = await shown(m, m.token(user))
+    assert month_of(result)["plan_status"] == "not_generated"
+
+    def no_plan(host, width: int, where: str) -> None:
+        assert "Ask ChatGPT to plan December" in page_text(host), where
+        fits(harness, host, where + ", no plan")
+
+    some["widths"] = (320,)
+    await asyncio.to_thread(each, harness, bridge, result, no_plan, **some)
+
+
+# --- the open calendar: a date's purchases, two calendars in one chat --------------------------------
+
+RECORDED = """() => [...document.querySelectorAll('#recorded > .rows > li')].map(li => [
+  li.querySelector('.who span span').textContent.trim(),
+  li.querySelector('.amtc').textContent.trim(),
+  (li.querySelector('.what') || {textContent: ''}).textContent.trim()])"""
+
+
+class Listing(InProcessBridge):
+    """The expenses behind the month do not arrive, or not all of them."""
+
+    answer = "refused"
+
+    def call(self, tool: str, args: Optional[dict] = None) -> dict:
+        if tool != "list_transactions":
+            return super().call(tool, args)
+        if self.answer == "refused":
+            return super().call(tool, {**(args or {}), "limit": 100000})
+        got = super().call(tool, args)
+        rows = got["structuredContent"]["transactions"]
+        (one,) = [r for r in rows if r["merchant"] == "Chevron"]
+        rows.remove(one)
+        return got
+
+
+async def test_an_open_date_lists_each_purchase_once(mcp, seed):
+    """The open calendar said a date's spending twice — by category, then the
+    same expenses again — and a "savings set aside on this date" that nobody
+    set aside that day. Now one row per budget, with the expenses behind it by
+    name; a bill's payment under Bills only. If the expenses do not arrive, or
+    do not add up to MITA's figures, the amounts stand alone: no guess."""
+    harness = _harness()
+    more = ((15, "13.70", "Groceries", "Trader Joe's"),)
+    _user, m, token = await december(mcp, seed, 22, more=more)
+    known = await ok(m, token, "get_recurring_expenses")
+    (internet,) = [
+        i for i in known["scheduled_recurring"] if i["merchant"] == "Home internet"
+    ]
+    await spend(
+        m,
+        token,
+        "2026-12-15",
+        "80.00",
+        category="subscriptions",
+        merchant="Comcast",
+        obligation_ref=internet["obligation_ref"],
+    )
+    bridge, result = await shown(m, token)
+    month = month_of(result)
+    of_day = {d["date"]: d for d in month["days"]}
+    by_date: Dict[str, List[tuple]] = {}
+    for day, amount, line, merchant in (*SPENT, *more):
+        by_date.setdefault(f"2026-12-{day:02d}", []).append((line, amount, merchant))
+
+    def detail(host, date: str) -> str:
+        host.frame.click(f"#day-{date}")
+        host.settle(150)
+        return text_of(host, "#day-detail")
+
+    def look(host, width: int, where: str) -> None:
+        open_full(host)
+        host.settle(300)
+        for date, spent in by_date.items():
+            text = detail(host, date)
+            rows = host.frame.evaluate(RECORDED)
+            lines = {line for line, _a, _m in spent}
+            assert {r[0] for r in rows} == lines and len(rows) == len(lines), (
+                where,
+                rows,
+            )
+            for name, amount, words in rows:
+                mine = [(a, who) for line, a, who in spent if line == name]
+                assert amount == dollars(sum(D(a) for a, _who in mine)), (where, rows)
+                said = (
+                    mine[0][1]
+                    if len(mine) == 1
+                    else ", ".join(f"{who} {dollars(a)}" for a, who in reversed(mine))
+                )
+                assert sorted(words.replace(", ", " · ").split(" · ")) == sorted(
+                    said.replace(", ", " · ").split(" · ") + ["from its monthly budget"]
+                ), (where, words)
+            for _line, _amount, merchant in spent:
+                assert text.count(merchant) == 1, (where, date, text)
+            # what is listed is what MITA counted on the date
+            paid = {"2026-12-01": D("1900.00"), "2026-12-15": D("80.00")}.get(date, 0)
+            total = sum(D(r[1].replace("$", "").replace(",", "")) for r in rows)
+            assert total + paid == D(of_day[date]["spent"]), (where, date, rows)
+        # a payment is the bill's, once: not a purchase of its category too
+        text = detail(host, "2026-12-15")
+        assert text.count("Comcast") == 1 and text.count("Home internet") == 1, text
+        assert "Bills recorded on this date" in text, (where, text)
+        rent = detail(host, "2026-12-01")
+        assert host.frame.evaluate(RECORDED) == [], (where, rent)
+        assert "Bills due on this date" in rent and "$1,900.00" in rent, (where, rent)
+        # savings are the month's; no date holds a share of them
+        for date in ("2026-12-15", "2026-12-20", "2026-12-24"):
+            assert "avings" not in detail(host, date), (where, date)
+        fits(harness, host, where)
+
+    some = dict(widths=(390, 1280), themes=("light",))
+    await asyncio.to_thread(each, harness, bridge, result, look, **some)
+
+    partial = Listing(asyncio.get_running_loop(), m, token)
+
+    def without(host, width: int, where: str) -> None:
+        open_full(host)
+        host.settle(300)
+        text = detail(host, "2026-12-15")
+        rows = host.frame.evaluate(RECORDED)
+        assert sorted(rows) == [
+            ["Fuel", "$38.20", "from its monthly budget"],
+            ["Groceries", "$75.10", "from its monthly budget"],
+        ], (where, rows)
+        assert "Safeway" not in text and "Comcast" not in text, (where, text)
+        if partial.answer == "refused":
+            assert "What did I spend on Dec 15?" in text, (where, text)
+            assert host.frame.query_selector("#date-expenses") is None, where
+        else:
+            assert "3 expenses on this date" in text, (where, text)
+            listed = unfolded(host, "#recorded")
+            assert "Safeway" in listed and "Comcast" in listed, (where, listed)
+        fits(harness, host, where)
+
+    some["widths"] = (390,)
+    for partial.answer in ("refused", "one missing"):
+        await asyncio.to_thread(each, harness, partial, result, without, **some)
+
+
+async def test_two_calendars_in_one_chat_do_not_mix(mcp, seed):
+    """Two calendars of the same month stay open in a chat. Each keeps its own
+    date and month; an expense recorded after them is in a new calendar at
+    once and in an old one as soon as it loads the month again — its amounts
+    and the expenses behind them together."""
+    harness = _harness()
+    _user, m, token = await december(mcp, seed, 22)
+    bridge, result = await shown(m, token)
+    left = month_of(result)["summary"]["left_to_spend"]
+    loop = asyncio.get_running_loop()
+
+    def record() -> dict:
+        said = dict(budget_line="Fuel", merchant="Arco")
+        asyncio.run_coroutine_threadsafe(
+            spend(m, token, "2026-12-22", "45.00", **said), loop
+        ).result(60)
+        return bridge.call("show_financial_calendar", {})
+
+    def run() -> None:
+        with sync_playwright() as p:
+            for name in ENGINES:
+                engine = getattr(p, name).launch()
+                first = open_card(harness, engine, bridge, result, 390)
+                second = open_card(harness, engine, bridge, result, 390)
+                first.frame.click("#mday-2026-12-15")
+                second.frame.click("#mday-2026-12-28")
+                first.settle(200)
+                assert "$38.20" in text_of(first, "#inline-day"), name
+                assert "Home internet" in text_of(second, "#inline-day"), name
+                open_full(first)
+                first.frame.click("#day-2026-12-22")
+                first.settle(300)
+                assert "Arco" not in text_of(first, "#day-detail"), name
+                before = text_of(first, "#money-available")
+                # recorded in the chat; a calendar shown now has it
+                now = record()
+                fresh = month_of(now)["summary"]["left_to_spend"]
+                third = open_card(harness, engine, bridge, now, 390)
+                assert text_of(third, "#money-available") == dollars(fresh), name
+                # the open ones are not changed behind the user's back …
+                assert text_of(first, "#money-available") == before, name
+                assert text_of(second, "#money-available") == before, name
+                # … and are right once the month is loaded again
+                first.frame.click("#next-month")
+                wait_title(first, "January 2027")
+                first.frame.click("#this-month")
+                wait_title(first, "December 2026")
+                first.frame.click("#day-2026-12-22")
+                first.settle(400)
+                assert text_of(first, "#money-available") == dollars(fresh), name
+                (fuel,) = [r for r in first.frame.evaluate(RECORDED) if r[0] == "Fuel"]
+                assert "Arco" in fuel[2], (name, fuel)
+                assert first.frame.query_selector("#date-expenses") is None, name
+                # the second kept its own date
+                assert "Home internet" in text_of(second, "#inline-day"), name
+                for host in (first, second, third):
+                    fits(harness, host, name)
+                    no_console_error(host)
+                    host.close()
+                engine.close()
+
+    await asyncio.to_thread(run)
+    after = month_of(await asyncio.to_thread(bridge.call, "show_financial_calendar"))
+    spent = D(left) - D(after["summary"]["left_to_spend"])
+    assert spent == D("45.00") * len(ENGINES)
 
 
 # --- six weeks, large sums, long names -----------------------------------------------------------

@@ -311,7 +311,7 @@ HOST_HTML = """<!doctype html>
 :root{color-scheme:light;--bg:#f4f4f2;--ink:#0d0d0d;--ink2:#5d5d5a;--card:#fff;--line:rgba(0,0,0,.1)}
 :root[data-theme=dark]{color-scheme:dark;--bg:#181818;--ink:#f2f2f0;--ink2:#a9a8a2;--card:#212121;--line:rgba(255,255,255,.12)}
 *{box-sizing:border-box}html,body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.45 ui-sans-serif,system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
-.label{position:fixed;top:0;left:0;right:0;z-index:20;padding:4px 10px;font-size:11px;font-weight:600;letter-spacing:.02em;color:#7a6200;background:#fff4c7;text-align:center}
+.label{position:fixed;top:0;left:0;right:0;z-index:20;pointer-events:none;padding:4px 10px;font-size:11px;font-weight:600;letter-spacing:.02em;color:#7a6200;background:#fff4c7;text-align:center}
 .chat{max-width:780px;margin:0 auto;padding:40px 16px 40px}
 .user{margin:0 0 18px auto;width:fit-content;max-width:80%;padding:10px 14px;border-radius:18px;background:var(--line)}
 .who{display:flex;align-items:center;gap:8px;margin:0 0 8px;font-weight:600;font-size:14px}
