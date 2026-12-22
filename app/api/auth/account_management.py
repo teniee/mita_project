@@ -33,6 +33,7 @@ from app.core.standardized_error_handler import (
     validate_required_fields,
 )
 from app.db.models import User
+from app.services.account_deletion import delete_account as delete_everything_about
 from app.utils.response_wrapper import success_response
 
 logger = logging.getLogger(__name__)
@@ -53,6 +54,10 @@ class ForgotPasswordRequest(BaseModel):
 class ResetPasswordRequest(BaseModel):
     token: str
     new_password: str
+
+
+class DeleteAccountRequest(BaseModel):
+    confirmation: Optional[bool] = None
 
 
 # Alias for backward compatibility
@@ -130,47 +135,43 @@ async def change_password(
 @router.delete("/delete-account", summary="Delete user account permanently")
 async def delete_account(
     request: Request,
-    confirmation: bool,
+    confirmation: Optional[bool] = Query(None),
+    body: Optional[DeleteAccountRequest] = None,
     db: AsyncSession = Depends(get_db),
     current_user=Depends(get_current_active_user),
 ):
-    """Delete user account permanently with all associated data."""
+    """Delete the account and every row about its owner, at once or not at all.
+
+    ``confirmation: true`` comes in the body (as the app sends it) or in the
+    query; a ``false`` in either is not a yes."""
+    user_id = current_user.id
     try:
-        # Validate confirmation
-        if not confirmation:
+        answers = [confirmation, body.confirmation if body else None]
+        if True not in answers or False in answers:
             raise ValidationError(
                 "Account deletion must be confirmed", ErrorCode.MISSING_FIELD
             )
 
-        # Log security event before deletion
-        log_security_event(
-            "account_deletion_initiated",
-            {
-                "user_id": str(current_user.id),
-                "user_email": current_user.email,
-                "timestamp": datetime.now(timezone.utc).isoformat(),
-            },
-        )
+        # The logs of a deletion name the account's id only: the address goes
+        # with the account.
+        log_security_event("account_deletion_initiated", {"user_id": str(user_id)})
 
         # Revoke all user tokens before deletion
         try:
             from app.api.auth.utils import revoke_user_tokens
 
             await revoke_user_tokens(
-                user_id=str(current_user.id),
+                user_id=str(user_id),
                 reason="account_deletion",
-                revoked_by=str(current_user.id),
+                revoked_by=str(user_id),
             )
         except Exception as e:
             logger.warning(f"Failed to revoke tokens during account deletion: {e}")
 
-        # Delete user and all related data (CASCADE should handle relationships)
-        await db.delete(current_user)
+        await delete_everything_about(db, user_id)
         await db.commit()
 
-        logger.critical(
-            f"Account deleted permanently: user_id={current_user.id}, email={current_user.email}"
-        )
+        logger.critical(f"Account deleted permanently: user_id={user_id}")
 
         return success_response(
             {
@@ -182,8 +183,8 @@ async def delete_account(
     except ValidationError:
         raise
     except Exception as e:
-        logger.error(f"Account deletion failed for user {current_user.id}: {e}")
         await db.rollback()
+        logger.error(f"Account deletion failed for user {user_id}: {type(e).__name__}")
         raise HTTPException(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
             detail="Failed to delete account",

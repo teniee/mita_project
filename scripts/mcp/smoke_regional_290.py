@@ -165,7 +165,11 @@ async def bulgaria(s: Session):
     )
     await call(s, "update_financial_profile", {"regional_comparisons": True})
     again = await call(s, "preview_monthly_budget", own)
-    saved = await call(s, "save_monthly_budget", {"draft_token": again["draft_token"]})
+    saved = await call(
+        s,
+        "save_monthly_budget",
+        {"draft_token": again["draft_token"], "preliminary_confirmed": True},
+    )
     check("the reviewed plan saves", saved.get("status") == "saved")
     context = await call(s, "get_regional_context", {"topic": "household_spending"})
     categories = {r["category"] for r in context.get("spending_references") or []}

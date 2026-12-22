@@ -254,13 +254,24 @@ async def look(
     args = {"year": 2026, "month": month}
     status = structured(await m.call(token, "get_budget_status", args))
     forecast = structured(await m.call(token, "get_budget_forecast", args))
-    cal = structured(await m.call(token, "get_calendar_month", args))
+    default = structured(await m.call(token, "get_calendar_month", args))
+    # The averages a day are analytics, read only on request (owner brief
+    # 2026-12-20, §1: never a budget divided by days by default). The checks
+    # below compare them with the forecast, so this read asks for them; the
+    # default read must leave them out and be otherwise the same month.
+    cal = structured(
+        await m.call(token, "get_calendar_month", {**args, "include_averages": True})
+    )
     view = structured(await m.call(token, "show_financial_calendar", args))
     rows = await plan_rows(connection, user, month)
     summary = cal["summary"]
+    assert (default["averages"], cal["averages"]) == ("omitted", "included")
+    for key in AVERAGE_FIELDS:
+        assert default["summary"][key] is None, key
+    assert without_averages(default) == without_averages(cal)
 
     # The render tool and the data tool are one calculation.
-    assert view["summary"] == summary
+    assert view["summary"] == default["summary"]
     assert view["plan_status"] == cal["plan_status"] == status["plan_status"]
     # Spending is the ledger everywhere.
     assert status["total_spent"] == summary["total_spent"]
@@ -354,6 +365,35 @@ async def look(
         assert status["today"]["everyday_planned"] == cal_today["planned_everyday"]
         assert status["today"]["everyday_spent"] == cal_today["spent_everyday"]
     return Look(status, forecast, cal, view, rows)
+
+
+# Daily averages: in get_calendar_month only with include_averages
+AVERAGE_FIELDS = (
+    "average_per_day",
+    "flexible_per_day",
+    "flexible_per_day_rounded",
+    "flexible_per_day_capped",
+)
+LINE_AVERAGE_FIELDS = (
+    "left_per_day",
+    "left_per_day_rounded",
+    "left_per_week",
+    "pace_per_day",
+    "planned_per_day",
+)
+
+
+def without_averages(month: dict) -> dict:
+    """The month as the model gets it by default (no averages)."""
+    out = {k: v for k, v in month.items() if k not in ("averages",)}
+    out["summary"] = {
+        k: v for k, v in month["summary"].items() if k not in AVERAGE_FIELDS
+    }
+    out["categories"] = [
+        {k: v for k, v in line.items() if k not in LINE_AVERAGE_FIELDS}
+        for line in month.get("categories", [])
+    ]
+    return out
 
 
 def money(look: Look, *keys: str) -> Tuple[str, ...]:
@@ -696,6 +736,28 @@ async def test_overspending_a_flexible_line_takes_from_later_dates_today(
     )
 
 
+async def test_overspending_on_the_last_day_stays_uncovered(mcp, seed, connection):
+    """The same €40 over on the month's last day: no later date is left to
+    take from, so nothing moves — not the same day's dining out, not rent,
+    utilities or Savings. The whole €40 stays uncovered and the 31st shows
+    it. Pinned while fixing the independent review of 2026-12-21, which
+    asked to keep this behaviour (and the 50 % donor ceiling above)."""
+    m = mcp.at(datetime(2026, 10, 31, 12, 0, tzinfo=timezone.utc))
+    user = await base_month(seed)
+    token = m.token(user)
+    await pay_bills_on_time(m, token)
+    await spend(m, token, 31, "50.00", "groceries")
+    seen = await look(m, token, connection, user, today=date(2026, 10, 31))
+    assert seen.rows[(31, "groceries")][:2] == (D("10.00"), D("50.00"))
+    assert seen.rows[(31, "dining out")][0] == D("20.00")
+    assert all(a == D("0") for _p, _s, a in seen.rows.values())
+    assert money(seen, "left_to_spend", "planned_after_today") == ("360.00", "0.00")
+    assert (seen.day(31)["state"], seen.day(31)["planned_everyday"]) == (
+        "over",
+        "30.00",
+    )
+
+
 async def test_savings_and_goal_money_never_pay_for_overspending(mcp, seed, connection):
     m = mcp.at(NOW)
     user = await base_month(seed)
@@ -1029,7 +1091,9 @@ async def test_f8_review_month(mcp, seed, connection):
     )
     structured(
         await m.call(
-            token, "save_monthly_budget", {"draft_token": preview["draft_token"]}
+            token,
+            "save_monthly_budget",
+            {"draft_token": preview["draft_token"], "preliminary_confirmed": True},
         )
     )
     structured(

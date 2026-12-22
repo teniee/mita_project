@@ -92,12 +92,14 @@ BASIS_DEFAULT = "mita_default"  # MITA's generic share, the same for every class
 BASIS_RANK = {BASIS_PATTERN: 1, BASIS_HISTORY: 2, BASIS_STATISTICS: 3}
 
 # Which official reference a MITA line takes: by income fifth first, then
-# every household in the country; fuel only for every household (no figure
-# by income fifth exists for it), for the households that buy fuel.
+# every household in the country. Fuel: in Europe only for every household
+# (Eurostat has no figure by income fifth; households that buy fuel), in the
+# US by BLS income group (Table 1101, every consumer unit of the group).
 CLASS_REFERENCE_LINES: Dict[str, str] = {
     "groceries": "food",
     "clothing": "clothing",
     "dining out": "restaurants",
+    "transport gas": "fuel",
 }
 COUNTRY_REFERENCE_LINES: Dict[str, str] = {
     "groceries": "food",
@@ -108,6 +110,8 @@ COUNTRY_REFERENCE_LINES: Dict[str, str] = {
 # the fuel figure applies only to a fuel line the user confirmed (a stated
 # pattern), never to MITA's default line for someone who may have no car.
 CONFIRMED_ONLY = frozenset({"transport gas"})
+# app/regional/us_spending.PROVIDER (imported lazily there)
+US_PROVIDER = "bls_ce"
 
 
 # The columns the pure engines read (``income_position``, ``reference``):
@@ -164,6 +168,8 @@ def position_of(ctx: UserContext, rows: Iterable) -> IncomePosition:
     )
     if found.classified:
         return found
+    if ctx.country == "US":
+        return us_position(ctx, found)
     region = (ctx.region or "").upper()
     income = ctx.stated_monthly_income
     # Only for a country the user confirmed (``ctx.country``): the app's
@@ -192,6 +198,71 @@ def position_of(ctx: UserContext, rows: Iterable) -> IncomePosition:
             reasons=(MITA_PROFILE,),
         )
     return found
+
+
+def us_position(ctx: UserContext, found: IncomePosition) -> IncomePosition:
+    """A US household among its state's household income fifths (Census ACS
+    2025, B19080) by the gross annual income the user stated — never MITA's
+    own thresholds on the monthly net income (owner brief 2026-12-18, §6:
+    no net × 12, no per-person income, no tax factor). Without the state or
+    the gross income: not classified, with what is missing."""
+    from app.regional import income_position as position_engine
+    from app.regional import us_reference
+
+    if not ctx.regional_context_enabled:
+        return found
+    reasons = []
+    ref = us_reference.state(ctx.us_state)
+    if ref is None:
+        reasons.append("no_us_state")
+    if ctx.household_gross_income_min is None:
+        reasons.append("no_gross_income")
+    if reasons:
+        return replace(
+            found,
+            status=position_engine.NOT_CLASSIFIED,
+            tier=None,
+            quintile=None,
+            reasons=tuple(reasons),
+            country="US",
+        )
+    low = ctx.household_gross_income_min
+    high = ctx.household_gross_income_max
+    first, last = us_reference.quintile_range(low, high, ref)
+    status = position_engine.CLASSIFIED
+    if first != last:
+        reasons.append("range_spans_fifths")
+    if us_reference.near_cutoff(low, ref) or (
+        high is not None and us_reference.near_cutoff(high, ref)
+    ):
+        reasons.append("near_cutoff")
+    # the EU rule (``incomes_older``): provisional when the survey's incomes
+    # are two or more years older than the income compared with them
+    if (
+        ctx.household_gross_income_year is not None
+        and ctx.household_gross_income_year - us_reference.income_year() >= 2
+    ):
+        reasons.append("income_year_differs")
+    if reasons:
+        status = position_engine.PROVISIONAL
+    return IncomePosition(
+        status=status,
+        tier=position_engine.TIER_OF_QUINTILE[first],
+        quintile=first,
+        reasons=tuple(reasons),
+        country="US",
+        currency="USD",
+        household_size=ctx.household_size,
+        children_under_14=ctx.children_under_14,
+        survey_year=us_reference.income_year(),
+        income_year=us_reference.income_year(),
+        area=ref.code,
+        area_name=ref.name,
+        quintile_high=last if last != first else None,
+        gross_annual_income=low,
+        gross_annual_income_to=high,
+        annual_cutoffs=tuple(ref.upper_limits),
+    )
 
 
 def engine_tier(position: IncomePosition) -> Optional[str]:
@@ -325,7 +396,10 @@ class Evidence:
 
 
 def statistics(
-    rows: Sequence, ctx: UserContext, position: IncomePosition
+    rows: Sequence,
+    ctx: UserContext,
+    position: IncomePosition,
+    as_of: Optional[date] = None,
 ) -> Tuple[
     Dict[str, reference_engine.Reference], Dict[str, reference_engine.Reference]
 ]:
@@ -333,7 +407,10 @@ def statistics(
     By income fifth only when MITA classified it from official statistics;
     the country's all-household figures whenever MITA holds them (country
     evidence needs no class). The household as the position counts it
-    (the others aged 14+ when their ages are not known)."""
+    (the others aged 14+ when their ages are not known). A US household:
+    ``us_statistics`` (2.12)."""
+    if ctx.country == "US":
+        return us_statistics(ctx, as_of)
     if not rows:
         return {}, {}
     scale = position.scale
@@ -360,6 +437,34 @@ def statistics(
         scale=scale,
     )
     return by_class, by_country
+
+
+def us_statistics(
+    ctx: UserContext,
+    as_of: Optional[date] = None,
+) -> Tuple[
+    Dict[str, reference_engine.Reference], Dict[str, reference_engine.Reference]
+]:
+    """A US household's references (owner brief 2026-12-19, §2): national
+    BLS spending of the NATIONAL income fifth of its stated gross annual
+    income (chosen apart from its state fifth), at its state's BEA price
+    level, for its size — ``app/regional/us_spending.py``. None when the
+    user turned statistics off. ``as_of``: the first day of the planned
+    month (its year decides whether the survey's dollars are current,
+    provisional or refused)."""
+    from app.regional import us_spending
+
+    if not ctx.regional_context_enabled:
+        return {}, {}
+    return us_spending.references(
+        state_code=ctx.us_state,
+        currency=ctx.currency,
+        gross_low=ctx.household_gross_income_min,
+        gross_high=ctx.household_gross_income_max,
+        household_size=ctx.household_size,
+        today=ctx.today,
+        as_of=as_of,
+    )
 
 
 def _reference_amount(ref: reference_engine.Reference) -> Optional[Decimal]:
@@ -401,6 +506,10 @@ def line_evidence(
     if average is not None:
         return LineEvidence(BASIS_HISTORY, average, months=len(history.months))
     confirmed = pattern is not None and pattern.kind != KIND_NOT_APPLICABLE
+    # A US reference MITA could not use is kept, so the line says why it
+    # fell back to MITA's share (2.12: fuel has no verified figure, a range
+    # spans two groups, no state). Eurostat lines keep 2.11's output.
+    fallback = None
     for key, refs in (
         (CLASS_REFERENCE_LINES.get(line), by_class),
         (COUNTRY_REFERENCE_LINES.get(line), by_country),
@@ -411,7 +520,13 @@ def line_evidence(
         amount = _reference_amount(ref) if ref is not None else None
         if amount is not None:
             return LineEvidence(BASIS_STATISTICS, amount, reference=ref)
-    return LineEvidence(BASIS_DEFAULT)
+        if (
+            fallback is None
+            and ref is not None
+            and getattr(ref, "provider", None) == US_PROVIDER
+        ):
+            fallback = ref
+    return LineEvidence(BASIS_DEFAULT, reference=fallback)
 
 
 def evidence(
@@ -434,7 +549,7 @@ def evidence(
     categories of the user's saved bills this month."""
     rows = evidence_rows(db, ctx)
     position = position_of(ctx, rows)
-    by_class, by_country = statistics(rows, ctx, position)
+    by_class, by_country = statistics(rows, ctx, position, date(year, month, 1))
     history = line_history(db, ctx, buckets, year, month, first_recorded, line_map)
     buckets = set(buckets)
     bill_lines = frozenset(

@@ -309,7 +309,9 @@ async def test_a_reviewed_draft_saves_after_statistics_arrive(mcp, seed, connect
     await store(connection)
     saved = structured(
         await m.call(
-            token, "save_monthly_budget", {"draft_token": draft["draft_token"]}
+            token,
+            "save_monthly_budget",
+            {"draft_token": draft["draft_token"], "preliminary_confirmed": True},
         )
     )
     assert saved["status"] == "saved"

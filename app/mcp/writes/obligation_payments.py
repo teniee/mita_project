@@ -82,6 +82,7 @@ def due_dates_near(obligation: ScheduledExpense, day: date) -> List[date]:
                 month,
                 obligation.day_of_month,
                 obligation.origin,
+                obligation.ends_on,
             )
         )
     return found
@@ -105,6 +106,7 @@ def is_due_date(obligation: ScheduledExpense, due: date) -> bool:
         due.month,
         obligation.day_of_month,
         obligation.origin,
+        obligation.ends_on,
     )
 
 
@@ -299,6 +301,7 @@ def unpaid_in_category(
             day.month,
             obligation.day_of_month,
             obligation.origin,
+            obligation.ends_on,
         ):
             left = amount - paid.get((obligation.id, due), ZERO)
             if left > ZERO:

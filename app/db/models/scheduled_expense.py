@@ -63,6 +63,12 @@ class ScheduledExpense(Base):
         String(16), nullable=False, default="unknown", server_default="unknown"
     )
 
+    # 0047: the user stopped paying it from this date (review_recurring_expense
+    # → "stopped"): no due date on or after it, in any month
+    # (monthly_obligations.due_dates_in_month); the legacy processor never
+    # fires a row on or after it. NULL = it runs on.
+    ends_on = Column(Date, nullable=True)
+
     # Status lifecycle
     status = Column(String(20), nullable=False, default="pending", index=True)
 

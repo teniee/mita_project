@@ -1,6 +1,7 @@
 from __future__ import annotations
 
-from datetime import datetime, timezone
+import calendar
+from datetime import date, datetime, timezone
 from decimal import ROUND_HALF_UP, Decimal
 from typing import Annotated, List, Literal, Optional
 
@@ -15,6 +16,7 @@ from app.mcp.categories import label as category_label
 from app.mcp.categories import source_of
 from app.mcp.countries import country_name
 from app.mcp.crypto import MAX_DRAFT_TOKEN_CHARS
+from app.mcp.errors import ValidationError
 from app.mcp.queries import budget_draft, ledger, personalization, plan, regional
 from app.mcp.queries import setup as setup_queries
 from app.mcp.queries.periods import load_user_context, month_days, resolve_month
@@ -25,6 +27,8 @@ from app.mcp.schemas import (
     BudgetPreviewOut,
     BudgetSavedOut,
     BudgetStatusOut,
+    CarriedLineOut,
+    CarriedOverOut,
     DataSourceOut,
     ExcludedLineOut,
     FinancialSummaryOut,
@@ -32,6 +36,7 @@ from app.mcp.schemas import (
     FreedLineOut,
     FreedMoneyOut,
     HistoryUsedOut,
+    LeftOutLineOut,
     LineRecommendationOut,
     NotIncludedLineOut,
     ObligationOut,
@@ -41,6 +46,8 @@ from app.mcp.schemas import (
     RecommendationSummaryOut,
     RegionalComparisonOut,
     RegionalSummaryOut,
+    ScheduleChangeOut,
+    ScheduleOut,
     UnconfirmedMoneyOut,
     UnfundedLineOut,
     VariableIncomeOut,
@@ -52,6 +59,7 @@ from app.mcp.serializers import (
     money,
     optional_money,
 )
+from app.mcp.today_words import say_day, say_days, say_money
 from app.mcp.tools import personalization as personalization_tools
 from app.mcp.tools import regional as regional_tools
 from app.mcp.tools.common import (
@@ -67,8 +75,13 @@ from app.mcp.writes import budget as budget_writes
 from app.regional import catalog
 from app.regional import income_position as position_engine
 from app.regional import reference as reference_engine
+from app.regional import us_spending
 from app.services.core.engine.spending_rhythm import RESERVE, rhythm_of
-from app.services.core.engine.spending_schedule import dates_are_stated, describe
+from app.services.core.engine.spending_schedule import (
+    dates_are_stated,
+    describe,
+    describe_once,
+)
 from app.services.core.engine.user_budget_lines import ENGINE_BUCKETS, MAX_LABEL_CHARS
 from app.services.expense_lines import line_map
 
@@ -145,9 +158,9 @@ PREVIEW_DESCRIPTION = (
     "(amount_basis) — purchases the user described with their usual amount, then "
     "their own history on the line (at least two purchase days in each of at "
     "least two fully recorded months), then official "
-    "figures for their national income fifth (income_position), then MITA's "
+    "figures for their income group (income_position), then MITA's "
     "generic share. When the user states their own monthly "
-    "amount for something ('fuel €200', 'cigarettes €200', 'cat food €60'), pass "
+    "amount for something ('fuel <amount>', 'cigarettes <amount>'), pass "
     "it in budget_lines with the user's own name for it as label: MITA keeps it "
     "exactly as a line of the user's (source set_by_you, category 'my:<label>') "
     "and allocates only the money left to its own lines. If it is the same "
@@ -156,8 +169,14 @@ PREVIEW_DESCRIPTION = (
     "not budgeted twice; leave replaces out when MITA has no such line. If one "
     "amount covers several things, ask whether it is one line. A saved plan's "
     "own lines are kept; to change one, send it again with the new amount; "
-    "remove_lines takes lines out (MITA's lines they replaced come back); "
-    "changes lists what differs from the saved plan. If bills, savings and the "
+    "remove_lines takes lines out (MITA's lines they replaced come back). "
+    "Against a saved plan, changes lists the lines whose money differs and "
+    "schedule_changes the lines whose dates do, even when no amount changes: "
+    "tell the user each summary and give no other reason. In a month without a "
+    "plan, carried_over lists the user's own lines continued from an earlier "
+    "month with the same amounts: show them as one short list and ask only its "
+    "question. A cost for one month alone gets only_this_month. If bills, "
+    "savings and the "
     "user's lines exceed the income, MITA refuses and names each part: ask the "
     "user what to change. It returns fixed obligations, savings, category "
     "allocations (each with its source), unallocated money, a daily average, "
@@ -175,7 +194,7 @@ PREVIEW_DESCRIPTION = (
     "regional_comparison are context to show with their source and period. "
     "income_position says where the household's income places it in its "
     "country — a statistical position, provisional or not classified with "
-    "reasons, never a judgement of the user; ask for children_under_14 when "
+    "reasons, never a judgment of the user; ask for children_under_14 when "
     "it says so. Official figures are national averages with low confidence, "
     "never a city or shop price and never the user's cost; MITA has no "
     "verified local prices (recommendations.verified_local_prices). To change "
@@ -232,6 +251,19 @@ class BudgetLineIn(BaseModel):
         Optional[List[EngineLine]],
         Field(max_length=len(ENGINE_BUCKETS), description=REPLACES_HELP),
     ] = None
+    only_this_month: Annotated[
+        Optional[bool],
+        Field(
+            description=(
+                "true only when the user said this is for this month alone — a "
+                "one-time purchase, a holiday, a last instalment they track as a "
+                "line: MITA does not continue it next month, and its days "
+                "(spending_patterns with days_of_month) are this month's. false: "
+                "every month again. Omit it otherwise; never guess it from the "
+                "name — ask."
+            )
+        ),
+    ] = None
 
 
 NO_OBLIGATIONS_WARNING = (
@@ -249,8 +281,27 @@ SAVE_DESCRIPTION = (
     "again. It replaces any existing plan for that month (existing_plan in the "
     "preview says so), keeps savings-goal reservations, and recalculates the "
     "month with the recorded expenses. Only call it after the user said yes to "
-    "the shown plan. " + NO_MONEY_MOVEMENT
+    "the shown plan. A plan is preliminary while MITA does not know the user's "
+    "regular payments or everyday spending (the preview's "
+    "personalization.open_topics): ask those questions first; save such a "
+    "plan only when the user chooses to keep it as a first draft — then pass "
+    "preliminary_confirmed=true. A topic the user chose to skip needs no "
+    "confirmation. " + NO_MONEY_MOVEMENT
 )
+
+PRELIMINARY_NOT_CHOSEN = (
+    "This plan would be preliminary: MITA does not know the user's {topics} "
+    "yet, so parts of it are MITA's assumptions. Ask those questions first "
+    "(get_setup_status questions). If the user prefers to keep this plan as "
+    "a first draft now, save it with preliminary_confirmed=true; if they "
+    "prefer not to answer at all, record that they skipped "
+    "(update_financial_profile setup_answers) and preview again. Nothing was "
+    "saved."
+)
+TOPIC_WORDS = {
+    "regular_payments": "regular payments (bills, loans, subscriptions)",
+    "everyday_spending": "everyday spending",
+}
 
 
 # After a save: the everyday lines with no purchase days, which the calendar
@@ -429,6 +480,182 @@ def recommendation_summary(
     )
 
 
+def _month_name(label: str) -> str:
+    return date(int(label[:4]), int(label[5:]), 1).strftime("%B")
+
+
+def schedule_change_out(
+    change: budget_draft.ScheduleChange, draft: budget_draft.BudgetDraft, currency: str
+) -> ScheduleChangeOut:
+    """One line's schedule, before and after, with the sentence for the user.
+    Says what the two plans hold and nothing about why (owner brief
+    2026-12-22, §2: a bill was blamed for a change of a fuel line)."""
+    names = {item.line: item.name for item in draft.obligations}
+    name = names.get(change.line) or category_label(change.line)
+    same = change.amount_before == change.amount_after
+    bill = change.changed == (budget_draft.CHANGED_BILL_DATES,)
+
+    def part(found: budget_draft.SchedulePart) -> ScheduleOut:
+        kind = "bill" if found.kind == "obligation" else found.kind
+        return ScheduleOut(
+            spending_type=kind,  # type: ignore[arg-type]
+            how=("due on its dates" if bill else found.how or "purchases on set dates"),
+            dates=list(found.dates),
+        )
+
+    before, after = part(change.before), part(change.after)
+    money_words = (
+        f"stays {say_money(change.amount_after, currency)}"
+        if same
+        else f"changes from {say_money(change.amount_before, currency)} to "
+        f"{say_money(change.amount_after, currency)}"
+    )
+    if bill:
+        summary = (
+            f"{name}: this month's amount {money_words}; it is due on "
+            f"{say_days(after.dates)}, not {say_days(before.dates)} as in the "
+            "saved plan."
+        )
+    else:
+        summary = (
+            f"{name}: the monthly amount {money_words}; "
+            + ("only its schedule" if same else "its schedule")
+            + f" changes, from {_schedule_words(before)} to {_schedule_words(after)}."
+        )
+    return ScheduleChangeOut(
+        category=change.line,
+        category_label=name,
+        changed=list(change.changed),  # type: ignore[arg-type]
+        amount=money(change.amount_after),
+        amount_unchanged=same,
+        before=before,
+        after=after,
+        summary=summary,
+    )
+
+
+MAX_DATES_IN_WORDS = 8
+
+
+def _schedule_words(part: ScheduleOut) -> str:
+    """ "every Saturday: Dec 5, Dec 12 and Dec 19"; a long run of dates
+    ("every day") is its own description."""
+    if not part.dates or len(part.dates) > MAX_DATES_IN_WORDS:
+        return part.how
+    return f"{part.how}: {say_days(part.dates)}"
+
+
+def past_dates_words(line: AllocationOut, past, *, new_plan: bool) -> str:
+    """The question about a schedule's dates before today, asked once before
+    the save. A date is never a purchase: nothing says one was made."""
+    one = len(past) == 1
+    begins = "this plan would begin" if new_plan else "its schedule would begin"
+    dates = (
+        ("a planned date" if one else "planned dates")
+        if line.purchase_dates_stated
+        else ("a date MITA proposed" if one else "dates MITA proposed")
+    )
+    return (
+        f"{line.category_label}: {len(past)} of its {len(line.purchases)} "
+        f"purchase dates this month ({say_days(list(past))}) "
+        f"{'is' if one else 'are'} before today, when {begins}: {dates}, not "
+        f"{'a purchase' if one else 'purchases'}. Ask once before saving: "
+        + (
+            "was that purchase made (record it)"
+            if one
+            else "were those purchases made (record them)"
+        )
+        + ", or are all of them still ahead (agree the days ahead and preview "
+        "again with them as the user's days)? MITA never moves "
+        f"{'its' if one else 'their'} money onto the dates ahead by itself."
+    )
+
+
+def carried_over_out(
+    draft: budget_draft.BudgetDraft, currency: str
+) -> Optional[CarriedOverOut]:
+    """What a month without a plan continues from an earlier one, and the one
+    question about what is unclear (owner brief 2026-12-22, §3B)."""
+    found = draft.carried_over
+    if found is None:
+        return None
+    label = f"{found.year:04d}-{found.month:02d}"
+    name = _month_name(label)
+    last = date(
+        found.year, found.month, calendar.monthrange(found.year, found.month)[1]
+    )
+    part = [x for x in found.unclear if x.why == budget_draft.WHY_PART_MONTH]
+    dated = [x for x in found.unclear if x.why == budget_draft.WHY_DATED]
+
+    def named(lines) -> str:
+        return ", ".join(
+            f"{category_label(x.line)} {say_money(x.amount, currency)}" for x in lines
+        )
+
+    question = None
+    if part and found.began is not None:
+        question = (
+            f"{name}'s plan began on {say_day(found.began)}, so MITA does not know "
+            f"what these amounts were for: {named(part)}. Ask once, in one "
+            "message: is each a limit for a whole month, an amount a week, only "
+            f"for {say_day(found.began)}–{say_day(last)}, or one-time?"
+        )
+    elif dated:
+        question = (
+            f"{named(dated)}: dated in {name} by its day of the month. Ask once: "
+            f"every month on that day, or only in {name}?"
+        )
+    return CarriedOverOut(
+        from_month=label,
+        plan_began=found.began,
+        lines=[
+            CarriedLineOut(
+                category=x.line,
+                category_label=category_label(x.line),
+                amount=money(x.amount),
+                how=describe(draft.patterns.get(x.line)),
+                reading=x.reading,  # type: ignore[arg-type]
+            )
+            for x in found.lines
+        ],
+        left_out=[
+            LeftOutLineOut(
+                category=line, category_label=category_label(line), amount=money(amount)
+            )
+            for line, amount in found.left_out
+        ],
+        question=question,
+    )
+
+
+def carried_over_words(found: CarriedOverOut, currency: str) -> str:
+    def named(lines) -> str:
+        return ", ".join(
+            f"{x.category_label} {say_money(Decimal(x.amount), currency)}"
+            for x in lines
+        )
+
+    text = []
+    if found.lines:
+        text.append(
+            f"The user's own budget lines from {found.from_month} continue in this "
+            f"month with the same amounts: {named(found.lines)}. Show them as one "
+            "short list."
+        )
+    if found.left_out:
+        text.append(
+            f"For {_month_name(found.from_month)} only, so not continued: "
+            f"{named(found.left_out)}."
+        )
+    if found.question:
+        text.append(found.question)
+        text.append(
+            "Change what they correct with budget_lines, take out what is over "
+            "with remove_lines; MITA changes no amount by itself."
+        )
+    return " ".join(text)
+
+
 def preview_out(
     ctx,
     draft: budget_draft.BudgetDraft,
@@ -436,7 +663,11 @@ def preview_out(
     expires: int,
     regional_ctx: Optional[regional.RegionalContext] = None,
     references: Optional[regional.SpendingReferences] = None,
+    averages: bool = False,
 ) -> BudgetPreviewOut:
+    """``averages``: a flexible line's per_day only when the user asked for
+    an average (owner brief 2026-12-20, §1: never a budget divided by days by
+    default — $200 of fuel is not $6.45 a day)."""
     alloc = draft.allocation
     month_label = f"{draft.year:04d}-{draft.month:02d}"
     is_current = (draft.year, draft.month) == (ctx.today.year, ctx.today.month)
@@ -469,6 +700,21 @@ def preview_out(
         assumptions.append(
             personalization_tools.position_words(position, statistics_lines)
         )
+    provisional_years = sorted(
+        {
+            (item.reference.survey_year, draft.year)
+            for line, item in (draft.evidence.lines if draft.evidence else {}).items()
+            if line in statistics_lines
+            and item.reference is not None
+            and us_spending.FLAG_PROVISIONAL in (item.reference.quality_flags or ())
+        }
+    )
+    for survey, year in provisional_years:
+        # the data vintage wherever a provisional figure sets a line
+        # (owner brief 2026-12-20, §4)
+        assumptions.append(
+            us_spending.PROVISIONAL_NOTE.format(survey=survey, year=year)
+        )
     if (position is None or position.tier is None) and not statistics_lines:
         assumptions.append(INCOME_BANDS_NOTE)
     elif position is None or position.tier is None:
@@ -476,8 +722,9 @@ def preview_out(
     assumptions += [
         "Each saved bill is planned in full on its due date. A line the user "
         "said they buy on known days is split over those real dates; every other "
-        "line is a flexible monthly budget with no purchase dates — MITA shows a "
-        "daily figure for it as guidance, never as a purchase.",
+        "line is a flexible monthly budget with no purchase dates — MITA may "
+        "propose periods for it (what is left until a date), never an amount a "
+        "day; an average a day only when the user asks for one.",
     ]
     if alloc.manual:
         assumptions.append(
@@ -596,11 +843,6 @@ def preview_out(
             f"A plan for {month_label} is already saved; saving this one replaces it"
             + (", including days already past." if is_current else ".")
         )
-    if draft.savings_requested > alloc.savings:
-        warnings.append(
-            f"The monthly savings target of {money(draft.savings_requested)} does not "
-            f"fit after fixed obligations; MITA's rules set aside {money(alloc.savings)}."
-        )
     history = draft.history
     # The user's own recorded spending per line, by the ledger's rule
     # (``expense_lines``: fuel recorded as ``gas`` on the Fuel line — MITA's
@@ -641,6 +883,14 @@ def preview_out(
         )
     if not setup_queries.savings_set(ctx):
         warnings.append("No monthly savings target is set, so nothing is set aside.")
+    schedule_changes = [
+        schedule_change_out(change, draft, ctx.currency)
+        for change in draft.schedule_changes
+    ]
+    warnings.extend(change.summary for change in schedule_changes)
+    carried_over = carried_over_out(draft, ctx.currency)
+    if carried_over is not None:
+        warnings.append(carried_over_words(carried_over, ctx.currency))
     warnings.extend(draft.notes)
 
     income_source = (
@@ -700,12 +950,16 @@ def preview_out(
         kind = draft.line_kinds.get(key, "flexible")
         pattern = draft.patterns.get(key)
         planned = kind == "planned"
+        # planned purchases with no date this month (every two weeks from a
+        # date after it): the money has no date, the pattern is still the
+        # user's — said as theirs, never as "flexible"
+        undated = not planned and pattern is not None and pattern.kind == "planned"
         confirmed = source == SET_BY_YOU or (
             pattern is not None and pattern.kind != "not_applicable"
         )
         per_day = (
             (amount / draft.days_in_month).quantize(CENT, ROUND_HALF_UP)
-            if not planned
+            if not planned and averages
             else None
         )
         return AllocationOut(
@@ -715,7 +969,19 @@ def preview_out(
             source=source,
             replaces=list(replaces),
             spending_type="planned" if planned else "flexible",
-            pattern=describe(pattern if planned else None),
+            pattern=(
+                describe_once(
+                    pattern,
+                    [
+                        day
+                        for (day, line), value in sorted(entries.items())
+                        if line == key and value
+                    ],
+                )
+                if key in draft.once
+                else describe(pattern if planned or undated else None)
+            ),
+            only_this_month=key in draft.once,
             pattern_source=(
                 "user_confirmed"
                 if pattern is not None and pattern.kind != "not_applicable"
@@ -798,6 +1064,38 @@ def preview_out(
         )
         for change in draft.changes
     ]
+    # A schedule that begins today, part-way through the month — with the
+    # plan (owner brief 2026-12-20, §3) or in a month that already has one
+    # (2026-12-22, §2): "four times a month" could mean the whole month or
+    # four more, and MITA's own dates before today are proposals, never
+    # purchases. Asked once, before the save; the calendar holds those dates'
+    # money until then.
+    for line in categories:
+        past = draft.past_dates.get(line.category)
+        if past:
+            warnings.append(
+                past_dates_words(line, past, new_plan=not draft.existing_plan)
+            )
+    # Planned purchases with no date this month: the next one the user gave
+    # is after it (independent review 2026-12-21 — never a date before it).
+    # The money is kept with no date; whether the month needs it is theirs.
+    month_name = date(draft.year, draft.month, 1).strftime("%B")
+    for line in categories:
+        pattern = draft.patterns.get(line.category)
+        if (
+            pattern is None
+            or pattern.kind != "planned"
+            or line.spending_type == "planned"
+        ):
+            continue
+        after = pattern.anchor_date
+        warnings.append(
+            f"{line.category_label}: the next purchase the user gave is "
+            + (f"{say_day(after)}, so " if after is not None else "after it, so ")
+            + f"{month_name} has no purchase date for it: its "
+            f"{say_money(Decimal(line.amount), ctx.currency)} is kept with no date "
+            f"this month. Ask whether {month_name} still needs it."
+        )
     return BudgetPreviewOut(
         status="preview",
         month=month_label,
@@ -899,6 +1197,8 @@ def preview_out(
             level=draft.personalization,
             regular_payments=draft.payments_state,
             everyday_spending=draft.spending_state,
+            open_topics=list(draft.open_topics),
+            save_needs_choice=draft.needs_choice,
         ),
         variable_income=variable_income_out(ctx, draft),
         regional=(
@@ -943,6 +1243,8 @@ def preview_out(
         warnings=warnings,
         data_sources=sources,
         changes=changes,
+        schedule_changes=schedule_changes,
+        carried_over=carried_over,
         draft_token=token,
         expires_at=datetime.fromtimestamp(expires, tz=timezone.utc),
     )
@@ -1076,6 +1378,16 @@ def register(server: MCPServer, runtime: McpRuntime) -> None:
                 ),
             ),
         ] = None,
+        include_averages: Annotated[
+            bool,
+            Field(
+                description=(
+                    "Only when the user explicitly asks for an average a day: "
+                    "adds each flexible line's per_day (an average, never what "
+                    "to spend on a day). Leave false otherwise."
+                )
+            ),
+        ] = False,
     ) -> Annotated[CallToolResult, BudgetPreviewOut]:
         def body(session, user_ctx):
             y, m = budget_draft.target_month(user_ctx, month)
@@ -1090,6 +1402,11 @@ def register(server: MCPServer, runtime: McpRuntime) -> None:
                 ),
                 tuple(remove_lines or []),
                 tuple((p.line, p.pattern()) for p in spending_patterns or []),
+                tuple(
+                    (line.label, line.only_this_month)
+                    for line in budget_lines or []
+                    if line.only_this_month is not None
+                ),
             )
             draft = budget_draft.build_draft(session, user_ctx, y, m, request)
             # Comparison only, from MITA's own table; read after the draft, so
@@ -1110,7 +1427,13 @@ def register(server: MCPServer, runtime: McpRuntime) -> None:
                 existing_plan=draft.existing_plan,
             )
             return preview_out(
-                user_ctx, draft, token, expires, regional_ctx, references
+                user_ctx,
+                draft,
+                token,
+                expires,
+                regional_ctx,
+                references,
+                averages=include_averages,
             )
 
         return await runtime.execute(
@@ -1140,6 +1463,17 @@ def register(server: MCPServer, runtime: McpRuntime) -> None:
                 description="The draft_token from preview_monthly_budget, unchanged.",
             ),
         ],
+        preliminary_confirmed: Annotated[
+            bool,
+            Field(
+                description=(
+                    "true only when the user chose to save a preliminary plan "
+                    "(personalization.save_needs_choice in the preview) as a "
+                    "first draft instead of answering the open questions. "
+                    "Leave false otherwise."
+                )
+            ),
+        ] = False,
     ) -> Annotated[CallToolResult, BudgetSavedOut]:
         async def body(session, user_ctx, call):
             def write(s) -> BudgetSavedOut:
@@ -1147,6 +1481,20 @@ def register(server: MCPServer, runtime: McpRuntime) -> None:
                 draft = budget_writes.verified_draft(
                     s, user_ctx, runtime.data_keys, draft_token, call.now
                 )
+                if draft.needs_choice and not preliminary_confirmed:
+                    # a preliminary plan is the user's conscious choice,
+                    # never a silent save (owner brief 2026-12-20, §2)
+                    raise ValidationError(
+                        PRELIMINARY_NOT_CHOSEN.format(
+                            topics=" and ".join(
+                                TOPIC_WORDS.get(t, t) for t in draft.open_topics
+                            )
+                        ),
+                        details={
+                            "reason": "preliminary_not_chosen",
+                            "open_topics": list(draft.open_topics),
+                        },
+                    )
                 outcome = budget_writes.save(s, user_ctx, draft, call.now)
                 s.commit()
                 offset = (draft.year * 12 + draft.month) - (

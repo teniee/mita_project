@@ -308,7 +308,9 @@ async def test_the_reviewed_budget_savings_target_is_not_spendable(mcp, seed):
     assert preview["savings_allocation"] == "400.00"
     structured(
         await m.call(
-            token, "save_monthly_budget", {"draft_token": preview["draft_token"]}
+            token,
+            "save_monthly_budget",
+            {"draft_token": preview["draft_token"], "preliminary_confirmed": True},
         )
     )
     rent_ref = structured(await m.call(token, "get_recurring_expenses"))[

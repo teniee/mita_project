@@ -31,7 +31,7 @@ import json
 import struct
 from dataclasses import dataclass
 from datetime import date
-from typing import Optional, Tuple
+from typing import Any, Dict, Optional, Tuple
 from uuid import UUID
 
 from cryptography.exceptions import InvalidTag
@@ -45,6 +45,9 @@ DRAFT_PREFIX = "bd1_"
 DRAFT_V2_PREFIX = "bd2_"
 MAX_DRAFT_TOKEN_CHARS = 8192
 CURSOR_PREFIX = "cur1_"
+REVIEW_PREFIX = "rv1_"
+# A review token holds a handful of fields; anything longer is not ours.
+MAX_REVIEW_TOKEN_BYTES = 2048
 MAC_BYTES = 16  # 128-bit truncated HMAC-SHA256
 
 _DRAFT_LAYOUT = struct.Struct(">HBI16s")  # year, month, expires_at, digest[:16]
@@ -97,10 +100,12 @@ class DraftClaims:
     remove: Tuple[str, ...] = ()
     # How the user buys for a line, asked for in this preview (saved with it).
     patterns: Tuple[DraftPattern, ...] = ()
+    # (line key, True: this month only | False: every month again)
+    once: Tuple[Tuple[str, bool], ...] = ()
 
     @property
     def has_request(self) -> bool:
-        return bool(self.lines or self.remove or self.patterns)
+        return bool(self.lines or self.remove or self.patterns or self.once)
 
 
 @dataclass(frozen=True)
@@ -154,6 +159,36 @@ class DataKeys:
             return None
         return UUID(bytes=raw)
 
+    # --- obligation review tokens (0047) ---------------------------------------
+
+    def review_token(self, user_id: UUID, claims: Dict[str, Any]) -> str:
+        """What a review showed the user — the payment, the action, the new
+        terms and the row's version — sealed for this user only (AES-SIV with
+        the user id as associated data): another user's token never opens,
+        and nothing in it can be changed. ``apply_recurring_expense_review``
+        applies exactly this, only if the row is still at that version."""
+        payload = json.dumps(claims, sort_keys=True, separators=(",", ":")).encode()
+        sealed = self._draft_siv.encrypt(payload, [b"obligation-review", user_id.bytes])
+        return REVIEW_PREFIX + _b64(sealed)
+
+    def open_review_token(self, user_id: UUID, token: str) -> Optional[Dict[str, Any]]:
+        if not isinstance(token, str) or not token.startswith(REVIEW_PREFIX):
+            return None
+        raw = _unb64(token[len(REVIEW_PREFIX) :])
+        if raw is None or len(raw) > MAX_REVIEW_TOKEN_BYTES:
+            return None
+        try:
+            payload = self._draft_siv.decrypt(
+                raw, [b"obligation-review", user_id.bytes]
+            )
+        except InvalidTag:
+            return None
+        try:
+            claims = json.loads(payload)
+        except ValueError:
+            return None
+        return claims if isinstance(claims, dict) else None
+
     # --- signed compact tokens -------------------------------------------------
 
     def _mac(self, purpose: bytes, user_id: UUID, payload: bytes) -> bytes:
@@ -194,6 +229,8 @@ class DataKeys:
                 [key, kind, freq, list(wd), list(dom), times, anchor, typical]
                 for key, kind, freq, wd, dom, times, anchor, typical in claims.patterns
             ]
+        if claims.once:
+            body["o"] = [[key, bool(flag)] for key, flag in claims.once]
         request = json.dumps(body, separators=(",", ":"), ensure_ascii=False).encode()
         sealed = self._draft_siv.encrypt(
             payload + request, [b"budget-draft/v2", user_id.bytes]
@@ -249,6 +286,7 @@ class DataKeys:
                     "p", []
                 )
             )
+            once = tuple((str(key), bool(flag)) for key, flag in request.get("o", []))
         except (ValueError, KeyError, TypeError):
             return None
         return DraftClaims(
@@ -259,6 +297,7 @@ class DataKeys:
             lines,
             remove,
             patterns,
+            once,
         )
 
     def cursor(self, user_id: UUID, position: CursorPosition) -> str:

@@ -258,6 +258,22 @@ async def test_obligations_come_before_a_first_budget_but_never_block_it(mcp, se
         )
     )
     status = structured(await h.call(token, "get_setup_status"))
+    # Changed deliberately (owner brief 2026-12-19, §4: one saved bill is not a finished answer): before, one saved rent
+    # moved on to describe_spending. Now MITA asks once whether there are
+    # others; "that is all" (described) answers it.
+    assert status["suggested_next_step"] == "ask_about_obligations"
+    [question] = [
+        q for q in status["state"]["questions"] if q["topic"] == "regular_payments"
+    ]
+    assert question["question"].startswith("Besides the regular payments already saved")
+    structured(
+        await h.call(
+            token,
+            "update_financial_profile",
+            {"setup_answers": [{"topic": "regular_payments", "answer": "described"}]},
+        )
+    )
+    status = structured(await h.call(token, "get_setup_status"))
     # Next, optionally, how the user spends (2026-11-03); never a blocker.
     assert status["suggested_next_step"] == "describe_spending"
     with_rent = structured(await h.call(token, "preview_monthly_budget", {}))
@@ -276,7 +292,7 @@ async def test_a_reviewed_draft_is_still_savable_after_a_long_pause(mcp, ana):
         await later.call(
             later.token(ana),
             "save_monthly_budget",
-            {"draft_token": draft["draft_token"]},
+            {"draft_token": draft["draft_token"], "preliminary_confirmed": True},
         )
     )
     assert saved["status"] == "saved" and saved["plan_total"] == draft["plan_total"]

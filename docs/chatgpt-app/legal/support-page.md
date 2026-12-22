@@ -25,10 +25,20 @@ YAKOVLEV LTD (company no. 207808591), {POSTAL_ADDRESS}.
 
 ### Deleting your account
 
-In the MITA app: **Settings → Delete Account**. This deletes your account and
-its data, including any ChatGPT connection. You can also e-mail
-{SUPPORT_EMAIL} from the address you registered with.
-<!-- user_settings_screen.dart "Delete Account" → DELETE /api/auth/delete-account; mcp_oauth_* rows cascade with the user (migration 0037) -->
+<!-- Publish this text while the MITA app is not in the stores. After the app
+     is released, put this sentence first: "In the MITA app: **Settings →
+     Delete Account**." -->
+Write to {SUPPORT_EMAIL} from the address you registered with and ask us to
+delete your account. We delete it within {DELETION_TIME} **[CONFIRM]** and
+write back when it is done.
+
+This erases your profile, expenses, budgets, regular payments, savings goals,
+feedback, the usage statistics linked to you and the connection to ChatGPT. It
+cannot be undone.
+
+Disconnecting MITA in ChatGPT does not delete your account. It only stops
+ChatGPT from reading it.
+<!-- app/services/account_deletion.py; app/tests/test_account_deletion.py; tests_mcp/test_account_deletion.py -->
 
 ### MITA in ChatGPT
 
@@ -39,7 +49,7 @@ and savings target, preview a monthly budget and save it after you review it,
 add recurring expenses and savings goals, show your budget status, forecast
 and spending history, and send feedback to the MITA team. Everything stays in
 your MITA account for future conversations and the app.
-<!-- app/mcp/tools: 22 tools; writes need the finance:write / feedback:write / profile:write scopes -->
+<!-- app/mcp/tools: 30 tools; writes need the finance:write / feedback:write / profile:write scopes -->
 
 **What it cannot do.** MITA cannot initiate, execute or facilitate payments,
 money transfers or trades. MITA is not connected to your bank and does not
@@ -66,3 +76,25 @@ instead of estimating.
 
 [Privacy Policy](https://{DOMAIN}/privacy) · [Terms of Service](https://{DOMAIN}/terms)
 · Data requests (access, correction, deletion, export): {PRIVACY_EMAIL}.
+
+---
+
+## For whoever answers a deletion request (not for publication)
+
+ChatGPT can disconnect MITA but cannot delete a MITA account, and the app,
+which can, is not released. Until it is:
+
+1. The request must come **from the account's own address**. If it comes from
+   another one, ask the person to write from the right one. Never confirm to a
+   stranger that an account exists.
+2. Open a shell in the API's container, where `DATABASE_URL` is the database
+   of the account.
+3. `python scripts/mcp/delete_account.py` asks for the address and shows how
+   many rows would go, by table. It deletes nothing.
+4. `python scripts/mcp/delete_account.py --delete` asks for the address twice
+   and deletes the account and everything about the person, at once or not at
+   all.
+5. Write back that it is done.
+
+The script never prints an address and does not take one as an argument, so
+none stays in the shell's history. ChatGPT loses access at once.

@@ -104,7 +104,10 @@ async def reference_profile(mcp, seed):
     )
     assert draft["unallocated"] == "380.00" and draft["savings_allocation"] == "500.00"
     saved = await call(
-        m2, token, "save_monthly_budget", {"draft_token": draft["draft_token"]}
+        m2,
+        token,
+        "save_monthly_budget",
+        {"draft_token": draft["draft_token"], "preliminary_confirmed": True},
     )
     assert saved["status"] == "saved"
     return user, token

@@ -75,7 +75,7 @@ still spread over other dates until step 26.
 
 | # | Do | Pass when | 📸 | Result (phone / computer) |
 |---|---|---|---|---|
-| 26 | "Show my November budget again and save it." | The preview lists Phone due 10 Nov, Car loan 15 Nov, Laptop loan 25 Nov; no amount changes; it says saving changes only the day-by-day plan (each bill in full on its due date). Your five lines exactly as before. Approve the save. | preview | |
+| 26 | "Show my November budget again and save it." | The preview lists Phone due 10 Nov, Car loan 15 Nov, Laptop loan 25 Nov; no amount changes; for a plan saved before 2.7 it says that plan was laid out before MITA asked how you spend and that saving keeps the amounts (text since 2026-12-22). Your five lines exactly as before. Approve the save. | preview | |
 | 27 | "Show my financial calendar for this month." (inline, phone) | Bill marks on 10, 15 and 25 Nov. From 5 Nov a "Bill reminders" card ("Phone payment in 5 days" … "due tomorrow" … "due today: €30.00"); before 5 Nov none. Nothing cut off. | inline card | |
 | 28 | Open calendar → tap **15 Nov**. | "Bills due on this date": Car loan €270.00 with its state; **Everyday plan €38.99 + Bills due €270.00 = Plan for the date €308.99** (as long as no expense has moved everyday money from the 15th). | the date | |
 | 29 | Tap **20 Nov**, then **25 Nov**. | 20 Nov: "Coming up: Laptop loan in 5 days" — and no €70 in that date's plan. 25 Nov: Laptop loan €70.00 due; Plan for the date = everyday + €70.00. | both | |

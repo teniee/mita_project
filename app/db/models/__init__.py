@@ -25,8 +25,10 @@ from .mcp_app import (
     AnalyticsIdentity,
     McpBudgetLine,
     McpIdempotencyKey,
+    McpObligationReview,
     McpSetupAnswer,
     McpUserProfile,
+    McpWindowDecision,
     ProductFeedback,
 )
 from .mcp_oauth import McpOAuthAuthorizationCode, McpOAuthClient, McpOAuthRefreshToken
@@ -56,7 +58,9 @@ __all__ = [
     "McpOAuthClient",
     "McpBudgetLine",
     "McpIdempotencyKey",
+    "McpObligationReview",
     "McpSetupAnswer",
+    "McpWindowDecision",
     "McpUserProfile",
     "ObligationPayment",
     "RegionalIngestionRun",

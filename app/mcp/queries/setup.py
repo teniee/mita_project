@@ -60,7 +60,8 @@ ANSWER_SKIPPED = "skipped"
 # What the user may answer for each topic. A fact another table holds (a saved
 # payment, a stated income schedule, a confirmed country) is never an answer.
 TOPIC_ANSWERS: Dict[str, frozenset] = {
-    TOPIC_REGULAR_PAYMENTS: frozenset({ANSWER_NONE, ANSWER_SKIPPED}),
+    # described: the saved regular payments are all of them (2.12)
+    TOPIC_REGULAR_PAYMENTS: frozenset({ANSWER_NONE, ANSWER_DESCRIBED, ANSWER_SKIPPED}),
     TOPIC_EVERYDAY_SPENDING: frozenset({ANSWER_DESCRIBED, ANSWER_SKIPPED}),
     TOPIC_IRREGULAR_EXPENSES: frozenset(
         {ANSWER_NONE, ANSWER_DESCRIBED, ANSWER_SKIPPED}
@@ -100,6 +101,10 @@ STAGE_PRELIMINARY = "ready_for_preliminary_budget"
 STAGE_PERSONALIZED = "ready_for_personalized_budget"
 STAGE_SKIPPED = "optional_questions_skipped"
 STAGE_ESTABLISHED = "established"
+
+PLAN_NONE = "none"
+PLAN_PAST_ONLY = "past_only"
+PLAN_CURRENT = "current"
 
 READINESS_NOT_READY = "not_ready"
 READINESS_PRELIMINARY = "preliminary"
@@ -157,11 +162,21 @@ class SetupState:
                 return STATE_ANSWERED
             return STATE_PARTIAL if self._anything_stated else STATE_UNKNOWN
         if topic == TOPIC_REGULAR_PAYMENTS:
+            # One saved bill is not an answer (owner brief 2026-12-19, §4):
+            # the topic is answered only when the user said the saved
+            # payments are all of them; until then it is partly known — an
+            # old "none" before a payment was saved included.
             if self.recurring_expense_count:
-                return STATE_ANSWERED  # a saved payment outranks an old "none"
-            return {ANSWER_NONE: STATE_NONE, ANSWER_SKIPPED: STATE_SKIPPED}.get(
-                answer, STATE_UNKNOWN
-            )
+                if answer == ANSWER_DESCRIBED:
+                    return STATE_ANSWERED
+                if answer == ANSWER_SKIPPED:
+                    return STATE_SKIPPED
+                return STATE_PARTIAL
+            return {
+                ANSWER_NONE: STATE_NONE,
+                ANSWER_DESCRIBED: STATE_NONE,
+                ANSWER_SKIPPED: STATE_SKIPPED,
+            }.get(answer, STATE_UNKNOWN)
         if topic == TOPIC_EVERYDAY_SPENDING:
             if answer == ANSWER_DESCRIBED:
                 return STATE_DESCRIBED
@@ -214,9 +229,44 @@ class SetupState:
         return READINESS_PRELIMINARY
 
     @property
+    def plan_state(self) -> str:
+        """``current``: this month has a saved plan; ``past_only``: only an
+        earlier month has one; ``none``: no month has one."""
+        if self.monthly_plan_exists:
+            return PLAN_CURRENT
+        return PLAN_PAST_ONLY if self.any_plan_saved else PLAN_NONE
+
+    @property
+    def unknown_required_topics(self) -> List[str]:
+        """The topics a personalized budget needs that nobody answered (never
+        asked, or only partly known): what "Refine my plan" asks."""
+        return [
+            topic
+            for topic in PERSONALIZED_REQUIRES
+            if self.topic_state(topic) in (STATE_UNKNOWN, STATE_PARTIAL)
+        ]
+
+    @property
+    def needs_answers(self) -> bool:
+        """A topic a personalized budget needs is unknown or only partly known
+        — each judged on its own (owner brief 2026-12-19, §4: one known bill
+        must not complete the setup; the old rule needed BOTH unknown). A
+        budget then rests partly on assumptions: the setup asks first
+        (``stop_reason``) unless the user chooses a preliminary plan.
+        Answered, none, described and skipped are answers: never asked
+        again."""
+        return any(
+            self.topic_state(topic) in (STATE_UNKNOWN, STATE_PARTIAL)
+            for topic in PERSONALIZED_REQUIRES
+        )
+
+    @property
     def stage(self) -> str:
-        if self.monthly_plan_exists or self.any_plan_saved:
-            return STAGE_ESTABLISHED  # a returning user: nothing is required
+        # Only THIS month's plan makes a returning user established. An
+        # earlier month's plan is no finished setup (owner brief 2026-12-18,
+        # §5): December still needs what November was built without.
+        if self.monthly_plan_exists:
+            return STAGE_ESTABLISHED
         anything = self._anything_stated or any(
             (
                 self.transaction_count,
@@ -245,15 +295,24 @@ class SetupState:
 
     def open_topics(self) -> Tuple[List[str], List[str]]:
         """``(next_questions, optional_questions)``: topics nobody answered,
-        in the order the conversation asks. A returning user (a saved plan)
-        is never asked again — every open topic is optional for them."""
+        in the order the conversation asks. With this month's plan saved,
+        only what a preliminary plan was built without is asked again (the
+        short "refine my plan": regular payments, everyday spending) — never
+        a topic the user answered or skipped; the rest is optional. Without
+        this month's plan every unanswered topic is asked, whatever earlier
+        months had (owner brief 2026-12-18)."""
         unanswered = [
             topic
             for topic in QUESTION_ORDER
             if self.topic_state(topic) in (STATE_UNKNOWN, STATE_PARTIAL)
         ]
         if self.stage == STAGE_ESTABLISHED:
-            return [], unanswered
+            refine = (
+                self.unknown_required_topics
+                if self.budget_readiness == READINESS_PRELIMINARY
+                else []
+            )
+            return refine, [t for t in unanswered if t not in refine]
         return unanswered, []
 
     @property
@@ -279,13 +338,29 @@ class SetupState:
             # A first budget built before rent or other regular payments are
             # known looks final but is not; ask once (never mandatory). "None"
             # and "skip" are answers: asked once, never again.
-            if self.topic_state(TOPIC_REGULAR_PAYMENTS) == STATE_UNKNOWN:
+            # Partly known is asked too ("anything else?"), never answered
+            # for the user; skipped is an answer (owner brief 2026-12-19, §4).
+            if self.topic_state(TOPIC_REGULAR_PAYMENTS) in (
+                STATE_UNKNOWN,
+                STATE_PARTIAL,
+            ):
                 return "ask_about_obligations"
-            if self.topic_state(TOPIC_EVERYDAY_SPENDING) == STATE_UNKNOWN:
+            if self.topic_state(TOPIC_EVERYDAY_SPENDING) in (
+                STATE_UNKNOWN,
+                STATE_PARTIAL,
+            ):
                 # Optional: what the user spends on and how often. A budget
                 # without it plans every line as a flexible budget.
                 return "describe_spending"
             return "build_budget"
+        if (
+            self.budget_readiness == READINESS_PRELIMINARY
+            and self.unknown_required_topics
+        ):
+            # A plan built on MITA's suggestions with questions never asked
+            # is not "ready": offer to refine it — only what is missing,
+            # never mandatory (owner brief 2026-12-18, §5).
+            return "refine_plan"
         if self.transaction_count == 0:
             return "record_expenses"
         return "ready"

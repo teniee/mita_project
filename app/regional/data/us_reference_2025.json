@@ -1,0 +1,1320 @@
+{
+ "areas": {
+  "US-AK": {
+   "fips": "02",
+   "median": 95220,
+   "median_moe90": 4301,
+   "name": "Alaska",
+   "quintile_upper_limits": [
+    41472,
+    75389,
+    116404,
+    178985
+   ],
+   "quintile_upper_limits_moe90": [
+    1688,
+    3012,
+    4164,
+    5467
+   ],
+   "rpp": {
+    "all": 104.044,
+    "goods": 111.862,
+    "housing": 94.272,
+    "other": 102.655,
+    "utilities": 114.594
+   }
+  },
+  "US-AL": {
+   "fips": "01",
+   "median": 67663,
+   "median_moe90": 1147,
+   "name": "Alabama",
+   "quintile_upper_limits": [
+    26304,
+    52971,
+    85619,
+    137380
+   ],
+   "quintile_upper_limits_moe90": [
+    576,
+    1133,
+    971,
+    1722
+   ],
+   "rpp": {
+    "all": 89.875,
+    "goods": 95.991,
+    "housing": 61.889,
+    "other": 99.173,
+    "utilities": 89.684
+   }
+  },
+  "US-AR": {
+   "fips": "05",
+   "median": 65588,
+   "median_moe90": 976,
+   "name": "Arkansas",
+   "quintile_upper_limits": [
+    26850,
+    51722,
+    81452,
+    128710
+   ],
+   "quintile_upper_limits_moe90": [
+    727,
+    869,
+    1072,
+    2628
+   ],
+   "rpp": {
+    "all": 86.075,
+    "goods": 91.77,
+    "housing": 58.213,
+    "other": 94.739,
+    "utilities": 78.281
+   }
+  },
+  "US-AZ": {
+   "fips": "04",
+   "median": 82940,
+   "median_moe90": 1117,
+   "name": "Arizona",
+   "quintile_upper_limits": [
+    36269,
+    66348,
+    101889,
+    158237
+   ],
+   "quintile_upper_limits_moe90": [
+    844,
+    853,
+    904,
+    2120
+   ],
+   "rpp": {
+    "all": 101.328,
+    "goods": 95.672,
+    "housing": 106.739,
+    "other": 104.328,
+    "utilities": 88.482
+   }
+  },
+  "US-CA": {
+   "fips": "06",
+   "median": 102159,
+   "median_moe90": 390,
+   "name": "California",
+   "quintile_upper_limits": [
+    40559,
+    80662,
+    128661,
+    208169
+   ],
+   "quintile_upper_limits_moe90": [
+    363,
+    452,
+    800,
+    1348
+   ],
+   "rpp": {
+    "all": 111.341,
+    "goods": 104.619,
+    "housing": 153.761,
+    "other": 104.445,
+    "utilities": 158.557
+   }
+  },
+  "US-CO": {
+   "fips": "08",
+   "median": 99729,
+   "median_moe90": 1273,
+   "name": "Colorado",
+   "quintile_upper_limits": [
+    42714,
+    79823,
+    122777,
+    193702
+   ],
+   "quintile_upper_limits_moe90": [
+    1080,
+    1182,
+    1521,
+    2303
+   ],
+   "rpp": {
+    "all": 103.554,
+    "goods": 100.787,
+    "housing": 127.38,
+    "other": 99.368,
+    "utilities": 80.511
+   }
+  },
+  "US-CT": {
+   "fips": "09",
+   "median": 100056,
+   "median_moe90": 1570,
+   "name": "Connecticut",
+   "quintile_upper_limits": [
+    41083,
+    78219,
+    125616,
+    202149
+   ],
+   "quintile_upper_limits_moe90": [
+    1312,
+    2082,
+    2102,
+    2395
+   ],
+   "rpp": {
+    "all": 104.062,
+    "goods": 100.401,
+    "housing": 117.515,
+    "other": 101.382,
+    "utilities": 141.105
+   }
+  },
+  "US-DC": {
+   "fips": "11",
+   "median": 109505,
+   "median_moe90": 7573,
+   "name": "District of Columbia",
+   "quintile_upper_limits": [
+    33615,
+    82901,
+    141901,
+    238802
+   ],
+   "quintile_upper_limits_moe90": [
+    4098,
+    4956,
+    4849,
+    8305
+   ],
+   "rpp": {
+    "all": 108.621,
+    "goods": 106.909,
+    "housing": 155.695,
+    "other": 100.631,
+    "utilities": 131.271
+   }
+  },
+  "US-DE": {
+   "fips": "10",
+   "median": 92520,
+   "median_moe90": 3776,
+   "name": "Delaware",
+   "quintile_upper_limits": [
+    40026,
+    72294,
+    114594,
+    174092
+   ],
+   "quintile_upper_limits_moe90": [
+    2141,
+    2534,
+    4299,
+    5413
+   ],
+   "rpp": {
+    "all": 98.269,
+    "goods": 96.617,
+    "housing": 101.945,
+    "other": 97.898,
+    "utilities": 102.891
+   }
+  },
+  "US-FL": {
+   "fips": "12",
+   "median": 80846,
+   "median_moe90": 521,
+   "name": "Florida",
+   "quintile_upper_limits": [
+    34875,
+    64061,
+    100289,
+    157780
+   ],
+   "quintile_upper_limits_moe90": [
+    403,
+    633,
+    527,
+    1477
+   ],
+   "rpp": {
+    "all": 102.074,
+    "goods": 97.736,
+    "housing": 122.0,
+    "other": 98.804,
+    "utilities": 89.934
+   }
+  },
+  "US-GA": {
+   "fips": "13",
+   "median": 81847,
+   "median_moe90": 761,
+   "name": "Georgia",
+   "quintile_upper_limits": [
+    34368,
+    65355,
+    101175,
+    161567
+   ],
+   "quintile_upper_limits_moe90": [
+    748,
+    789,
+    660,
+    1547
+   ],
+   "rpp": {
+    "all": 95.414,
+    "goods": 96.478,
+    "housing": 88.871,
+    "other": 97.35,
+    "utilities": 91.037
+   }
+  },
+  "US-HI": {
+   "fips": "15",
+   "median": 105013,
+   "median_moe90": 3065,
+   "name": "Hawaii",
+   "quintile_upper_limits": [
+    46511,
+    84717,
+    128953,
+    200322
+   ],
+   "quintile_upper_limits_moe90": [
+    2012,
+    2897,
+    3359,
+    4331
+   ],
+   "rpp": {
+    "all": 109.812,
+    "goods": 113.685,
+    "housing": 124.976,
+    "other": 102.359,
+    "utilities": 170.649
+   }
+  },
+  "US-IA": {
+   "fips": "19",
+   "median": 76483,
+   "median_moe90": 958,
+   "name": "Iowa",
+   "quintile_upper_limits": [
+    33597,
+    61271,
+    93596,
+    143369
+   ],
+   "quintile_upper_limits_moe90": [
+    948,
+    710,
+    1370,
+    1866
+   ],
+   "rpp": {
+    "all": 89.613,
+    "goods": 93.345,
+    "housing": 65.491,
+    "other": 96.856,
+    "utilities": 81.199
+   }
+  },
+  "US-ID": {
+   "fips": "16",
+   "median": 84234,
+   "median_moe90": 1941,
+   "name": "Idaho",
+   "quintile_upper_limits": [
+    37248,
+    67860,
+    102064,
+    151987
+   ],
+   "quintile_upper_limits_moe90": [
+    1180,
+    1455,
+    1280,
+    2194
+   ],
+   "rpp": {
+    "all": 97.433,
+    "goods": 99.405,
+    "housing": 90.431,
+    "other": 101.562,
+    "utilities": 66.143
+   }
+  },
+  "US-IL": {
+   "fips": "17",
+   "median": 86676,
+   "median_moe90": 814,
+   "name": "Illinois",
+   "quintile_upper_limits": [
+    35213,
+    68176,
+    107556,
+    171828
+   ],
+   "quintile_upper_limits_moe90": [
+    561,
+    983,
+    959,
+    1316
+   ],
+   "rpp": {
+    "all": 99.726,
+    "goods": 104.672,
+    "housing": 93.861,
+    "other": 99.454,
+    "utilities": 84.165
+   }
+  },
+  "US-IN": {
+   "fips": "18",
+   "median": 74516,
+   "median_moe90": 875,
+   "name": "Indiana",
+   "quintile_upper_limits": [
+    32999,
+    59880,
+    91461,
+    141664
+   ],
+   "quintile_upper_limits_moe90": [
+    649,
+    748,
+    705,
+    1456
+   ],
+   "rpp": {
+    "all": 92.487,
+    "goods": 96.241,
+    "housing": 74.171,
+    "other": 96.894,
+    "utilities": 85.834
+   }
+  },
+  "US-KS": {
+   "fips": "20",
+   "median": 77824,
+   "median_moe90": 1333,
+   "name": "Kansas",
+   "quintile_upper_limits": [
+    35906,
+    62239,
+    95484,
+    147109
+   ],
+   "quintile_upper_limits_moe90": [
+    848,
+    1095,
+    1591,
+    2871
+   ],
+   "rpp": {
+    "all": 91.446,
+    "goods": 93.635,
+    "housing": 71.327,
+    "other": 97.383,
+    "utilities": 89.188
+   }
+  },
+  "US-KY": {
+   "fips": "21",
+   "median": 66447,
+   "median_moe90": 962,
+   "name": "Kentucky",
+   "quintile_upper_limits": [
+    26201,
+    52445,
+    82836,
+    133402
+   ],
+   "quintile_upper_limits_moe90": [
+    657,
+    888,
+    1193,
+    2008
+   ],
+   "rpp": {
+    "all": 90.787,
+    "goods": 96.02,
+    "housing": 64.471,
+    "other": 98.364,
+    "utilities": 77.866
+   }
+  },
+  "US-LA": {
+   "fips": "22",
+   "median": 65139,
+   "median_moe90": 1183,
+   "name": "Louisiana",
+   "quintile_upper_limits": [
+    23729,
+    50309,
+    81906,
+    136841
+   ],
+   "quintile_upper_limits_moe90": [
+    733,
+    875,
+    1113,
+    2691
+   ],
+   "rpp": {
+    "all": 87.763,
+    "goods": 92.326,
+    "housing": 63.302,
+    "other": 95.01,
+    "utilities": 74.837
+   }
+  },
+  "US-MA": {
+   "fips": "25",
+   "median": 106539,
+   "median_moe90": 1459,
+   "name": "Massachusetts",
+   "quintile_upper_limits": [
+    40529,
+    83357,
+    135672,
+    219901
+   ],
+   "quintile_upper_limits_moe90": [
+    927,
+    1655,
+    1726,
+    2495
+   ],
+   "rpp": {
+    "all": 106.732,
+    "goods": 101.684,
+    "housing": 128.033,
+    "other": 103.025,
+    "utilities": 157.339
+   }
+  },
+  "US-MD": {
+   "fips": "24",
+   "median": 107700,
+   "median_moe90": 1661,
+   "name": "Maryland",
+   "quintile_upper_limits": [
+    43426,
+    85179,
+    134206,
+    210695
+   ],
+   "quintile_upper_limits_moe90": [
+    1376,
+    1332,
+    1365,
+    2071
+   ],
+   "rpp": {
+    "all": 103.986,
+    "goods": 102.624,
+    "housing": 120.816,
+    "other": 99.51,
+    "utilities": 114.314
+   }
+  },
+  "US-ME": {
+   "fips": "23",
+   "median": 81760,
+   "median_moe90": 1561,
+   "name": "Maine",
+   "quintile_upper_limits": [
+    35394,
+    65485,
+    100826,
+    156001
+   ],
+   "quintile_upper_limits_moe90": [
+    1227,
+    1406,
+    1474,
+    2941
+   ],
+   "rpp": {
+    "all": 97.113,
+    "goods": 98.863,
+    "housing": 78.517,
+    "other": 101.673,
+    "utilities": 143.781
+   }
+  },
+  "US-MI": {
+   "fips": "26",
+   "median": 75832,
+   "median_moe90": 691,
+   "name": "Michigan",
+   "quintile_upper_limits": [
+    31786,
+    60488,
+    93545,
+    149881
+   ],
+   "quintile_upper_limits_moe90": [
+    437,
+    476,
+    1018,
+    1324
+   ],
+   "rpp": {
+    "all": 95.062,
+    "goods": 96.367,
+    "housing": 82.316,
+    "other": 98.513,
+    "utilities": 98.785
+   }
+  },
+  "US-MN": {
+   "fips": "27",
+   "median": 92297,
+   "median_moe90": 1085,
+   "name": "Minnesota",
+   "quintile_upper_limits": [
+    41105,
+    73844,
+    114043,
+    173090
+   ],
+   "quintile_upper_limits_moe90": [
+    617,
+    1057,
+    1164,
+    1620
+   ],
+   "rpp": {
+    "all": 99.611,
+    "goods": 103.618,
+    "housing": 91.83,
+    "other": 100.496,
+    "utilities": 85.576
+   }
+  },
+  "US-MO": {
+   "fips": "29",
+   "median": 75485,
+   "median_moe90": 937,
+   "name": "Missouri",
+   "quintile_upper_limits": [
+    32596,
+    60056,
+    92501,
+    146253
+   ],
+   "quintile_upper_limits_moe90": [
+    703,
+    703,
+    1091,
+    1812
+   ],
+   "rpp": {
+    "all": 91.116,
+    "goods": 96.783,
+    "housing": 69.794,
+    "other": 95.839,
+    "utilities": 77.324
+   }
+  },
+  "US-MS": {
+   "fips": "28",
+   "median": 59346,
+   "median_moe90": 1510,
+   "name": "Mississippi",
+   "quintile_upper_limits": [
+    23478,
+    45717,
+    74900,
+    120796
+   ],
+   "quintile_upper_limits_moe90": [
+    784,
+    1015,
+    1823,
+    2030
+   ],
+   "rpp": {
+    "all": 88.0,
+    "goods": 95.954,
+    "housing": 56.861,
+    "other": 98.891,
+    "utilities": 82.585
+   }
+  },
+  "US-MT": {
+   "fips": "30",
+   "median": 77099,
+   "median_moe90": 2479,
+   "name": "Montana",
+   "quintile_upper_limits": [
+    32499,
+    61644,
+    96942,
+    149698
+   ],
+   "quintile_upper_limits_moe90": [
+    1290,
+    1705,
+    2648,
+    2990
+   ],
+   "rpp": {
+    "all": 96.811,
+    "goods": 98.587,
+    "housing": 85.086,
+    "other": 101.677,
+    "utilities": 70.058
+   }
+  },
+  "US-NC": {
+   "fips": "37",
+   "median": 77638,
+   "median_moe90": 876,
+   "name": "North Carolina",
+   "quintile_upper_limits": [
+    33246,
+    61487,
+    97073,
+    154502
+   ],
+   "quintile_upper_limits_moe90": [
+    589,
+    603,
+    957,
+    1475
+   ],
+   "rpp": {
+    "all": 92.248,
+    "goods": 94.84,
+    "housing": 81.477,
+    "other": 94.914,
+    "utilities": 87.839
+   }
+  },
+  "US-ND": {
+   "fips": "38",
+   "median": 81545,
+   "median_moe90": 2073,
+   "name": "North Dakota",
+   "quintile_upper_limits": [
+    38087,
+    65764,
+    99450,
+    151337
+   ],
+   "quintile_upper_limits_moe90": [
+    1662,
+    2268,
+    2445,
+    4058
+   ],
+   "rpp": {
+    "all": 91.278,
+    "goods": 95.146,
+    "housing": 71.353,
+    "other": 96.349,
+    "utilities": 73.1
+   }
+  },
+  "US-NE": {
+   "fips": "31",
+   "median": 81614,
+   "median_moe90": 1319,
+   "name": "Nebraska",
+   "quintile_upper_limits": [
+    36506,
+    65590,
+    100281,
+    155288
+   ],
+   "quintile_upper_limits_moe90": [
+    1188,
+    1136,
+    1361,
+    3205
+   ],
+   "rpp": {
+    "all": 92.196,
+    "goods": 94.041,
+    "housing": 75.623,
+    "other": 97.213,
+    "utilities": 76.0
+   }
+  },
+  "US-NH": {
+   "fips": "33",
+   "median": 106759,
+   "median_moe90": 2502,
+   "name": "New Hampshire",
+   "quintile_upper_limits": [
+    46726,
+    85562,
+    130896,
+    200288
+   ],
+   "quintile_upper_limits_moe90": [
+    1868,
+    2440,
+    2424,
+    4211
+   ],
+   "rpp": {
+    "all": 104.388,
+    "goods": 100.665,
+    "housing": 114.951,
+    "other": 102.92,
+    "utilities": 131.113
+   }
+  },
+  "US-NJ": {
+   "fips": "34",
+   "median": 107797,
+   "median_moe90": 1374,
+   "name": "New Jersey",
+   "quintile_upper_limits": [
+    44460,
+    85197,
+    134523,
+    214529
+   ],
+   "quintile_upper_limits_moe90": [
+    977,
+    1299,
+    1280,
+    3033
+   ],
+   "rpp": {
+    "all": 109.91,
+    "goods": 108.463,
+    "housing": 134.301,
+    "other": 104.578,
+    "utilities": 117.818
+   }
+  },
+  "US-NM": {
+   "fips": "35",
+   "median": 70342,
+   "median_moe90": 1508,
+   "name": "New Mexico",
+   "quintile_upper_limits": [
+    28072,
+    54758,
+    86996,
+    143730
+   ],
+   "quintile_upper_limits_moe90": [
+    1261,
+    1584,
+    1628,
+    2703
+   ],
+   "rpp": {
+    "all": 93.618,
+    "goods": 97.486,
+    "housing": 73.919,
+    "other": 100.818,
+    "utilities": 76.058
+   }
+  },
+  "US-NV": {
+   "fips": "32",
+   "median": 85198,
+   "median_moe90": 1837,
+   "name": "Nevada",
+   "quintile_upper_limits": [
+    36606,
+    67223,
+    105263,
+    162990
+   ],
+   "quintile_upper_limits_moe90": [
+    1008,
+    1673,
+    1932,
+    2662
+   ],
+   "rpp": {
+    "all": 101.482,
+    "goods": 98.202,
+    "housing": 114.166,
+    "other": 101.459,
+    "utilities": 77.186
+   }
+  },
+  "US-NY": {
+   "fips": "36",
+   "median": 89210,
+   "median_moe90": 934,
+   "name": "New York",
+   "quintile_upper_limits": [
+    32285,
+    68463,
+    113687,
+    190771
+   ],
+   "quintile_upper_limits_moe90": [
+    395,
+    792,
+    1076,
+    1674
+   ],
+   "rpp": {
+    "all": 108.843,
+    "goods": 108.142,
+    "housing": 121.834,
+    "other": 105.306,
+    "utilities": 133.946
+   }
+  },
+  "US-OH": {
+   "fips": "39",
+   "median": 74804,
+   "median_moe90": 615,
+   "name": "Ohio",
+   "quintile_upper_limits": [
+    31568,
+    59517,
+    92443,
+    145586
+   ],
+   "quintile_upper_limits_moe90": [
+    353,
+    648,
+    725,
+    1305
+   ],
+   "rpp": {
+    "all": 92.082,
+    "goods": 95.108,
+    "housing": 73.071,
+    "other": 96.684,
+    "utilities": 92.599
+   }
+  },
+  "US-OK": {
+   "fips": "40",
+   "median": 68441,
+   "median_moe90": 911,
+   "name": "Oklahoma",
+   "quintile_upper_limits": [
+    28967,
+    54067,
+    85668,
+    134395
+   ],
+   "quintile_upper_limits_moe90": [
+    644,
+    827,
+    1063,
+    1567
+   ],
+   "rpp": {
+    "all": 87.234,
+    "goods": 91.807,
+    "housing": 62.737,
+    "other": 94.855,
+    "utilities": 77.701
+   }
+  },
+  "US-OR": {
+   "fips": "41",
+   "median": 86953,
+   "median_moe90": 1920,
+   "name": "Oregon",
+   "quintile_upper_limits": [
+    35193,
+    68022,
+    106841,
+    166754
+   ],
+   "quintile_upper_limits_moe90": [
+    1107,
+    1786,
+    2177,
+    2926
+   ],
+   "rpp": {
+    "all": 105.292,
+    "goods": 105.966,
+    "housing": 108.698,
+    "other": 103.869,
+    "utilities": 102.912
+   }
+  },
+  "US-PA": {
+   "fips": "42",
+   "median": 81473,
+   "median_moe90": 603,
+   "name": "Pennsylvania",
+   "quintile_upper_limits": [
+    33401,
+    64227,
+    101685,
+    161580
+   ],
+   "quintile_upper_limits_moe90": [
+    633,
+    738,
+    671,
+    1307
+   ],
+   "rpp": {
+    "all": 97.714,
+    "goods": 100.656,
+    "housing": 85.246,
+    "other": 99.3,
+    "utilities": 110.072
+   }
+  },
+  "US-RI": {
+   "fips": "44",
+   "median": 91039,
+   "median_moe90": 2617,
+   "name": "Rhode Island",
+   "quintile_upper_limits": [
+    36790,
+    71407,
+    112922,
+    177192
+   ],
+   "quintile_upper_limits_moe90": [
+    3098,
+    2326,
+    4635,
+    6004
+   ],
+   "rpp": {
+    "all": 101.965,
+    "goods": 100.16,
+    "housing": 104.796,
+    "other": 100.777,
+    "utilities": 142.196
+   }
+  },
+  "US-SC": {
+   "fips": "45",
+   "median": 73672,
+   "median_moe90": 1216,
+   "name": "South Carolina",
+   "quintile_upper_limits": [
+    30824,
+    58559,
+    91770,
+    144822
+   ],
+   "quintile_upper_limits_moe90": [
+    556,
+    997,
+    1152,
+    2110
+   ],
+   "rpp": {
+    "all": 91.97,
+    "goods": 94.403,
+    "housing": 80.927,
+    "other": 95.346,
+    "utilities": 90.84
+   }
+  },
+  "US-SD": {
+   "fips": "46",
+   "median": 80506,
+   "median_moe90": 1946,
+   "name": "South Dakota",
+   "quintile_upper_limits": [
+    36213,
+    63297,
+    98573,
+    145009
+   ],
+   "quintile_upper_limits_moe90": [
+    1247,
+    2726,
+    2240,
+    4186
+   ],
+   "rpp": {
+    "all": 91.047,
+    "goods": 94.067,
+    "housing": 68.114,
+    "other": 97.676,
+    "utilities": 78.296
+   }
+  },
+  "US-TN": {
+   "fips": "47",
+   "median": 75875,
+   "median_moe90": 816,
+   "name": "Tennessee",
+   "quintile_upper_limits": [
+    32106,
+    60315,
+    94137,
+    147260
+   ],
+   "quintile_upper_limits_moe90": [
+    475,
+    729,
+    1226,
+    1995
+   ],
+   "rpp": {
+    "all": 93.134,
+    "goods": 95.742,
+    "housing": 79.129,
+    "other": 98.075,
+    "utilities": 75.994
+   }
+  },
+  "US-TX": {
+   "fips": "48",
+   "median": 82625,
+   "median_moe90": 670,
+   "name": "Texas",
+   "quintile_upper_limits": [
+    35313,
+    65865,
+    102834,
+    164894
+   ],
+   "quintile_upper_limits_moe90": [
+    386,
+    444,
+    703,
+    1044
+   ],
+   "rpp": {
+    "all": 96.748,
+    "goods": 96.197,
+    "housing": 96.836,
+    "other": 97.539,
+    "utilities": 89.626
+   }
+  },
+  "US-UT": {
+   "fips": "49",
+   "median": 99311,
+   "median_moe90": 2056,
+   "name": "Utah",
+   "quintile_upper_limits": [
+    44842,
+    80710,
+    120205,
+    180888
+   ],
+   "quintile_upper_limits_moe90": [
+    1589,
+    1029,
+    1822,
+    2949
+   ],
+   "rpp": {
+    "all": 101.746,
+    "goods": 101.335,
+    "housing": 107.759,
+    "other": 101.929,
+    "utilities": 72.293
+   }
+  },
+  "US-VA": {
+   "fips": "51",
+   "median": 99322,
+   "median_moe90": 1105,
+   "name": "Virginia",
+   "quintile_upper_limits": [
+    41317,
+    77628,
+    123583,
+    199042
+   ],
+   "quintile_upper_limits_moe90": [
+    642,
+    968,
+    1330,
+    1854
+   ],
+   "rpp": {
+    "all": 99.307,
+    "goods": 99.319,
+    "housing": 106.571,
+    "other": 97.256,
+    "utilities": 95.894
+   }
+  },
+  "US-VT": {
+   "fips": "50",
+   "median": 86018,
+   "median_moe90": 2458,
+   "name": "Vermont",
+   "quintile_upper_limits": [
+    36746,
+    69012,
+    106410,
+    161634
+   ],
+   "quintile_upper_limits_moe90": [
+    2325,
+    2805,
+    3177,
+    4252
+   ],
+   "rpp": {
+    "all": 97.998,
+    "goods": 98.659,
+    "housing": 87.074,
+    "other": 100.391,
+    "utilities": 123.206
+   }
+  },
+  "US-WA": {
+   "fips": "53",
+   "median": 101946,
+   "median_moe90": 719,
+   "name": "Washington",
+   "quintile_upper_limits": [
+    43513,
+    80890,
+    125919,
+    202046
+   ],
+   "quintile_upper_limits_moe90": [
+    996,
+    751,
+    1056,
+    1918
+   ],
+   "rpp": {
+    "all": 108.423,
+    "goods": 106.279,
+    "housing": 125.524,
+    "other": 105.323,
+    "utilities": 95.383
+   }
+  },
+  "US-WI": {
+   "fips": "55",
+   "median": 80213,
+   "median_moe90": 703,
+   "name": "Wisconsin",
+   "quintile_upper_limits": [
+    36041,
+    64703,
+    98548,
+    150189
+   ],
+   "quintile_upper_limits_moe90": [
+    616,
+    797,
+    934,
+    1233
+   ],
+   "rpp": {
+    "all": 93.525,
+    "goods": 96.003,
+    "housing": 79.384,
+    "other": 97.057,
+    "utilities": 90.596
+   }
+  },
+  "US-WV": {
+   "fips": "54",
+   "median": 61340,
+   "median_moe90": 1301,
+   "name": "West Virginia",
+   "quintile_upper_limits": [
+    24078,
+    48276,
+    75915,
+    120654
+   ],
+   "quintile_upper_limits_moe90": [
+    976,
+    1640,
+    1894,
+    2007
+   ],
+   "rpp": {
+    "all": 87.371,
+    "goods": 94.786,
+    "housing": 54.408,
+    "other": 95.712,
+    "utilities": 90.623
+   }
+  },
+  "US-WY": {
+   "fips": "56",
+   "median": 80894,
+   "median_moe90": 3128,
+   "name": "Wyoming",
+   "quintile_upper_limits": [
+    36478,
+    66245,
+    99276,
+    148295
+   ],
+   "quintile_upper_limits_moe90": [
+    2618,
+    2535,
+    3092,
+    5298
+   ],
+   "rpp": {
+    "all": 93.812,
+    "goods": 97.109,
+    "housing": 71.346,
+    "other": 102.845,
+    "utilities": 75.923
+   }
+  }
+ },
+ "dataset": "mita_us_reference",
+ "income_definition": "Household income in the past 12 months, before taxes, in 2025 inflation-adjusted dollars (ACS); quintile upper limits are inclusive",
+ "income_year": 2025,
+ "national": {
+  "median": 84780,
+  "median_moe90": 215,
+  "quintile_upper_limits": [
+   35046,
+   66788,
+   105373,
+   169893
+  ],
+  "quintile_upper_limits_moe90": [
+   121,
+   154,
+   213,
+   331
+  ]
+ },
+ "price_year": 2025,
+ "sources": [
+  {
+   "id": "census_acs1_2025_b19080",
+   "sha256": "942d625eb82dd735b4ce5291a7cc5a561119f32d60024fb5a1dedaa207b9bd91",
+   "title": "ACS 2025 1-year, B19080 Household income quintile upper limits",
+   "url": "https://www2.census.gov/programs-surveys/acs/summary_file/2025/table-based-SF/data/1YRData/acsdt1y2025-b19080.dat"
+  },
+  {
+   "id": "census_acs1_2025_b19013",
+   "sha256": "02ec6db775bb5781868cca68526f2adf2081ef611c5b5f52efa8105facc9f403",
+   "title": "ACS 2025 1-year, B19013 Median household income",
+   "url": "https://www2.census.gov/programs-surveys/acs/summary_file/2025/table-based-SF/data/1YRData/acsdt1y2025-b19013.dat"
+  },
+  {
+   "id": "bea_sarpp_2025",
+   "sha256": "41de98591cd98b9b89127f576c62ccfc39a23847ade62b97d2db33997bfb492e",
+   "title": "BEA Regional Price Parities by state (SARPP), 2025",
+   "url": "https://apps.bea.gov/regional/zip/SARPP.zip"
+  }
+ ],
+ "version": "2025.1"
+}

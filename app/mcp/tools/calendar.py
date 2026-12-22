@@ -33,6 +33,7 @@ from app.mcp.serializers import (
     money,
     obligation_refs,
 )
+from app.mcp.today_words import month_sentences, today_sentences
 from app.mcp.tools.common import READ_ONLY_DISCLAIMER, read_only_annotations, tool_meta
 from app.mcp.ui import component_callable_meta, render_tool_meta
 
@@ -110,11 +111,17 @@ GET_DESCRIPTION = (
     "no such evidence has no date: its money is held and its cadence.question "
     "says what to ask — never invent a day. To answer 'how much can I spend "
     "this Saturday, and on what?': the suggestions on those dates (each "
-    "line's label and amount), summary.left_to_spend for the month and the "
-    "bills due; for a line with no date, what is left of it this month and its "
-    "cadence.question. Never divide a line's money by days and never present "
-    "left_per_day, flexible_per_day or average_per_day as what to spend on a "
-    "date. "
+    "line's label and amount), the periods open then (windows), "
+    "summary.left_to_spend for the month and the bills due; for a line with no "
+    "date or period, what is left of it this month and its cadence.question. "
+    "today_summary is what MITA says about today — the same sentences as "
+    "show_financial_calendar and get_spending_now: a period's amount is what is "
+    "left in it until its last date, said with the budget's monthly limit "
+    "('MITA suggests <amount> for <budget> through <date>. Your monthly "
+    "<budget> limit is <limit>.') — never an amount for today alone and never "
+    "added to that limit. Never divide a line's money by days: the averages a "
+    "day are null unless the user asks for an average (include_averages), and "
+    "even then they are analytics, never what to spend on a date. "
     + TERMS
     + " Months follow the user's timezone; default is the current month; a month "
     "MITA has no plan for has plan_status 'not_generated' and no plan figures. "
@@ -130,10 +137,12 @@ SHOW_DESCRIPTION = (
     "pass amounts. The user can pick dates, filter categories, move between months "
     "and save the month as an image; a date with MITA's suggestions is marked, and "
     "picking it lists how much of which budget could go on it and why ('show me "
-    "when I could buy groceries this month'). Afterwards, add at most a short "
-    "comment: the "
-    "figures are on screen. For the data without the calendar, use "
-    "get_calendar_month. " + READ_ONLY_DISCLAIMER
+    "when I could buy groceries this month'). Showing it saves nothing. "
+    "Afterwards, add at most a short comment from today_summary. MITA cannot "
+    "see whether the chat drew the calendar: if it does not appear, show it "
+    "again or read get_calendar_month — never save again, and never draw a "
+    "calendar or table of your own instead. For the data without the "
+    "calendar, use get_calendar_month. " + READ_ONLY_DISCLAIMER
 )
 
 
@@ -191,62 +200,17 @@ def _reminder_text(bill) -> str:
     return f"{name} {money(o.amount)} {status}{part}"
 
 
-def _suggestion_sentences(cal) -> List[str]:
-    """Today's suggestions, the next ones and the budgets with no date yet,
-    as the model reads them: what the user could spend on which day comes
-    from these (``spending_rhythm``), never from a budget divided by days."""
-    found = cal.suggestions
-    if found is None:
-        return []
-    labels = {line.key: line.label for line in cal.lines}
-    out: List[str] = []
-    if cal.position == "current":
-        today = found.on(cal.today)
-        out.append(
-            "MITA suggests for today: "
-            + ", ".join(
-                f"{labels.get(o.line, o.line)} {money(o.amount)}" for o in today
-            )
-            + "."
-            if today
-            else "MITA suggests nothing for today."
-        )
-    ahead = [
-        o
-        for day, items in found.days.items()
-        if cal.position != "current" or day > cal.today
-        for o in items
-    ][:3]
-    if ahead:
-        out.append(
-            "Next suggested: "
-            + "; ".join(
-                f"{o.day.isoformat()} {labels.get(o.line, o.line)} {money(o.amount)}"
-                for o in ahead
-            )
-            + "."
-        )
-    undated = [
-        labels.get(line.line, line.line)
-        for line in found.lines
-        if line.held > Decimal("0") and line.held_reason == "no_cadence"
-    ]
-    if undated:
-        out.append(
-            "No date yet for " + ", ".join(undated) + ": ask how often the user "
-            "spends on them (each line's cadence.question in get_calendar_month)."
-        )
-    out.append(
-        "Say what the user could spend on a date only from these suggestions and "
-        "what is left — never a budget divided by days."
-    )
-    return out
-
-
 def _shown_text(ctx: UserContext, cal, line) -> str:
-    """The sentence the model reads (and a client without UI shows)."""
+    """The sentences the model reads (and a client without UI shows). They
+    never claim the calendar is on screen — only the host knows — and what
+    they say about today is ``today_words.today_sentences``, the same as
+    get_calendar_month.today_summary and get_spending_now.say."""
     name = _month_name(cal.year, cal.month)
-    parts: List[str] = [f"MITA's calendar for {name} is on screen ({ctx.currency})."]
+    parts: List[str] = [
+        f"MITA sent its calendar for {name} ({ctx.currency}) to the chat. If it "
+        "does not appear, show it again or read get_calendar_month; showing it "
+        "never saves anything."
+    ]
     if cal.plan_generated and cal.forecast is not None:
         left = cal.forecast.remaining_budget
         held = [
@@ -266,18 +230,17 @@ def _shown_text(ctx: UserContext, cal, line) -> str:
                 f"Available to spend: {money(cal.forecast.left_to_spend)} "
                 "(after savings and bills not paid yet)."
             )
-        parts.extend(_suggestion_sentences(cal))
+        if cal.position == "current" and cal.total_spent == Decimal("0"):
+            parts.append("Nothing is recorded this month yet.")
+        parts.extend(
+            today_sentences(cal, ctx.currency) or month_sentences(cal, ctx.currency)
+        )
         remaining = sum(1 for d in cal.days if d.kind == "future")
         if cal.position == "current" and not remaining:
             parts.append(
                 f"Today is the last day of the month: "
-                f"{money(cal.forecast.left_to_spend)} left today; with no day "
-                "after today there is no average a day."
+                f"{money(cal.forecast.left_to_spend)} left today."
             )
-        # No average a day here (owner brief 2026-12-09): what the user could
-        # spend on a date comes from the suggestions above; the averages stay
-        # in the data (get_budget_forecast, get_calendar_month) for a user who
-        # asks for one, and behind the calendar's Daily average switch.
         if cal.position != "past" and remaining:
             if cal.scheduled_after_today > Decimal("0"):
                 parts.append(
@@ -291,11 +254,17 @@ def _shown_text(ctx: UserContext, cal, line) -> str:
                 f"{over} day{'s' if over != 1 else ''} went over the everyday plan."
             )
         if cal.position != "past" and cal.flexible_per_day is not None:
+            periods = bool(cal.windows is not None and cal.windows.items)
             parts.append(
                 f"Flexible budgets are monthly limits with no dates: "
                 f"{money(cal.flexible_left)} left this month — never an amount a "
                 "day. The calendar shows an average left per day only when the "
                 "user turns on its daily average (off by default)."
+                + (
+                    " MITA's periods above say what is left until a date."
+                    if periods
+                    else ""
+                )
             )
         fast = [
             line.label
@@ -304,6 +273,11 @@ def _shown_text(ctx: UserContext, cal, line) -> str:
         ]
         if fast and cal.position != "past":
             parts.append("Spending faster than its pace: " + ", ".join(fast) + ".")
+        if cal.position != "past":
+            parts.append(
+                "Say what the user could spend only from these periods, dated "
+                "purchases and what is left — never a budget divided by days."
+            )
     else:
         parts.append(
             "MITA has no saved plan for this month, so the calendar shows recorded "
@@ -340,14 +314,29 @@ def register(server: MCPServer, runtime: McpRuntime) -> None:
         ),
     )
     async def get_calendar_month(
-        ctx: Context, year: Year = None, month: Month = None
+        ctx: Context,
+        year: Year = None,
+        month: Month = None,
+        include_averages: Annotated[
+            bool,
+            Field(
+                description=(
+                    "Only when the user explicitly asks for an average a day "
+                    "('what is my average per day?'): adds the averages "
+                    "(analytics, never what to spend on a date). Leave false "
+                    "otherwise."
+                )
+            ),
+        ] = False,
     ) -> Annotated[CallToolResult, CalendarMonthOut]:
         def body(session, user_ctx):
             y, m = resolve_month(user_ctx, year, month)
             cal = calendar_queries.calendar_month(session, user_ctx, y, m)
             refs = obligation_refs(runtime.data_keys, user_ctx, cal)
             return ToolOutput(
-                model=calendar_month_out(user_ctx, cal, refs),
+                model=calendar_month_out(
+                    user_ctx, cal, refs, averages=include_averages
+                ),
                 component_meta={
                     CALENDAR_META_KEY: calendar_widget_payload(user_ctx, cal, refs)
                 },

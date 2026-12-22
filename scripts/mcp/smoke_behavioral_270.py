@@ -52,7 +52,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 from _target_guard import ProductionTargetError, assert_writable_target  # noqa: E402
 from e2e_v2 import PASSED, Session, check, cleanup, connect  # noqa: E402
 
-COMPONENT = "ui://mita/financial-calendar-v7.html"
+COMPONENT = "ui://mita/financial-calendar-v9.html"
 COMPONENT_FILE = (
     Path(__file__).resolve().parents[2] / "app/mcp/ui/financial_calendar.html"
 )
@@ -186,7 +186,8 @@ async def run(base: str, database_url: Optional[str]) -> None:
                 == D(freed["total"]),
             )
             saved = await s.call(
-                "save_monthly_budget", {"draft_token": draft["draft_token"]}
+                "save_monthly_budget",
+                {"draft_token": draft["draft_token"], "preliminary_confirmed": True},
             )
             check("the reviewed month saved", saved["status"] == "saved")
 

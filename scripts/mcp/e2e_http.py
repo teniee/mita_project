@@ -53,6 +53,17 @@ TOOLS = [
     ("get_budget_status", {}),
     ("get_budget_forecast", {}),
     ("get_recurring_expenses", {}),
+    # 0047: shows a correction of the seeded payment and writes nothing; its
+    # ref comes from the call above
+    (
+        "review_recurring_expense",
+        lambda done: {
+            "obligation_ref": done["get_recurring_expenses"]["scheduled_recurring"][0][
+                "obligation_ref"
+            ],
+            "action": "confirm",
+        },
+    ),
     ("get_goals", {"status": "all"}),
     ("get_spending_history", {}),
     ("get_financial_climate", {}),
@@ -60,6 +71,7 @@ TOOLS = [
     ("preview_monthly_budget", {}),  # writes nothing; needs the seeded income/currency
     ("get_calendar_month", {}),
     ("show_financial_calendar", {}),  # the component's tool: the model's short view
+    ("get_spending_now", {}),  # 2.12: the one answer to "how much today?"
 ]
 
 
@@ -96,7 +108,8 @@ async def call_tools(base: str, token: str) -> dict:
                 str(sorted(set(READ_TOOLS) - {n for n, _ in TOOLS})),
             )
             for name, args in TOOLS:
-                result = await client.call_tool(name, args)
+                arguments = args(results) if callable(args) else args
+                result = await client.call_tool(name, arguments)
                 check(
                     f"tool {name}",
                     not result.is_error,
@@ -122,6 +135,15 @@ async def first_phase(args, base: str) -> None:
             "INSERT INTO transactions (id, user_id, category, amount, currency, merchant, "
             "is_recurring, spent_at, created_at, updated_at) "
             "VALUES (%s, %s, 'groceries', 42.17, 'EUR', 'E2E Market', false, now(), now(), now())",
+            (str(uuid.uuid4()), str(user_id)),
+        )
+        # a saved monthly payment from before 2.12 (no review: "unconfirmed")
+        cur.execute(
+            "INSERT INTO scheduled_expenses (id, user_id, category, amount, merchant, "
+            "scheduled_date, recurrence, day_of_month, origin, status, created_at, "
+            "updated_at) VALUES (%s, %s, 'utilities', 45.00, 'E2E Internet', "
+            "(now() + interval '5 days')::date, 'monthly', NULL, 'unknown', 'pending', "
+            "now(), now())",
             (str(uuid.uuid4()), str(user_id)),
         )
 

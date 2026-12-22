@@ -1,0 +1,392 @@
+{
+ "ce_income_groups": {
+  "lower_limits": [
+   32623,
+   60056,
+   99007,
+   160635
+  ],
+  "release": "https://www.bls.gov/news.release/archives/cesan_10292026.htm",
+  "release_quote": "the lower income bounds were $32,623 for the second quintile, $60,056 for the third quintile, $99,007 for the fourth quintile, and $160,635 for the highest quintile.",
+  "release_section": "Technical Note, Income Quintiles",
+  "rule": "BLS CE 2025 quintiles of income before taxes: a limit is the lowest income of its group (inclusive); group = 1 + the number of limits at or below the income",
+  "workbook_row": "Lower limit"
+ },
+ "dataset": "mita_us_spending",
+ "groups": {
+  "0": {
+   "income_before_taxes": 110847,
+   "items": {
+    "APPAREL": 2010,
+    "FOODAWAY": 4142,
+    "FOODHOME": 6491,
+    "GASFUEL": 2503
+   },
+   "persons": 2.4
+  },
+  "1": {
+   "income_before_taxes": 18125,
+   "items": {
+    "APPAREL": 825,
+    "FOODAWAY": 1556,
+    "FOODHOME": 3600,
+    "GASFUEL": 1246
+   },
+   "persons": 1.5
+  },
+  "2": {
+   "income_before_taxes": 46080,
+   "items": {
+    "APPAREL": 1153,
+    "FOODAWAY": 2389,
+    "FOODHOME": 5079,
+    "GASFUEL": 1924
+   },
+   "persons": 2.1
+  },
+  "3": {
+   "income_before_taxes": 78584,
+   "items": {
+    "APPAREL": 1541,
+    "FOODAWAY": 3699,
+    "FOODHOME": 6002,
+    "GASFUEL": 2503
+   },
+   "persons": 2.5
+  },
+  "4": {
+   "income_before_taxes": 126349,
+   "items": {
+    "APPAREL": 2289,
+    "FOODAWAY": 4999,
+    "FOODHOME": 7504,
+    "GASFUEL": 3208
+   },
+   "persons": 2.9
+  },
+  "5": {
+   "income_before_taxes": 286188,
+   "items": {
+    "APPAREL": 4262,
+    "FOODAWAY": 8108,
+    "FOODHOME": 10308,
+    "GASFUEL": 3652
+   },
+   "persons": 3.2
+  }
+ },
+ "item_sources": {
+  "APPAREL": "fred",
+  "FOODAWAY": "fred",
+  "FOODHOME": "fred",
+  "GASFUEL": "bls_cex_2025_table_1101"
+ },
+ "not_available": {
+  "children_by_group": "Household size is scaled by persons per consumer unit only (square-root scale); ages are not used."
+ },
+ "retrieved": "2026-12-20",
+ "sources": [
+  {
+   "id": "CXU980010LB0101M",
+   "observation_year": 2025,
+   "page_sha256": "a579b8ae0fc87b5f0b01ac6faaed28cd56e04c14dd26b815a99fbedc9cd25a20",
+   "title": "Consumer Unit Characteristics: Number of People in CU: All Consumer Units (CXU980010LB0101M)",
+   "units": "Number, Not Seasonally Adjusted",
+   "url": "https://fred.stlouisfed.org/series/CXU980010LB0101M",
+   "value": 2.4
+  },
+  {
+   "id": "CXU980010LB0102M",
+   "observation_year": 2025,
+   "page_sha256": "5b372183c4c33016006edb2b5bfef1f51f002fb86bc48ce5dd55405ef65eb57c",
+   "title": "Consumer Unit Characteristics: Number of People in CU by Quintiles of Income Before Taxes: Lowest 20 Percent (1st to 20th Percentile) (CXU980010LB0102M)",
+   "units": "Number, Not Seasonally Adjusted",
+   "url": "https://fred.stlouisfed.org/series/CXU980010LB0102M",
+   "value": 1.5
+  },
+  {
+   "id": "CXU980010LB0103M",
+   "observation_year": 2025,
+   "page_sha256": "3253553a4c632335e9bb39c57416ebccc4f7d1cc9768e0f9253487985280d096",
+   "title": "Consumer Unit Characteristics: Number of People in CU by Quintiles of Income Before Taxes: Second 20 Percent (21st to 40th Percentile) (CXU980010LB0103M)",
+   "units": "Number, Not Seasonally Adjusted",
+   "url": "https://fred.stlouisfed.org/series/CXU980010LB0103M",
+   "value": 2.1
+  },
+  {
+   "id": "CXU980010LB0104M",
+   "observation_year": 2025,
+   "page_sha256": "51ec166bafa99c8af9b4044a40b6d16c8513e013653f579aaa46d3c253595fbe",
+   "title": "Consumer Unit Characteristics: Number of People in CU by Quintiles of Income Before Taxes: Third 20 Percent (41st to 60th Percentile) (CXU980010LB0104M)",
+   "units": "Number, Not Seasonally Adjusted",
+   "url": "https://fred.stlouisfed.org/series/CXU980010LB0104M",
+   "value": 2.5
+  },
+  {
+   "id": "CXU980010LB0105M",
+   "observation_year": 2025,
+   "page_sha256": "8f4cb0c5e5517ae328e87985d567b878edefd6d88241b6a1f8a2daaf3101557e",
+   "title": "Consumer Unit Characteristics: Number of People in CU by Quintiles of Income Before Taxes: Fourth 20 Percent (61st to 80th Percentile) (CXU980010LB0105M)",
+   "units": "Number, Not Seasonally Adjusted",
+   "url": "https://fred.stlouisfed.org/series/CXU980010LB0105M",
+   "value": 2.9
+  },
+  {
+   "id": "CXU980010LB0106M",
+   "observation_year": 2025,
+   "page_sha256": "a5557b0965311a9dc6a6cb9619b124b5140d29643a80a9b5d9575f3363664b8c",
+   "title": "Consumer Unit Characteristics: Number of People in CU by Quintiles of Income Before Taxes: Highest 20 Percent (81st to 100th Percentile) (CXU980010LB0106M)",
+   "units": "Number, Not Seasonally Adjusted",
+   "url": "https://fred.stlouisfed.org/series/CXU980010LB0106M",
+   "value": 3.2
+  },
+  {
+   "id": "CXUAPPARELLB0101M",
+   "observation_year": 2025,
+   "page_sha256": "8c8e6851f4e1482aa0abe53b6121b5d8c77b45fe79e903d9c25cea28dee7bf51",
+   "title": "Expenditures: Apparel and Services: All Consumer Units (CXUAPPARELLB0101M)",
+   "units": "U.S. Dollars, Not Seasonally Adjusted",
+   "url": "https://fred.stlouisfed.org/series/CXUAPPARELLB0101M",
+   "value": 2010
+  },
+  {
+   "id": "CXUAPPARELLB0102M",
+   "observation_year": 2025,
+   "page_sha256": "a4470d676bfd520cddfa5f11fe4a5edb8ea0e11a47ad0204cad5a638b3541b7d",
+   "title": "Expenditures: Apparel and Services by Quintiles of Income Before Taxes: Lowest 20 Percent (1st to 20th Percentile) (CXUAPPARELLB0102M)",
+   "units": "U.S. Dollars, Not Seasonally Adjusted",
+   "url": "https://fred.stlouisfed.org/series/CXUAPPARELLB0102M",
+   "value": 825
+  },
+  {
+   "id": "CXUAPPARELLB0103M",
+   "observation_year": 2025,
+   "page_sha256": "6af59c99e4945256a2a4b624af3f6b569098bb9c5a8f4e0b7b1675f35f3ab380",
+   "title": "Expenditures: Apparel and Services by Quintiles of Income Before Taxes: Second 20 Percent (21st to 40th Percentile) (CXUAPPARELLB0103M)",
+   "units": "U.S. Dollars, Not Seasonally Adjusted",
+   "url": "https://fred.stlouisfed.org/series/CXUAPPARELLB0103M",
+   "value": 1153
+  },
+  {
+   "id": "CXUAPPARELLB0104M",
+   "observation_year": 2025,
+   "page_sha256": "edb85f7298c64668f0033b934903026459ae46b98d90fb73fc7e7d4ace6eddb5",
+   "title": "Expenditures: Apparel and Services by Quintiles of Income Before Taxes: Third 20 Percent (41st to 60th Percentile) (CXUAPPARELLB0104M)",
+   "units": "U.S. Dollars, Not Seasonally Adjusted",
+   "url": "https://fred.stlouisfed.org/series/CXUAPPARELLB0104M",
+   "value": 1541
+  },
+  {
+   "id": "CXUAPPARELLB0105M",
+   "observation_year": 2025,
+   "page_sha256": "a8ba20f9195f9885a2f36938d69e04f574f72f9f0bf4d57ba315d736333bcfd6",
+   "title": "Expenditures: Apparel and Services by Quintiles of Income Before Taxes: Fourth 20 Percent (61st to 80th Percentile) (CXUAPPARELLB0105M)",
+   "units": "U.S. Dollars, Not Seasonally Adjusted",
+   "url": "https://fred.stlouisfed.org/series/CXUAPPARELLB0105M",
+   "value": 2289
+  },
+  {
+   "id": "CXUAPPARELLB0106M",
+   "observation_year": 2025,
+   "page_sha256": "7843c4009e03ee201959ee6c9e16849c32bc03526382e2d4d4496afa5c371ab0",
+   "title": "Expenditures: Apparel and Services by Quintiles of Income Before Taxes: Highest 20 Percent (81st to 100th Percentile) (CXUAPPARELLB0106M)",
+   "units": "U.S. Dollars, Not Seasonally Adjusted",
+   "url": "https://fred.stlouisfed.org/series/CXUAPPARELLB0106M",
+   "value": 4262
+  },
+  {
+   "id": "CXUFOODAWAYLB0101M",
+   "observation_year": 2025,
+   "page_sha256": "5e5d4dcc909e9c06785474c739a2ccd5721938f5b65e733eff45d6ad107827d1",
+   "title": "Expenditures: Food Away from Home: All Consumer Units (CXUFOODAWAYLB0101M)",
+   "units": "U.S. Dollars, Not Seasonally Adjusted",
+   "url": "https://fred.stlouisfed.org/series/CXUFOODAWAYLB0101M",
+   "value": 4142
+  },
+  {
+   "id": "CXUFOODAWAYLB0102M",
+   "observation_year": 2025,
+   "page_sha256": "1b8041b6af8e21aa8b0926d4c1d480570e1afa469d9ad3bcf84b35322ea3d3fe",
+   "title": "Expenditures: Food Away from Home by Quintiles of Income Before Taxes: Lowest 20 Percent (1st to 20th Percentile) (CXUFOODAWAYLB0102M)",
+   "units": "U.S. Dollars, Not Seasonally Adjusted",
+   "url": "https://fred.stlouisfed.org/series/CXUFOODAWAYLB0102M",
+   "value": 1556
+  },
+  {
+   "id": "CXUFOODAWAYLB0103M",
+   "observation_year": 2025,
+   "page_sha256": "f225ba3a368574c55a14aa63ec2815f1d42e1339e9c0071798a84e13c18adcf4",
+   "title": "Expenditures: Food Away from Home by Quintiles of Income Before Taxes: Second 20 Percent (21st to 40th Percentile) (CXUFOODAWAYLB0103M)",
+   "units": "U.S. Dollars, Not Seasonally Adjusted",
+   "url": "https://fred.stlouisfed.org/series/CXUFOODAWAYLB0103M",
+   "value": 2389
+  },
+  {
+   "id": "CXUFOODAWAYLB0104M",
+   "observation_year": 2025,
+   "page_sha256": "724c9c847f0690dbdbfe965ee62bd34535cb3cbbe6121c235aee9bdf1b5e98d0",
+   "title": "Expenditures: Food Away from Home by Quintiles of Income Before Taxes: Third 20 Percent (41st to 60th Percentile) (CXUFOODAWAYLB0104M)",
+   "units": "U.S. Dollars, Not Seasonally Adjusted",
+   "url": "https://fred.stlouisfed.org/series/CXUFOODAWAYLB0104M",
+   "value": 3699
+  },
+  {
+   "id": "CXUFOODAWAYLB0105M",
+   "observation_year": 2025,
+   "page_sha256": "04aed07c45c93188d3c62ba891b5175c72f3cfa455044d9b2d903ff8aa447b5d",
+   "title": "Expenditures: Food Away from Home by Quintiles of Income Before Taxes: Fourth 20 Percent (61st to 80th Percentile) (CXUFOODAWAYLB0105M)",
+   "units": "U.S. Dollars, Not Seasonally Adjusted",
+   "url": "https://fred.stlouisfed.org/series/CXUFOODAWAYLB0105M",
+   "value": 4999
+  },
+  {
+   "id": "CXUFOODAWAYLB0106M",
+   "observation_year": 2025,
+   "page_sha256": "73b49c032638eb4f73bd9a4e6d4937baf16cf175b828fa64a4d4c0918c75d025",
+   "title": "Expenditures: Food Away from Home by Quintiles of Income Before Taxes: Highest 20 Percent (81st to 100th Percentile) (CXUFOODAWAYLB0106M)",
+   "units": "U.S. Dollars, Not Seasonally Adjusted",
+   "url": "https://fred.stlouisfed.org/series/CXUFOODAWAYLB0106M",
+   "value": 8108
+  },
+  {
+   "id": "CXUFOODHOMELB0101M",
+   "observation_year": 2025,
+   "page_sha256": "669d3d9af3928505ec00cbc6b4e9e0f8166e3fae8d4da76dd9e6552602d2f90a",
+   "title": "Expenditures: Food at Home: All Consumer Units (CXUFOODHOMELB0101M)",
+   "units": "U.S. Dollars, Not Seasonally Adjusted",
+   "url": "https://fred.stlouisfed.org/series/CXUFOODHOMELB0101M",
+   "value": 6491
+  },
+  {
+   "id": "CXUFOODHOMELB0102M",
+   "observation_year": 2025,
+   "page_sha256": "9a37331ce074084c3036e24e36267d4740eddb7108ab50852097a89ed3fe6ee7",
+   "title": "Expenditures: Food at Home by Quintiles of Income Before Taxes: Lowest 20 Percent (1st to 20th Percentile) (CXUFOODHOMELB0102M)",
+   "units": "U.S. Dollars, Not Seasonally Adjusted",
+   "url": "https://fred.stlouisfed.org/series/CXUFOODHOMELB0102M",
+   "value": 3600
+  },
+  {
+   "id": "CXUFOODHOMELB0103M",
+   "observation_year": 2025,
+   "page_sha256": "151df3ba9a841b697c687b6b3637461aaa10676066ce427533614bea6d83c9ed",
+   "title": "Expenditures: Food at Home by Quintiles of Income Before Taxes: Second 20 Percent (21st to 40th Percentile) (CXUFOODHOMELB0103M)",
+   "units": "U.S. Dollars, Not Seasonally Adjusted",
+   "url": "https://fred.stlouisfed.org/series/CXUFOODHOMELB0103M",
+   "value": 5079
+  },
+  {
+   "id": "CXUFOODHOMELB0104M",
+   "observation_year": 2025,
+   "page_sha256": "833ea48e7e77b27a4b59fc097f0f7fb12ff094b06fe57250606406e88e61fd6b",
+   "title": "Expenditures: Food at Home by Quintiles of Income Before Taxes: Third 20 Percent (41st to 60th Percentile) (CXUFOODHOMELB0104M)",
+   "units": "U.S. Dollars, Not Seasonally Adjusted",
+   "url": "https://fred.stlouisfed.org/series/CXUFOODHOMELB0104M",
+   "value": 6002
+  },
+  {
+   "id": "CXUFOODHOMELB0105M",
+   "observation_year": 2025,
+   "page_sha256": "cdfb5b0907c2ab42a3190e4869b28d6e0aac3a7417e7cdcf8dc4aa75d8121599",
+   "title": "Expenditures: Food at Home by Quintiles of Income Before Taxes: Fourth 20 Percent (61st to 80th Percentile) (CXUFOODHOMELB0105M)",
+   "units": "U.S. Dollars, Not Seasonally Adjusted",
+   "url": "https://fred.stlouisfed.org/series/CXUFOODHOMELB0105M",
+   "value": 7504
+  },
+  {
+   "id": "CXUFOODHOMELB0106M",
+   "observation_year": 2025,
+   "page_sha256": "a374ab4f89e583219a376b07d2ce212e4e7dc85bb518baed1c48b1495037d084",
+   "title": "Expenditures: Food at Home by Quintiles of Income Before Taxes: Highest 20 Percent (81st to 100th Percentile) (CXUFOODHOMELB0106M)",
+   "units": "U.S. Dollars, Not Seasonally Adjusted",
+   "url": "https://fred.stlouisfed.org/series/CXUFOODHOMELB0106M",
+   "value": 10308
+  },
+  {
+   "id": "CXUINCBEFTXLB0101M",
+   "observation_year": 2025,
+   "page_sha256": "e8f65c220f60c9940b9a786cf580cbab330e93b0abe4ebdba17c27d42a500ab2",
+   "title": "Income Before Taxes: Income Before Taxes: All Consumer Units (CXUINCBEFTXLB0101M)",
+   "units": "U.S. Dollars, Not Seasonally Adjusted",
+   "url": "https://fred.stlouisfed.org/series/CXUINCBEFTXLB0101M",
+   "value": 110847
+  },
+  {
+   "id": "CXUINCBEFTXLB0102M",
+   "observation_year": 2025,
+   "page_sha256": "20acf581a723987b85e4bcfbd42fc21c375d07ccf685049d0ed947854e40ac74",
+   "title": "Income Before Taxes: Income Before Taxes by Quintiles of Income Before Taxes: Lowest 20 Percent (1st to 20th Percentile) (CXUINCBEFTXLB0102M)",
+   "units": "U.S. Dollars, Not Seasonally Adjusted",
+   "url": "https://fred.stlouisfed.org/series/CXUINCBEFTXLB0102M",
+   "value": 18125
+  },
+  {
+   "id": "CXUINCBEFTXLB0103M",
+   "observation_year": 2025,
+   "page_sha256": "8987d2d5e857378fa05d005e9513a59e6dadf34bb7817b4bd3d8d9c6e3d5a26b",
+   "title": "Income Before Taxes: Income Before Taxes by Quintiles of Income Before Taxes: Second 20 Percent (21st to 40th Percentile) (CXUINCBEFTXLB0103M)",
+   "units": "U.S. Dollars, Not Seasonally Adjusted",
+   "url": "https://fred.stlouisfed.org/series/CXUINCBEFTXLB0103M",
+   "value": 46080
+  },
+  {
+   "id": "CXUINCBEFTXLB0104M",
+   "observation_year": 2025,
+   "page_sha256": "092a0639e2bfb2a93382002c0d7feb464c7e24b3fc17464675f103407e546ccf",
+   "title": "Income Before Taxes: Income Before Taxes by Quintiles of Income Before Taxes: Third 20 Percent (41st to 60th Percentile) (CXUINCBEFTXLB0104M)",
+   "units": "U.S. Dollars, Not Seasonally Adjusted",
+   "url": "https://fred.stlouisfed.org/series/CXUINCBEFTXLB0104M",
+   "value": 78584
+  },
+  {
+   "id": "CXUINCBEFTXLB0105M",
+   "observation_year": 2025,
+   "page_sha256": "0a609c79ebd29239d8846d82d720b30961086c3539ee6534a17b9ef423e06380",
+   "title": "Income Before Taxes: Income Before Taxes by Quintiles of Income Before Taxes: Fourth 20 Percent (61st to 80th Percentile) (CXUINCBEFTXLB0105M)",
+   "units": "U.S. Dollars, Not Seasonally Adjusted",
+   "url": "https://fred.stlouisfed.org/series/CXUINCBEFTXLB0105M",
+   "value": 126349
+  },
+  {
+   "id": "CXUINCBEFTXLB0106M",
+   "observation_year": 2025,
+   "page_sha256": "1781b62017652146b994efe4e50a5f1565604fbd9f09e5ffd7997c2a4299e028",
+   "title": "Income Before Taxes: Income Before Taxes by Quintiles of Income Before Taxes: Highest 20 Percent (81st to 100th Percentile) (CXUINCBEFTXLB0106M)",
+   "units": "U.S. Dollars, Not Seasonally Adjusted",
+   "url": "https://fred.stlouisfed.org/series/CXUINCBEFTXLB0106M",
+   "value": 286188
+  },
+  {
+   "columns": [
+    "All consumer units",
+    "Lowest 20 percent",
+    "Second 20 percent",
+    "Third 20 percent",
+    "Fourth 20 percent",
+    "Highest 20 percent"
+   ],
+   "id": "bls_cex_2025_table_1101",
+   "rows": {
+    "APPAREL": "Apparel and services",
+    "FOODAWAY": "Food away from home",
+    "FOODHOME": "Food at home",
+    "GASFUEL": "Gasoline and other fuels",
+    "income": "Income before taxes",
+    "lower_limits": "Lower limit",
+    "persons": "People"
+   },
+   "sha256": "0840fc77d70ecbf348b11c86cb107c4286255f51814740f34f008cfc2c1b1796",
+   "sheet": "Table 1101",
+   "title": "Table 1101. Quintiles of income before taxes: Annual expenditure means, shares, standard errors, and relative standard errors, Consumer Expenditure Surveys, 2025",
+   "url": "https://www.bls.gov/cex/tables/calendar-year/mean-item-share-average-standard-error/cu-income-quintiles-before-taxes-2025.xlsx"
+  },
+  {
+   "id": "bls_cesan_2025",
+   "title": "Consumer Expenditures--2025 (USDL-26-1619)",
+   "url": "https://www.bls.gov/news.release/archives/cesan_10292026.htm"
+  }
+ ],
+ "survey_year": 2025,
+ "unit": "USD per consumer unit per year (annual mean, including non-buyers)",
+ "version": "2025.2"
+}

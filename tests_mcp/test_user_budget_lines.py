@@ -129,7 +129,9 @@ async def preview(m, token, **arguments):
 async def save(m, token, draft):
     return structured(
         await m.call(
-            token, "save_monthly_budget", {"draft_token": draft["draft_token"]}
+            token,
+            "save_monthly_budget",
+            {"draft_token": draft["draft_token"], "preliminary_confirmed": True},
         )
     )
 
@@ -145,6 +147,12 @@ async def test_fuel_200_is_kept_exactly_and_takes_mitas_fuel_line(
     assert by_source(automatic, "calculated_by_mita")["transport gas"] == "90.00"
 
     draft = await preview(m, token, budget_lines=[FUEL])
+    asked = await preview(m, token, budget_lines=[FUEL], include_averages=True)
+    (asked_fuel,) = [
+        a for a in asked["category_allocations"] if a["category"] == "my:Fuel"
+    ]
+    # an average only when asked, and then only as arithmetic (October: 31 days)
+    assert (asked_fuel["per_day"], asked_fuel["per_day_rounded"]) == ("6.45", "6")
     fuel = [a for a in draft["category_allocations"] if a["category"] == "my:Fuel"]
     assert fuel == [
         {
@@ -154,14 +162,18 @@ async def test_fuel_200_is_kept_exactly_and_takes_mitas_fuel_line(
             "source": "set_by_you",
             "replaces": ["transport gas"],
             # No purchase pattern stated: a flexible budget, no invented dates
-            # (October has 31 days: 200.00 / 31 = 6.45).
+            # and no amount a day unless the user asks for an average (owner
+            # brief 2026-12-20, §1: 200.00 / 31 = 6.45 is the trap; asked,
+            # below)
             "spending_type": "flexible",
             "pattern": "flexible (no purchase dates)",
+            # not said to be for one month alone (2026-12-22)
+            "only_this_month": False,
             "pattern_source": "mita_default",
             "purchases": [],
             "purchase_dates_stated": None,
-            "per_day": "6.45",
-            "per_day_rounded": "6",
+            "per_day": None,
+            "per_day_rounded": None,
             "typical_amount": None,
             # The user named it, so the category is theirs (2.8).
             "line_status": "user_confirmed",
@@ -472,8 +484,13 @@ async def test_a_user_line_is_never_held_as_a_bill(m, person):
     # The rent payment has a line of its own, named as the user named it.
     (rent,) = [c for c in groups if c.startswith("bill:")]
     assert groups[rent] == "commitment" and labels[rent] == "Rent"
-    # One safe daily figure, from the persisted plan.
-    assert calendar["summary"]["average_per_day"] == forecast["safe_daily_limit"]
+    # One safe daily figure, from the persisted plan — read only on request
+    # (owner brief 2026-12-20, §1).
+    assert calendar["summary"]["average_per_day"] is None
+    asked = structured(
+        await m.call(token, "get_calendar_month", {"include_averages": True})
+    )
+    assert asked["summary"]["average_per_day"] == forecast["safe_daily_limit"]
     assert calendar["summary"]["commitments_reserved"] == "340.00"
 
 
@@ -558,7 +575,11 @@ async def test_the_draft_hides_the_lines_and_binds_them_to_the_user(
     tampered[-1] ^= 0x01
     forged = "bd2_" + base64.urlsafe_b64encode(bytes(tampered)).decode().rstrip("=")
     for bogus, who in ((forged, token), (value, m.token(other))):
-        result = await m.call(who, "save_monthly_budget", {"draft_token": bogus})
+        result = await m.call(
+            who,
+            "save_monthly_budget",
+            {"draft_token": bogus, "preliminary_confirmed": True},
+        )
         assert result.is_error and INVALID_DRAFT in result.content[0].text
     assert await plan_totals(connection, person) == {}
 
@@ -571,7 +592,9 @@ async def test_a_changed_plan_invalidates_the_reviewed_one(m, person, connection
     second = await preview(m, token, budget_lines=[{"label": "Coffee", "amount": 30}])
     await save(m, token, second)
     stale = await m.call(
-        token, "save_monthly_budget", {"draft_token": first["draft_token"]}
+        token,
+        "save_monthly_budget",
+        {"draft_token": first["draft_token"], "preliminary_confirmed": True},
     )
     assert stale.is_error and CHANGED_DRAFT in stale.content[0].text
     totals = await plan_totals(connection, person)

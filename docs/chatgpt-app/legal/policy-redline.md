@@ -30,7 +30,7 @@ Placeholders: `{DOMAIN}` (Step 2, recommended `mitafinance.com`),
 | 4.2 | RBAC, MFA for admin accounts, access audits | keep only what exists **[CONFIRM]** | — |
 | 4.3 | "SOC 2 Type II certified hosting providers", "DDoS protection via Cloudflare", "PgBouncer" | "Rate limiting on the API." Name vendor certifications only as the vendor's own **[CONFIRM]** | production DB is direct Railway Postgres, not PgBouncer |
 | 4.4 | "24/7 security monitoring via Sentry", "Regular security audits and penetration testing" | delete unless real **[CONFIRM]** | legal-audit |
-| 4.5 + Appendix | 30-day deletion, 90-day backup purge, 7-year transaction retention, 26-month analytics | state the real process: account deletion is available in the app (`DELETE /api/auth/delete-account`); give real backup and log periods **[CONFIRM]** — the repo has no scheduled purge or backup-rotation job | legal-audit |
+| 4.5 + Appendix | "permanently deleted within 30 days", backups within 90 days, transactions kept for 7 years, analytics for 26 months, audit logs for 7 years | "We keep your data while you have an account. If you delete an expense, it disappears from MITA everywhere; its record is erased together with your account. When your account is deleted, your profile, expenses, budgets, regular payments, goals, feedback, the usage statistics linked to you and the ChatGPT connection are erased at once, not after a waiting period. Copies in our backups are erased within {BACKUP_PERIOD}. Server logs, which can hold your account number and IP address but no amounts, are kept for {LOG_PERIOD}." Both periods **[CONFIRM]**: nothing in the repository purges backups or logs. Delete the 7-year and 26-month promises: no job does either. How to ask: section C and `support-page.md` | `app/services/account_deletion.py`, tested on every table that holds a user's rows (`app/tests/test_account_deletion.py`, `tests_mcp/test_account_deletion.py`). Until 2.13.0 the app's own request was refused and an account with an expense could not be deleted (`../release-2.13.1/evidence.md` §3) |
 | 6 Children | "not intended for users under 18" | per Step 5 (section D) | — |
 | 8.1 | "Analytics Cookies: Google Analytics, Sentry" | delete Google Analytics | legal-audit |
 | Peer comparison wording ("aggregated and anonymized") | — | "Peer comparisons show one figure: the median 30-day spending of your income tier, rounded to $100, and only when at least 10 other users in that tier have recorded spending. It is not linked to any person, but it is derived from real users' data." Do not call it anonymous **[CONFIRM wording with counsel]** | CLAUDE.md cohort contract: k = 10, `median_low` rounded to $100 (one member's bucket), residual multi-account inference |
@@ -79,7 +79,9 @@ Updated 2026-10-12 for the read/write v2 app (`app/mcp/`,
 > terms and privacy policy. You can disconnect in ChatGPT at any time;
 > changing your MITA password also ends the connection. MITA stores
 > connection records with tokens only as one-way hashes; deleting your MITA
-> account deletes your records, feedback, usage statistics and connection.
+> account deletes your records, feedback, usage statistics and connection. To
+> delete your account, write to {SUPPORT_EMAIL} from the address you
+> registered with. Disconnecting MITA in ChatGPT does not delete it.
 
 Evidence: tool outputs whitelist in `app/mcp/serializers.py`; write tools in
 `app/mcp/tools/*`; analytics allow-list and consent in `app/mcp/analytics.py`;

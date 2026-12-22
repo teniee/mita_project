@@ -295,7 +295,7 @@ PROMPT_CARDS: Tuple[PromptCard, ...] = (
         "track",
         "Track",
         "receipt",
-        "I spent €36.80 on groceries today.",
+        "I spent $36.80 on groceries today.",
         "Saved to your month. Receipt photos work too.",
     ),
     PromptCard(
@@ -316,9 +316,9 @@ PROMPT_CARDS: Tuple[PromptCard, ...] = (
 )
 MORE_TITLE = "More things you can ask"
 MORE_PROMPTS: Tuple[Tuple[str, str], ...] = (
-    ("Bills", "My rent is €700 every month on the first."),
-    ("Save", "Create an Emergency Fund goal for €3,000."),
-    ("Fix", "Oops, that lunch was €12, not €21."),
+    ("Bills", "My rent is $1,400 every month on the first."),
+    ("Save", "Create an Emergency Fund goal for $3,000."),
+    ("Fix", "Oops, that lunch was $12, not $21."),
     ("Look back", "Where did my money go in the last 30 days?"),
     ("Trends", "How has my spending changed over the last six months?"),
 )
@@ -414,7 +414,8 @@ def demo_figures() -> DemoFigures:
         groceries_planned=_amount(groceries.planned),
         bill_name=bill.merchant or "Bill",
         bill_amount=_amount(bill.amount),
-        bill_date=f"{bill.day.day} {bill.day.strftime('%b')}",
+        # en-US (owner override 2026-12-19): "Oct 27"
+        bill_date=f"{bill.day.strftime('%b')} {bill.day.day}",
     )
 
 
@@ -757,7 +758,7 @@ def _document(title: str, body: str, assets: AssetCatalog) -> str:
         for name in ("manrope.woff2", "sora.woff2")
     )
     return (
-        '<!doctype html>\n<html lang="en"><head><meta charset="utf-8">'
+        '<!doctype html>\n<html lang="en-US"><head><meta charset="utf-8">'
         '<meta name="viewport" content="width=device-width, initial-scale=1">'
         '<meta name="color-scheme" content="light">'
         '<meta name="theme-color" content="#193C57">'
@@ -1008,10 +1009,10 @@ def _proof() -> str:
     fictional month — every figure from ``demo.py`` (MITA's own code)."""
     f = FIGURES
     summary = (
-        f"Fictional example. Asked “{SAFE_PROMPT}”, MITA answers €{f.per_day} a "
-        f"day for the {f.days_left} days left in {f.month}, with €{f.savings} of "
-        f"savings kept out; {f.bill_name} €{f.bill_amount} is due {f.bill_date}; "
-        f"groceries €{f.groceries_spent} of €{f.groceries_planned} planned."
+        f"Fictional example. Asked “{SAFE_PROMPT}”, MITA answers ${f.per_day} a "
+        f"day for the {f.days_left} days left in {f.month}, with ${f.savings} of "
+        f"savings kept out; {f.bill_name} ${f.bill_amount} is due {f.bill_date}; "
+        f"groceries ${f.groceries_spent} of ${f.groceries_planned} planned."
     )
     ratio = _ratio(f.groceries_spent, f.groceries_planned) * 100
     return f"""<figure class="proof" aria-labelledby="proof-cap">
@@ -1022,11 +1023,11 @@ def _proof() -> str:
 <div class="slot"><p class="typing"><i></i><i></i><i></i></p>
 <div class="answer">
 <div class="a-top"><span class="a-who">{logo_mark()}MITA</span><span class="a-tag">{e(f.month)} · Fictional example</span></div>
-<p class="a-fig"><b>€{f.per_day}</b><span>a day · {f.days_left} days left</span></p>
+<p class="a-fig"><b>${f.per_day}</b><span>a day · {f.days_left} days left</span></p>
 <ul class="a-rows">
-<li class="a-save" style="--i:0"><span class="ic">{icon("shield")}</span><span>Savings kept<small>never counted as spendable</small></span><b>€{f.savings}</b></li>
-<li class="a-bill" style="--i:1"><span class="ic">{icon("bill")}</span><span>{e(f.bill_name)}<small>due {e(f.bill_date)}</small></span><b>€{f.bill_amount}</b></li>
-<li class="a-cat" style="--i:2"><span class="ic">{icon("receipt")}</span><span>Groceries<small>of €{f.groceries_planned} planned</small></span><b>€{f.groceries_spent}</b><span class="bar"><i style="--w:{ratio:.0f}%"></i></span></li>
+<li class="a-save" style="--i:0"><span class="ic">{icon("shield")}</span><span>Savings kept<small>never counted as spendable</small></span><b>${f.savings}</b></li>
+<li class="a-bill" style="--i:1"><span class="ic">{icon("bill")}</span><span>{e(f.bill_name)}<small>due {e(f.bill_date)}</small></span><b>${f.bill_amount}</b></li>
+<li class="a-cat" style="--i:2"><span class="ic">{icon("receipt")}</span><span>Groceries<small>of ${f.groceries_planned} planned</small></span><b>${f.groceries_spent}</b><span class="bar"><i style="--w:{ratio:.0f}%"></i></span></li>
 </ul></div></div></div>
 <figcaption id="proof-cap">{e(DEMO_CAPTION)}</figcaption>
 </figure>"""
@@ -1084,21 +1085,21 @@ def _demo(assets: AssetCatalog) -> str:
     today_spent = next(d.spent for d in DEMO.days if d.kind == "today")
     ratio = _ratio(f.groceries_spent, f.groceries_planned) * 100
     summary = (
-        f"Fictional example of MITA's calendar for {f.month}: about €{f.per_day} a day "
-        f"is safe to spend for the {f.days_left} days left, with €{f.savings} of savings "
-        f"kept out; groceries €{f.groceries_spent} of €{f.groceries_planned}; "
-        f"{f.bill_name} €{f.bill_amount} due {f.bill_date}."
+        f"Fictional example of MITA's calendar for {f.month}: about ${f.per_day} a day "
+        f"is safe to spend for the {f.days_left} days left, with ${f.savings} of savings "
+        f"kept out; groceries ${f.groceries_spent} of ${f.groceries_planned}; "
+        f"{f.bill_name} ${f.bill_amount} due {f.bill_date}."
     )
     return f"""<figure class="panel demo" aria-labelledby="demo-cap">
 <p class="vh">{e(summary)}</p>
 <div class="scene" aria-hidden="true">
 <div class="photo"><img src="{small}" srcset="{small} 640w, {large} 1100w" sizes="(min-width: 1040px) 420px, 80vw" width="1100" height="733" alt="{e(PHOTO_ALT)}" loading="lazy" decoding="async"></div>
 {_slab()}
-<div class="card-f f-save"><span class="k">{icon("shield")}Savings kept</span><b>€{f.savings}</b></div>
-<div class="card-f f-safe"><span class="k">Safe to spend</span><b>€{f.per_day}</b><small>a day · {f.days_left} days left</small></div>
-<div class="card-f f-cat"><span class="k">Groceries</span><b>€{f.groceries_spent}</b><span class="meter"><span style="width:{ratio:.0f}%"></span></span><small>of €{f.groceries_planned} planned</small></div>
-<div class="card-f f-bill"><span class="k">{icon("bill")}{e(f.bill_name)}</span><b>€{f.bill_amount}</b><small>due {e(f.bill_date)}</small></div>
-<span class="flyer">Groceries €{_amount(today_spent)}</span>
+<div class="card-f f-save"><span class="k">{icon("shield")}Savings kept</span><b>${f.savings}</b></div>
+<div class="card-f f-safe"><span class="k">Safe to spend</span><b>${f.per_day}</b><small>a day · {f.days_left} days left</small></div>
+<div class="card-f f-cat"><span class="k">Groceries</span><b>${f.groceries_spent}</b><span class="meter"><span style="width:{ratio:.0f}%"></span></span><small>of ${f.groceries_planned} planned</small></div>
+<div class="card-f f-bill"><span class="k">{icon("bill")}{e(f.bill_name)}</span><b>${f.bill_amount}</b><small>due {e(f.bill_date)}</small></div>
+<span class="flyer">Groceries ${_amount(today_spent)}</span>
 </div>
 <figcaption id="demo-cap">{e(MONTH_CAPTION)}</figcaption>
 </figure>"""

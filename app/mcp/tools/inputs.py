@@ -116,16 +116,19 @@ PATTERN_LINE_HELP = (
 PATTERN_KIND_HELP = (
     "planned: the user buys on known days (groceries every Wednesday) — MITA "
     "splits the line's monthly amount over those real dates; flexible: no fixed "
-    "purchase days (coffee, cigarettes, walks) — a monthly limit with daily "
-    "guidance, never invented purchases; not_applicable: one of MITA's lines the "
+    "purchase days (coffee, cigarettes, walks) — a monthly limit MITA may split "
+    "into periods it proposes (what is left until a date), never invented "
+    "purchases and never an amount a day; not_applicable: one of MITA's lines the "
     "user says they do not have (no medical insurance, no public transport) — "
     "MITA leaves it out of the plan. Only what the user said; never guess."
 )
 FREQUENCY_HELP = (
-    "For planned: daily; weekly with one weekday, or with none when the user "
-    "named no day ('I refuel about once a week') — MITA then PROPOSES one date a "
-    "week and says the dates are proposed; weekdays (several, e.g. Mon-Fri) with "
-    "weekdays; biweekly with next_date; times_per_month with times_per_month "
+    "For planned: daily; weekly — ONE purchase a week: with its weekday; with "
+    "none when the user named no day ('I refuel about once a week'); with "
+    "several when it is on one of them ('once a week, on Saturday or Sunday') — "
+    "without one day MITA PROPOSES one date a week and says the dates are "
+    "proposed; weekdays — a purchase on EACH of the weekdays given (Mon-Fri "
+    "lunches); biweekly with next_date; times_per_month with times_per_month "
     "(weekdays optional; without them the dates are proposed); monthly (one day) "
     "or dates (several) with days_of_month."
 )
@@ -157,7 +160,13 @@ class SpendingPatternIn(BaseModel):
     ] = None
     weekdays: Annotated[
         Optional[List[Literal[WEEKDAY_NAMES]]],  # type: ignore[valid-type]
-        Field(max_length=7, description="Days of the week the purchases happen."),
+        Field(
+            max_length=7,
+            description=(
+                "Days of the week: with weekdays a purchase on each of them, with "
+                "weekly one purchase a week on one of them."
+            ),
+        ),
     ] = None
     days_of_month: Annotated[
         Optional[List[Annotated[int, Field(ge=1, le=31)]]],

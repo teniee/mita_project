@@ -81,6 +81,9 @@ class LineMap:
 
     lines: FrozenSet[str] = frozenset()
     replaced_by: Mapping[str, str] = field(default_factory=dict)
+    # {the user's own line: every MITA line it says it takes the place of},
+    # also one that two of their lines share (``replaced_by`` leaves it out)
+    claims: Mapping[str, Tuple[str, ...]] = field(default_factory=dict)
 
     def line_of(self, category: str) -> str:
         """The line an expense recorded under ``category`` counts on (rules
@@ -99,6 +102,19 @@ class LineMap:
         own = self.replaced_by.get(mita)
         return own if own is not None else category
 
+    @property
+    def replaces(self) -> Dict[str, Tuple[str, ...]]:
+        """``{the user's own line: the MITA lines it takes the place of in
+        this month}`` — a MITA line the month's plan keeps was not replaced
+        in it (rule 3). One that two of the user's lines share is under both:
+        an expense counts on neither by itself, and neither is that MITA
+        line's own row on any surface."""
+        found = {
+            own: tuple(code for code in codes if code not in self.lines)
+            for own, codes in self.claims.items()
+        }
+        return {own: codes for own, codes in found.items() if codes}
+
 
 NO_LINES = LineMap()
 
@@ -109,15 +125,17 @@ def line_map(lines: Iterable[str], replaces: Mapping[str, Iterable[str]]) -> Lin
     when it is in the month, and a MITA line two of the month's user lines
     claim belongs to neither (MITA never guesses)."""
     present = frozenset(line for line in lines if line)
-    claims: Dict[str, Set[str]] = defaultdict(set)
+    claims: Dict[str, Tuple[str, ...]] = {}
+    owners: Dict[str, Set[str]] = defaultdict(set)
     for key, codes in replaces.items():
         if key in present and is_user_line(key):
-            for code in codes or ():
-                if code in ENGINE_BUCKETS:
-                    claims[code].add(key)
+            claims[key] = tuple(sorted({c for c in codes or () if c in ENGINE_BUCKETS}))
+            for code in claims[key]:
+                owners[code].add(key)
     return LineMap(
         present,
-        {code: next(iter(keys)) for code, keys in claims.items() if len(keys) == 1},
+        {code: next(iter(keys)) for code, keys in owners.items() if len(keys) == 1},
+        claims,
     )
 
 

@@ -195,7 +195,9 @@ def seed(mcp: McpBridge, today: date) -> None:
     for month in (today.strftime("%Y-%m"), nxt.strftime("%Y-%m")):
         preview = mcp.ok("preview_monthly_budget", {"month": month})
         token = preview["structuredContent"]["draft_token"]
-        mcp.ok("save_monthly_budget", {"draft_token": token})
+        mcp.ok(
+            "save_monthly_budget", {"draft_token": token, "preliminary_confirmed": True}
+        )
     mcp.ok(
         "create_savings_goal",
         {
@@ -309,7 +311,7 @@ HOST_HTML = """<!doctype html>
 :root{color-scheme:light;--bg:#f4f4f2;--ink:#0d0d0d;--ink2:#5d5d5a;--card:#fff;--line:rgba(0,0,0,.1)}
 :root[data-theme=dark]{color-scheme:dark;--bg:#181818;--ink:#f2f2f0;--ink2:#a9a8a2;--card:#212121;--line:rgba(255,255,255,.12)}
 *{box-sizing:border-box}html,body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.45 ui-sans-serif,system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
-.label{position:fixed;top:0;left:0;right:0;z-index:20;padding:4px 10px;font-size:11px;font-weight:600;letter-spacing:.02em;color:#7a6200;background:#fff4c7;text-align:center}
+.label{position:fixed;top:0;left:0;right:0;z-index:20;pointer-events:none;padding:4px 10px;font-size:11px;font-weight:600;letter-spacing:.02em;color:#7a6200;background:#fff4c7;text-align:center}
 .chat{max-width:780px;margin:0 auto;padding:40px 16px 40px}
 .user{margin:0 0 18px auto;width:fit-content;max-width:80%;padding:10px 14px;border-radius:18px;background:var(--line)}
 .who{display:flex;align-items:center;gap:8px;margin:0 0 8px;font-weight:600;font-size:14px}
@@ -454,7 +456,7 @@ def view_html(widget: str) -> str:
 
 NARROW_FIT = """() => {
   const cut = [];
-  for (const node of document.querySelectorAll('.fit, .guide, .switch, .kpi dd, .tile dd, .btn, .cell .marks, .rem .a, .bstate, .billrows .amtc, .split span')) {
+  for (const node of document.querySelectorAll('.fit, .guide, .switch, .kpi dd, .kpi dt, .tile dd, .btn, .more, .today-pill, .hero-fig, .by, .cell .marks, .mini .mk, .rem .a, .bstate, .billrows .amtc, .srow .amtc, .prows .amtc, .split span')) {
     if (node.offsetParent && node.scrollWidth > node.clientWidth + 1) cut.push(node.textContent.trim().slice(0, 24));
   }
   const doc = document.documentElement;
@@ -475,7 +477,7 @@ class HostPage:
         theme: str = "light",
         download_capability: bool = True,
         mobile: bool = False,
-        locale: str = "en-GB",
+        locale: str = "en-US",
         reduced_motion: str = "no-preference",
         init_script: Optional[str] = None,
     ):
@@ -640,9 +642,13 @@ def _review(args, mcp: McpBridge, out: Path, today: date) -> None:
         "render tool: the model gets a short view, the component the month",
         "days" not in view and len(payload["month"]["days"]) == len(month_data["days"]),
     )
+    # averages are given only on request (2.12); the component's own data keeps
+    # them for its "Daily average" switch, off by default
+    averaged = mcp.ok("get_calendar_month", {"include_averages": True})
     check(
         "render tool and data tool agree",
-        payload["month"]["summary"] == month_data["summary"] == view["summary"],
+        view["summary"] == month_data["summary"]
+        and payload["month"]["summary"] == averaged["structuredContent"]["summary"],
     )
     resource = mcp.resource(CALENDAR_URI)
     content = resource["contents"][0]
@@ -693,14 +699,13 @@ def _review(args, mcp: McpBridge, out: Path, today: date) -> None:
             )
             host.wait_for(".inline")
             host.settle(500)
+            # one figure leads: what is left to spend this month (v9), or
+            # without a saved plan what was recorded
             hero = money_text(host.frame, ".hero-fig")
+            leads = summary["left_to_spend"] or summary["total_spent"]
             check(
-                f"inline ({theme}): the daily average is MITA's figure",
-                (
-                    hero.replace(",", "").endswith(summary["average_per_day"])
-                    if summary["average_per_day"]
-                    else True
-                ),
+                f"inline ({theme}): the leading figure is MITA's",
+                hero.replace(",", "").endswith(leads.lstrip("-")),
                 hero,
             )
             log = host.log()
@@ -718,27 +723,29 @@ def _review(args, mcp: McpBridge, out: Path, today: date) -> None:
                 json.dumps(log["sizes"][-3:]),
             )
             host.shot(out, f"01-inline-phone-{theme}", full=True)
+            # a bill overdue or due today is never folded; of the ones coming
+            # up the card shows two and says how many more there are
             reminders = month_data["reminders"]
+            urgent = [r for r in reminders if r["state"] in ("overdue", "due_today")]
+            coming = [r for r in reminders if r not in urgent]
             shown_rows = host.frame.query_selector_all(".reminders .rem")
             check(
-                f"inline ({theme}): the bill reminders are MITA's (at most two)",
-                len(shown_rows) == min(2, len(reminders))
+                f"inline ({theme}): every urgent bill and two coming ones are shown",
+                len(shown_rows) == len(urgent) + min(2, len(coming))
                 and all(
                     (r["name"] or r["category_label"]) in row.inner_text()
-                    for r, row in zip(reminders, shown_rows)
+                    for r, row in zip(urgent + coming, shown_rows)
                 ),
                 json.dumps([r["name"] for r in reminders]),
             )
-            windows = host.frame.query_selector_all(".mcell.win")
-            # a live reminder (a bill due within reminder_days of today, after
-            # today) bands the days from today to its due date
-            expected = any(
-                b["state"] == "upcoming" and b["days_until"] >= 1 for b in reminders
+            marked = host.frame.evaluate(
+                "() => [...document.querySelectorAll('.mini .mcell[data-date]')]"
+                ".filter(c => c.querySelector('.mbill')).map(c => c.dataset.date)"
             )
             check(
-                f"inline ({theme}): reminder windows mark the dates before bills",
-                bool(windows) == expected,
-                f"{len(windows)} windows, expected {expected}",
+                f"inline ({theme}): a mark on each date with a bill, and no other",
+                set(marked) == {b["date"] for b in payload["month"]["bills"]},
+                str(marked),
             )
             check(
                 f"inline ({theme}): no console error",

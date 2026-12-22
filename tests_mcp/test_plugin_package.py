@@ -3,11 +3,13 @@
 import copy
 import importlib.util
 import json
+import re
 from pathlib import Path
 
 import pytest
 
 from app.mcp.tools.calendar import SHOW_DESCRIPTION
+from tests_mcp.conftest import PUBLIC_URL
 
 ROOT = Path(__file__).resolve().parents[1]
 spec = importlib.util.spec_from_file_location(
@@ -17,8 +19,8 @@ build_plugin = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(build_plugin)
 
 
-def _docs():
-    values = build_plugin.CHECK_VALUES
+def _docs(**changed):
+    values = {**build_plugin.CHECK_VALUES, **changed}
     plugin = json.loads(
         build_plugin.render(
             (build_plugin.PLUGIN_DIR / "plugin.template.json").read_text(), values
@@ -30,6 +32,11 @@ def _docs():
         )
     )
     return plugin, mcp
+
+
+def _auth(package):
+    server = package["mcpServers"]["mita-finance"]
+    return server["extensions"]["com.openai"]["auth"]
 
 
 def test_package_is_valid():
@@ -45,14 +52,22 @@ def test_listing_states_mita_cannot_move_money():
     )
 
 
-def test_mcp_json_declares_oauth_with_dynamic_client_registration():
-    """The portal reads the server's authentication from mcp.json
-    (developers.openai.com/plugins/deploy/submission, "Configure
-    authentication for submission"); MITA's authorization server offers DCR."""
-    _, mcp = _docs()
-    server = mcp["mcpServers"]["mita-finance"]
-    assert server["extensions"]["com.openai"]["auth"] == {
+async def test_the_package_names_the_sign_in_addresses_the_service_publishes(mcp):
+    """The portal reads the server's authentication from mcp.json. For DCR it
+    requires the three addresses "even if your provider publishes discovery
+    metadata" and refuses the ZIP without them (``mcp_auth_incomplete``;
+    developers.openai.com/plugins/deploy/submission, "Configure authentication
+    for submission"). Until 2.13.0 the package named only the mode. They are
+    compared with what MITA's authorization server itself publishes."""
+    async with mcp.http() as http:
+        published = (await http.get("/.well-known/oauth-authorization-server")).json()
+    _, package = _docs(MCP_PUBLIC_URL=PUBLIC_URL)
+    assert package["mcpServers"]["mita-finance"]["url"] == f"{PUBLIC_URL}/mcp"
+    assert _auth(package) == {
         "type": "oauth",
+        "authorizationUrl": published["authorization_endpoint"],
+        "tokenUrl": published["token_endpoint"],
+        "registrationUrl": published["registration_endpoint"],
         "client": {"mode": "dcr"},
     }
 
@@ -259,6 +274,23 @@ def test_test_cases_reference_only_published_tools():
             ),
             "headers",
         ),
+        (lambda p, m: _auth(m).pop("authorizationUrl"), "authorizationUrl"),
+        (lambda p, m: _auth(m).pop("tokenUrl"), "tokenUrl"),
+        (lambda p, m: _auth(m).pop("registrationUrl"), "registrationUrl"),
+        (
+            lambda p, m: _auth(m).update(tokenUrl="http://mcp.example.invalid/token"),
+            "tokenUrl",
+        ),
+        (
+            lambda p, m: _auth(m).update(tokenUrl="https://elsewhere.invalid/token"),
+            "tokenUrl",
+        ),
+        (
+            lambda p, m: _auth(m).update(
+                registrationUrl="https://u:p@mcp.example.invalid/register"
+            ),
+            "registrationUrl",
+        ),
     ],
 )
 def test_validator_rejects(mutate, message):
@@ -296,6 +328,26 @@ def test_onboarding_skill_is_declared_valid_and_shipped(tmp_path, monkeypatch):
     assert "skills/setup/SKILL.md" in names and "plugin.json" in names
 
 
+def test_the_icons_are_the_master_logomark():
+    """The listing's four icons carry the mark of MITA's Figma Brand
+    Guidelines, the vectors the sign-in page uses — until 2.13.0 they were
+    four rounded squares drawn by hand (brand rule: master files only)."""
+    from app.mcp.auth import pages
+
+    path = r'<path fill="(#[0-9A-F]{6})" d="([^"]+)"/>'
+    master = re.findall(path, pages._MARK_PATHS)
+    assert len(master) == 4
+    for name, ground in (
+        ("icon.svg", "#FFF9F0"),
+        ("logo.svg", "#FFF9F0"),
+        ("icon-dark.svg", "#193C57"),
+        ("logo-dark.svg", "#193C57"),
+    ):
+        svg = (ROOT / "plugin" / "mita" / "assets" / name).read_text()
+        assert re.findall(path, svg) == master, name
+        assert re.findall(r'<rect [^>]*fill="([^"]+)"', svg) == [ground], name
+
+
 def test_skill_names_only_published_tools():
     import re
 
@@ -322,6 +374,7 @@ def test_skill_names_only_published_tools():
         "per_day",  # a field of a preview line
         "per_day_rounded",  # a field of a preview line
         "obligation_ref",  # an argument of add_transaction / update_transaction
+        "us_state",  # an argument of update_financial_profile (2.12)
         # 2.8 personalized onboarding
         "spending",  # a field of get_setup_status
         "established",  # an onboarding.stage value
@@ -352,6 +405,21 @@ def test_skill_names_only_published_tools():
         "left_per_day",  # a field of a calendar line (an average)
         "average_per_day",  # a field of the calendar's summary (an average)
         "flexible_per_day",  # a field of the calendar's summary (an average)
+        # owner brief 2026-12-20, §1-§2
+        "say",  # a field of get_spending_now's result
+        "today_summary",  # a field of get_calendar_month's result
+        "include_averages",  # an argument of get_calendar_month / the preview
+        "planned_per_day",  # a field of a calendar line (analytics only)
+        "preliminary_confirmed",  # an argument of save_monthly_budget
+        "open_topics",  # a field of the preview's personalization
+        "save_needs_choice",  # a field of the preview's personalization
+        # owner brief 2026-12-22, §2-§3
+        "changes",  # a field of preview_monthly_budget's result (amounts)
+        "schedule_changes",  # a field of preview_monthly_budget's result
+        "summary",  # a field of each of the preview's schedule_changes
+        "carried_over",  # a field of preview_monthly_budget's result
+        "question",  # a field of the preview's carried_over
+        "remove_lines",  # an argument of the preview and the save
     }
     assert named and named <= set(PUBLISHED_TOOLS), named - set(PUBLISHED_TOOLS)
 

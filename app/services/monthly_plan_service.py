@@ -42,7 +42,7 @@ import logging
 from dataclasses import dataclass, field
 from datetime import date, datetime, time, timezone
 from decimal import Decimal
-from typing import Dict, Iterable, Optional, Sequence, Tuple
+from typing import Dict, Iterable, Mapping, Optional, Sequence, Tuple
 from uuid import UUID
 
 from sqlalchemy.exc import IntegrityError
@@ -70,10 +70,14 @@ from app.services.core.engine.spending_schedule import (
     LINE_KIND_KEY,
     LINE_OBLIGATION,
     LINE_SET_ASIDE,
+    PLAN_SAVED_ON_KEY,
     SpendingPattern,
     lay_out_line,
     line_kinds_of,
+    only_this_month_of,
+    plan_saved_on,
 )
+from app.services.core.engine.user_budget_lines import PlanDoesNotFit
 from app.services.monthly_obligations import dated_obligations
 from app.services.obligation_lines import bill_key, is_bill_key, month_is_keyed
 
@@ -471,7 +475,8 @@ def allocations_from_profile(
     ChatGPT app's reviewed budget (fixed = the user's recurring obligations;
     ``manual_allocations`` = budget lines the user set, kept exactly, with
     ``replaced_buckets`` = MITA's own lines they take the place of — F-11).
-    With user lines that do not fit, raises ``PlanDoesNotFit``.
+    When fixed payments, the savings target and the user's lines exceed the
+    income, raises ``PlanDoesNotFit``: the savings target is never lowered.
     """
     from app.services.core.engine.budget_logic import generate_budget_from_answers
 
@@ -574,12 +579,12 @@ def _profile_allocations(user: User) -> Dict[str, Decimal]:
     if income <= ZERO:
         return {}
 
+    # The user's goal as stated, never lowered (independent review
+    # 2026-12-21: a goal at or above the income was set to zero here and the
+    # whole income planned as spending). A goal equal to the income fits —
+    # the month is all savings, as the user said; one above it raises
+    # ``PlanDoesNotFit`` and the month is not generated (``ensure_month_plan``).
     savings_goal = Decimal(str(user.savings_goal or 0))
-    if savings_goal >= income:
-        # Not a reason to fail: a goal that swallows the whole income means no
-        # discretionary plan, and generate_budget_from_answers would clamp it
-        # anyway. Clamp here so the intent stays visible.
-        savings_goal = ZERO
 
     return allocations_from_profile(
         monthly_income=income,
@@ -799,6 +804,27 @@ def stamp_line_kinds(
     db.flush()
 
 
+def stamp_line_metadata(
+    db: Session,
+    user_id: UUID,
+    year: int,
+    month: int,
+    stamps: Mapping[str, Mapping[str, object]],
+) -> None:
+    """Write ``{line: {key: value}}`` into the month's plan rows' metadata
+    (``plan_json``). Does not commit."""
+    if not any(stamps.values()):
+        return
+    for row in _month_rows(db, user_id, year, month):
+        values = stamps.get(row.category or "")
+        if not values or row.goal_id is not None:
+            continue
+        metadata = dict(row.plan_json) if isinstance(row.plan_json, dict) else {}
+        metadata.update(values)
+        row.plan_json = metadata
+    db.flush()
+
+
 def month_base_plan(
     db: Session, user_id: UUID, year: int, month: int
 ) -> Dict[Tuple[date, str], Decimal]:
@@ -831,8 +857,16 @@ def replace_month_plan(
     month: int,
     calendar_map: Dict[str, Dict[str, Decimal]],
     line_kinds: Optional[Dict[str, str]] = None,
+    saved_on: Optional[date] = None,
+    line_metadata: Optional[Mapping[str, Mapping[str, object]]] = None,
 ) -> None:
     """Make ``calendar_map`` the month's base plan. Does not commit.
+
+    ``saved_on`` (the user's local date) is stamped on the rows as the day
+    the month's plan was first saved, unless an earlier save of the same
+    month already stamped an earlier day (``PLAN_SAVED_ON_KEY``).
+    ``line_metadata``: what the plan knows of a line beyond its kind
+    (``SCHEDULE_SINCE_KEY``, ``ONLY_THIS_MONTH_KEY``), stamped on its rows.
 
     For a plan the USER chose (the ChatGPT app's reviewed budget), never for a
     read path: reads only ever call ``ensure_month_plan`` and never overwrite
@@ -846,12 +880,27 @@ def replace_month_plan(
     """
     _validate_month(year, month)
     lock_user_ledger(db, user_id)
-    for row in _month_rows(db, user_id, year, month):
-        if row.goal_id is None:
-            db.delete(row)
+    existing = [r for r in _month_rows(db, user_id, year, month) if r.goal_id is None]
+    first_saved = plan_saved_on(existing)
+    for row in existing:
+        db.delete(row)
     db.flush()  # deletes must land before inserts on the same (day, category)
     save_calendar_for_user(db, user_id, calendar_map, commit=False)
     stamp_line_kinds(db, user_id, year, month, line_kinds or {})
+    stamp_line_metadata(db, user_id, year, month, line_metadata or {})
+    started = (
+        min(d for d in (first_saved, saved_on) if d is not None)
+        if (first_saved or saved_on)
+        else None
+    )
+    if started is not None:
+        for row in _month_rows(db, user_id, year, month):
+            if row.goal_id is not None:
+                continue
+            metadata = dict(row.plan_json) if isinstance(row.plan_json, dict) else {}
+            metadata[PLAN_SAVED_ON_KEY] = started.isoformat()
+            row.plan_json = metadata
+        db.flush()
     rebuild_month_plan(
         db,
         user_id,
@@ -1035,7 +1084,13 @@ def _materialize_month(
             allocations, frequencies = _base_month_allocations(
                 db, user_id, *template_month
             )
-            template_kinds = line_kinds_of(_month_rows(db, user_id, *template_month))
+            template_rows = _month_rows(db, user_id, *template_month)
+            template_kinds = line_kinds_of(template_rows)
+            # what the user said is for that month only is not carried on
+            # (owner brief 2026-12-22, §3B)
+            for line in only_this_month_of(template_rows):
+                allocations.pop(line, None)
+                frequencies.pop(line, None)
             source = "rollover"
 
     if not allocations:
@@ -1052,7 +1107,16 @@ def _materialize_month(
                     "user has no persisted plan; past months are not "
                     "generated retroactively",
                 )
-        allocations = _profile_allocations(user)
+        try:
+            allocations = _profile_allocations(user)
+        except PlanDoesNotFit as error:
+            return _not_generated(
+                year,
+                month,
+                "the savings goal on file is more than the monthly income (by "
+                f"{format(error.conflict.excess, 'f')}): MITA never lowers it, so "
+                "no plan is generated until the user changes one of them",
+            )
         frequencies = {}
         # A template month whose categories all net to zero (fully unwound by
         # redistribution) is not a template. Drop it so the result does not
@@ -1096,9 +1160,21 @@ def _materialize_month(
         # A month laid out by how its money is spent rolls forward the same
         # way: the user's stated patterns (spending_patterns) on THIS month's
         # real dates — never the number of dates last month happened to have.
-        from app.services.spending_patterns import not_applicable, stored_patterns
+        # A line of the user's own keeps what they said for the MITA line it
+        # takes the place of, by the reviewed budget's own rule.
+        from app.services.expense_lines import month_line_map
+        from app.services.spending_patterns import (
+            line_patterns,
+            not_applicable,
+            period_answers,
+            stored_statements,
+        )
 
-        patterns = stored_patterns(db, user_id)
+        patterns = line_patterns(
+            stored_statements(db, user_id),
+            month_line_map(db, user_id, allocations).replaces,
+            period_answers(db, user_id),
+        ).patterns
         dropped = not_applicable(patterns)
         allocations = {c: a for c, a in allocations.items() if c not in dropped}
         calendar_map, line_kinds = behavioral_month_calendar(

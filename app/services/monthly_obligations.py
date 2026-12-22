@@ -84,6 +84,7 @@ def due_dates_in_month(
     month: int,
     day_of_month: Optional[int] = None,
     origin: Optional[str] = None,
+    ends_on: Optional[date] = None,
 ) -> List[date]:
     """The dates one saved payment is due in ``(year, month)``, in order;
     empty when it does not count there. ``next_date`` is the payment's stored
@@ -95,7 +96,21 @@ def due_dates_in_month(
     day is used, as before: an original day is never guessed. No date before
     ``next_date`` — the payment's first date — is ever returned, for any
     ``origin`` (MB-1; ``origin`` no longer changes the dates and is kept for
-    the callers)."""
+    the callers). ``ends_on`` (0047): the user stopped paying it from that
+    date — no date on or after it is ever returned, in any month."""
+    dates = _due_dates(next_date, recurrence, year, month, day_of_month)
+    if ends_on is not None:
+        return [day for day in dates if day < ends_on]
+    return dates
+
+
+def _due_dates(
+    next_date: date,
+    recurrence: Optional[str],
+    year: int,
+    month: int,
+    day_of_month: Optional[int],
+) -> List[date]:
     last = calendar.monthrange(year, month)[1]
     if recurrence in (MONTHLY, WEEKLY):
         if next_date >= _first_of_month_after_next(year, month):
@@ -122,24 +137,32 @@ def next_due_on_or_after(
     today: date,
     day_of_month: Optional[int] = None,
     origin: Optional[str] = None,
-) -> date:
+    ends_on: Optional[date] = None,
+) -> Optional[date]:
     """The payment's next due date on or after ``today`` (ME-3): its first
     date while that is still ahead, then each of its later dates in turn —
     from its own rule and requested day (``due_dates_in_month``), so "the
     31st" first due on 30 November is next due on 31 December and on
     28 February. A one-time payment keeps its date. Nothing is stored: the
-    row keeps its first date and its day."""
+    row keeps its first date and its day. None when the user stopped paying
+    it (``ends_on``) before any date on or after ``today``."""
     if recurrence not in (MONTHLY, WEEKLY):
+        if ends_on is not None and next_date >= ends_on:
+            return None
         return next_date
+    if ends_on is not None and max(today, next_date) >= ends_on:
+        return None
     start = max(today, next_date)
     year, month = start.year, start.month
     for _ in range(3):  # a monthly or weekly date falls within two months
         for day in due_dates_in_month(
-            next_date, recurrence, year, month, day_of_month, origin
+            next_date, recurrence, year, month, day_of_month, origin, ends_on
         ):
             if day >= start:
                 return day
         year, month = (year + 1, 1) if month == 12 else (year, month + 1)
+    if ends_on is not None:
+        return None  # its last date was before ``today``
     return start  # not reached for a monthly or weekly rule
 
 
@@ -151,11 +174,14 @@ def due_in_month(
     month: int,
     day_of_month: Optional[int] = None,
     origin: Optional[str] = None,
+    ends_on: Optional[date] = None,
 ) -> Decimal:
     """What one saved payment asks of ``(year, month)``; 0 when it does not
     count there. ``next_date`` is the payment's stored next due date."""
     return amount * len(
-        due_dates_in_month(next_date, recurrence, year, month, day_of_month, origin)
+        due_dates_in_month(
+            next_date, recurrence, year, month, day_of_month, origin, ends_on
+        )
     )
 
 
@@ -184,6 +210,7 @@ def _pending_payments(db: Session, user_id: UUID):
             ScheduledExpense.recurrence,
             ScheduledExpense.day_of_month,
             ScheduledExpense.origin,
+            ScheduledExpense.ends_on,
         )
         .where(
             ScheduledExpense.user_id == user_id,
@@ -214,10 +241,11 @@ def dated_obligations(
         recurrence,
         day_of_month,
         origin,
+        ends_on,
     ) in _pending_payments(db, user_id):
         value = Decimal(str(amount))
         for day in due_dates_in_month(
-            next_date, recurrence, year, month, day_of_month, origin
+            next_date, recurrence, year, month, day_of_month, origin, ends_on
         ):
             found.append(
                 DueOccurrence(

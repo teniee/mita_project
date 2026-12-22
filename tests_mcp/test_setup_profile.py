@@ -84,6 +84,10 @@ async def test_conversational_profile_is_saved_and_survives_a_new_session(
         "pay_frequency": None,
         "pay_days": [],
         "minimum_monthly_income": None,
+        # 2.12 (0047): a US household's state and gross income, unknown here
+        "us_state": None,
+        "household_gross_annual_income": None,
+        "household_gross_annual_income_to": None,
     }
     assert result["profile_complete"] is True and result["missing_fields"] == []
     # Real ChatGPT built a final-looking budget before rent was known: the

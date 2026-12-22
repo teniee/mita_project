@@ -371,7 +371,12 @@ async def test_a_weekly_bill_s_payment_pays_the_date_it_names(mcp, seed, connect
         },
     )
     preview = await call(m, token, "preview_monthly_budget", {"month": "2026-11"})
-    await call(m, token, "save_monthly_budget", {"draft_token": preview["draft_token"]})
+    await call(
+        m,
+        token,
+        "save_monthly_budget",
+        {"draft_token": preview["draft_token"], "preliminary_confirmed": True},
+    )
     ref = (await refs(m, token))["Cleaner"]["obligation_ref"]
     m12 = mcp.at(at(12))
     out = await record(

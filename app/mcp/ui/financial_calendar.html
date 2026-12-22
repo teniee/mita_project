@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="en">
+<html lang="en-US">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -7,8 +7,18 @@
 <title>MITA financial calendar</title>
 <!--
   MITA's financial calendar, an MCP Apps component (io.modelcontextprotocol/ui).
-  Served by app/mcp/ui as ui://mita/financial-calendar-v7.html; rules in that
+  Served by app/mcp/ui as ui://mita/financial-calendar-v9.html; rules in that
   module and in docs/chatgpt-app/financial-calendar.md:
+  * v9 (2.13, owner brief 2026-12-22, §4): one figure leads (left to spend this
+    month), one strip under it, then the whole month: a mark per thing a date
+    holds, a legend of the marks in view, today the only yellow, a picked date
+    a ring. Under the grid two suggestions with their deadline and "View all",
+    or the picked date's day — never two full lists. Money that is short and
+    overdue bills stay above the calendar;
+  * v8 (2.12, owner brief 2026-12-18, §8): periods for the budgets with no
+    known days — MITA's proposals labelled "MITA suggests", or the user's
+    own — among the suggestions, as a dash on each period's first date, in
+    the date's detail and listed in the open calendar; never an amount;
   * v7 (final release sprint, owner brief 2026-12-09): the money available for
     the month first, then today's suggestions, the bills coming up, the
     calendar; the daily average is OFF unless the user turns it on; how a
@@ -41,7 +51,7 @@
     (tools/call to MITA's read tools);
   * every value from a tool result is set as text, never parsed as markup;
   * the system font stack and the host's colours (OpenAI UI guidelines); MITA
-    colours only on accents: the primary button, the Today badge, savings;
+    colours only on accents: the primary button, today, savings, the marks;
   * figures are MITA's: this page formats them and never estimates one.
 -->
 <style>
@@ -52,6 +62,9 @@
   --remind:#8a5300;--remind-mark:#c27a00;--remind-bg:rgba(237,161,0,.15);--recorded-bg:rgba(20,184,166,.12);
   /* the daily average (average layer): opaque, so its contrast holds on any cell, the yellow "today" included */
   --guide-ink:#3D44B0;--guide-bg:#EEF0FF;
+  /* a period's first date (2.12) and MITA's suggestions: indigo; what is spent, paid or saved: teal */
+  --period-mark:#5B5FC7;--sugg-ink:#4A50C4;--sugg-bg:#EEF0FF;--mark-spent:#0B6E64;
+  --surface:rgba(25,60,87,.055);--pick:#193C57;--link:#193C57;--today-edge:#9A7414;
   --color-background-primary:#ffffff;--color-background-secondary:#f6f5f2;--color-background-tertiary:#ecebe6;
   --color-text-primary:#0d0d0d;--color-text-secondary:#5c5b57;--color-text-tertiary:#76756f;
   --color-text-danger:#b3261e;--color-border-primary:rgba(13,13,13,.14);--color-border-secondary:rgba(13,13,13,.08);
@@ -67,6 +80,8 @@
   --over:#e66767;--over-bg:rgba(230,103,103,.15);--within:#2cc5b4;--track:rgba(255,255,255,.10);--mita-teal-ink:#5EEAD4;
   --remind:#f2b33d;--remind-mark:#f2b33d;--remind-bg:rgba(242,179,61,.16);--recorded-bg:rgba(44,197,180,.14);
   --guide-ink:#C5C8FF;--guide-bg:#2B2E55;
+  --period-mark:#A9ADFF;--sugg-ink:#C5C8FF;--sugg-bg:#2B2E55;--mark-spent:#5EEAD4;
+  --surface:rgba(169,203,228,.10);--pick:#A9CBE4;--link:#A9CBE4;--today-edge:transparent;
   --color-background-primary:#212121;--color-background-secondary:#2a2a2a;--color-background-tertiary:#343434;
   --color-text-primary:#f2f2f0;--color-text-secondary:#c3c2b7;--color-text-tertiary:#a3a29b;
   --color-text-danger:#ff8a80;--color-border-primary:rgba(255,255,255,.16);--color-border-secondary:rgba(255,255,255,.08);
@@ -76,30 +91,30 @@
 html,body{margin:0;padding:0;background:var(--color-background-primary)}
 body{font-family:var(--font-sans);color:var(--color-text-primary);font-size:15px;line-height:1.45;-webkit-font-smoothing:antialiased;-webkit-text-size-adjust:100%;text-size-adjust:100%}
 button{font:inherit;color:inherit}
-h1,h2,h3,p,dl,dd,ul{margin:0}
+h1,h2,h3,h4,p,dl,dd,ul{margin:0}
 .vh{position:absolute!important;width:1px;height:1px;margin:-1px;padding:0;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;border:0}
 .num{font-variant-numeric:tabular-nums}
 .ico{width:16px;height:16px;flex:none;stroke:currentColor;fill:none;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
-.app{padding:16px}
+.app{padding:14px 16px 16px}
 .app[data-mode=fullscreen]{padding:14px 16px 104px;max-width:1180px;margin:0 auto}
 
 /* --- shared --- */
 .eyebrow{font-size:12px;font-weight:600;letter-spacing:.01em;color:var(--color-text-secondary)}
-.title{font-size:21px;line-height:1.15;font-weight:750;letter-spacing:-.015em}
+.title{font-size:22px;line-height:1.15;font-weight:750;letter-spacing:-.015em}
 .chip{display:inline-flex;align-items:center;gap:6px;min-height:26px;padding:3px 10px;border-radius:var(--border-radius-full);font-size:12px;font-weight:650;white-space:nowrap;border:1px solid var(--color-border-primary);color:var(--color-text-secondary);background:var(--color-background-primary)}
 .chip .ico{width:13px;height:13px}
 .chip-today{background:var(--mita-yellow);border-color:transparent;color:var(--mita-navy)}
-.btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:44px;padding:10px 18px;border-radius:var(--border-radius-full);border:1px solid var(--color-border-primary);background:var(--color-background-primary);font-weight:650;font-size:15px;cursor:pointer;white-space:nowrap;transition:transform .12s ease,box-shadow .2s ease,background-color .2s ease}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:44px;padding:10px 16px;border-radius:14px;border:1px solid var(--color-border-primary);background:var(--color-background-primary);font-weight:650;font-size:15px;cursor:pointer;white-space:nowrap;transition:transform .12s ease,box-shadow .2s ease,background-color .2s ease}
 .btn:hover{background:var(--color-background-secondary)}
 .btn:active{transform:scale(.98)}
-.btn-primary{background:var(--mita-navy);border-color:var(--mita-navy);color:var(--mita-yellow);box-shadow:0 8px 18px rgba(25,60,87,.22)}
+.btn-primary{background:var(--mita-navy);border-color:var(--mita-navy);color:#fff}
 .btn-primary:hover{background:var(--mita-navy-2)}
-:root[data-theme=dark] .btn-primary{background:var(--mita-yellow);border-color:var(--mita-yellow);color:var(--mita-navy);box-shadow:none}
+:root[data-theme=dark] .btn-primary{background:var(--mita-yellow);border-color:var(--mita-yellow);color:var(--mita-navy)}
 :root[data-theme=dark] .btn-primary:hover{background:#ffdf86}
 .btn[disabled]{opacity:.5;cursor:default;transform:none}
 .btn-icon{min-width:44px;padding:10px}
-.btn-small{min-height:36px;padding:6px 14px;font-size:14px}
-.btn:focus-visible,.cell:focus-visible,.fchip:focus-visible,.line:focus-visible,.link:focus-visible,.disc:focus-visible{outline:3px solid #6B73FF;outline-offset:2px}
+.btn-small{min-height:36px;padding:6px 14px;border-radius:12px;font-size:14px}
+.btn:focus-visible,.cell:focus-visible,.fchip:focus-visible,.line:focus-visible,.link:focus-visible,.disc:focus-visible,.more:focus-visible,.today-pill:focus-visible,summary:focus-visible{outline:3px solid #6B73FF;outline-offset:2px}
 .link{border:0;background:none;padding:0;font-weight:650;text-decoration:underline;text-underline-offset:3px;cursor:pointer;color:inherit;font-size:inherit}
 .muted{color:var(--color-text-secondary)}
 .note{font-size:13px;line-height:1.5;color:var(--color-text-secondary)}
@@ -110,71 +125,158 @@ h1,h2,h3,p,dl,dd,ul{margin:0}
 @keyframes rise{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:none}}
 @keyframes pulse{50%{opacity:.5}}
 .skel{height:14px;border-radius:7px;background:var(--color-background-tertiary);animation:pulse 1.2s ease-in-out infinite}
-.error{margin-top:12px;padding:12px 14px;border-radius:var(--border-radius-md);background:var(--over-bg);color:var(--color-text-danger);font-weight:650;font-size:14px}
+.error{margin-top:12px;padding:12px 14px;border-radius:var(--border-radius-md);background:var(--over-bg);color:var(--color-text-danger);font-weight:650;font-size:14px;overflow-wrap:anywhere}
 .toast{position:fixed;left:50%;bottom:20px;transform:translateX(-50%);max-width:min(92vw,420px);padding:10px 14px;border-radius:var(--border-radius-md);background:var(--color-text-primary);color:var(--color-background-primary);font-size:14px;box-shadow:var(--shadow-lg);z-index:5}
 
-/* --- inline card --- */
-.ihead{display:flex;justify-content:space-between;align-items:flex-start;gap:10px}
-.hero{display:flex;align-items:baseline;flex-wrap:wrap;gap:2px 10px;margin-top:10px}
-.hero-fig{font-size:36px;line-height:1.02;font-weight:780;letter-spacing:-.03em}
-.hero-cap{font-size:14px;color:var(--color-text-secondary)}
-.kpis{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin-top:14px}
-.kpi{min-width:0;padding:9px 10px;border-radius:var(--border-radius-md);background:var(--color-background-secondary)}
-.kpi dt{font-size:11.5px;line-height:1.25;color:var(--color-text-secondary);overflow-wrap:break-word}
-.kpi dd{margin-top:3px;font-size:15px;line-height:1.2;font-weight:720;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+/* --- the month card (v9): one figure, one strip, the whole month, two suggestions --- */
+.ihead{display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:6px 10px}
+.today-pill{display:inline-flex;align-items:center;gap:8px;min-height:36px;padding:6px 14px;border:0;border-radius:var(--border-radius-full);background:var(--surface);color:var(--color-text-primary);font-size:14px;font-weight:650;white-space:nowrap;cursor:pointer}
+.today-pill::before{content:"";flex:none;width:9px;height:9px;border-radius:50%;background:var(--mita-yellow);box-shadow:0 0 0 1px var(--today-edge)}
+.today-pill[disabled]{opacity:.5;cursor:default}
+.hero{display:flex;flex-direction:column;align-items:flex-start;margin-top:10px}
+.hero-label{font-size:14.5px;line-height:1.3;color:var(--color-text-secondary)}
+.hero-fig{max-width:100%;font-size:38px;line-height:1.14;font-weight:760;letter-spacing:-.03em;overflow-wrap:anywhere}
+.hero-fig.short{color:var(--color-text-danger)}
+.hero-cap{font-size:12.5px;line-height:1.4;color:var(--color-text-secondary)}
+.ifilter{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-top:10px;font-size:13px}
+.ifilter>span{display:inline-flex;align-items:center;gap:7px;min-width:0;overflow-wrap:anywhere}
+.short-note{display:flex;gap:9px;align-items:flex-start;margin-top:12px;padding:10px 12px;border-radius:var(--border-radius-md);background:var(--over-bg);font-size:13.5px;line-height:1.45}
+.short-note .ico{margin-top:2px;color:var(--over)}
+.kpis{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));margin-top:12px;padding:10px 0;border-radius:14px;background:var(--surface)}
+.kpi{min-width:0;padding:0 8px;text-align:center}
+.kpi+.kpi{border-left:1px solid var(--color-border-primary)}
+.kpi dt{font-size:12.5px;line-height:1.25;color:var(--color-text-secondary)}
+.kpi dd{margin-top:2px;font-size:16px;line-height:1.25;font-weight:700;white-space:nowrap}
 .kpi.savings dd{color:var(--mita-teal-ink)}
-.mini{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:4px;margin-top:14px}
-.mini .wd{font-size:11px;font-weight:650;color:var(--color-text-tertiary);text-align:center;padding-bottom:1px}
-.mcell{position:relative;height:50px;border-radius:10px;background:var(--color-background-secondary);padding:5px 5px 0;display:flex;flex-direction:column;justify-content:space-between;min-width:0;overflow:hidden}
-.mcell b{font-size:11.5px;font-weight:700;line-height:1;color:var(--color-text-secondary)}
-.mcell .ma{display:block;min-height:13px;font-size:13px;font-weight:720;line-height:1;padding-bottom:8px;white-space:nowrap;overflow:hidden;color:var(--color-text-primary);letter-spacing:-.01em}
-.mcell.future{background:transparent;border:1px dashed var(--color-border-primary)}
-.mcell.future .ma{color:var(--color-text-secondary);font-weight:620}
-.mcell.blank{background:transparent;border:0}
-.mcell.over{background:var(--over-bg)}
-.mcell.today{background:var(--mita-yellow)}
-.mcell.today b,.mcell.today .ma{color:var(--mita-navy)}
-/* the guide layer in the inline card: the amount stays at the top, the guide sits under it */
-.mini.guided .mcell{height:auto;min-height:64px;justify-content:flex-start;gap:3px}
-.mini.guided .mcell .ma{padding-bottom:0}
-.mcell .guide{margin-top:auto;margin-bottom:8px;font-size:10.5px;padding:0 4px;border-radius:5px}
-.mcell i{position:absolute;left:5px;right:5px;bottom:3px;height:3px;border-radius:2px;background:var(--track)}
-.mcell i>s{display:block;height:100%;border-radius:2px;background:var(--within);text-decoration:none}
-.mcell.over i>s{background:var(--over)}
-.mcell .mbill{position:absolute;right:4px;top:4px;width:6px;height:6px;border-radius:50%;background:var(--color-text-secondary)}
-.mcell .mbill.paid{background:var(--mita-teal)}
-.mcell .mbill.overdue{background:var(--over)}
-.mcell .mbill.upcoming{background:var(--remind-mark)}
-.mcell .mbill.due_today{background:var(--mita-navy)}
-:root[data-theme=dark] .mcell .mbill.due_today{background:var(--mita-yellow)}
-.mcell.today .mbill.due_today{background:var(--mita-navy)}
-.mcell.win::before,.cell.win::before{content:"";position:absolute;left:6px;right:6px;top:2px;height:3px;border-radius:2px;background:var(--remind-mark)}
-.inote{margin-top:10px;display:flex;flex-wrap:wrap;gap:4px 12px;font-size:13px;color:var(--color-text-secondary)}
-.inote span{display:inline-flex;align-items:center;gap:5px}
-.inote .ico{width:14px;height:14px}
-.inote .over{color:var(--color-text-danger);font-weight:600}
-.actions{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:14px}
+/* large sums on a narrow screen: one row per figure, never cut */
+.kpis.stack{grid-template-columns:minmax(0,1fr);padding:4px 12px}
+.kpis.stack .kpi{display:flex;justify-content:space-between;align-items:baseline;gap:12px;padding:6px 0;text-align:left}
+.kpis.stack .kpi+.kpi{border-left:0;border-top:1px solid var(--color-border-secondary)}
+.kpis.stack .kpi dd{margin-top:0}
+.mini{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));row-gap:2px;margin-top:12px}
+.mini[aria-busy=true]{opacity:.5}
+.mini .wd{font-size:12.5px;font-weight:600;color:var(--color-text-secondary);text-align:center;padding-bottom:2px}
+.mcell{position:relative;display:flex;flex-direction:column;align-items:center;height:44px;min-width:0;padding:8px 0 0;border:0;background:none;color:var(--color-text-primary);font:inherit;text-align:center;cursor:pointer;-webkit-appearance:none;appearance:none;-webkit-tap-highlight-color:transparent}
+.mcell.blank{cursor:default}
+/* today is the one yellow square; a picked date is a ring, today or not */
+.mcell::before{content:"";position:absolute;left:50%;top:22px;width:40px;height:40px;border-radius:13px;transform:translate(-50%,-50%)}
+@media (hover:hover){.mcell:not(.blank):hover::before{background:var(--surface)}}
+.mcell.today::before,.mcell.today:hover::before{background:var(--mita-yellow)}
+.mcell[aria-selected=true]::before{box-shadow:0 0 0 2px var(--color-background-primary),0 0 0 4px var(--pick)}
+.mcell:focus-visible{outline:none}
+.mcell:focus-visible::before{outline:3px solid #6B73FF;outline-offset:2px}
+.mcell b{position:relative;font-size:16px;line-height:18px;font-weight:500;font-variant-numeric:tabular-nums}
+.mcell.today b{font-weight:800;color:var(--mita-navy)}
+.mk{position:absolute;left:0;right:0;bottom:6px;height:8px;display:flex;align-items:center;justify-content:center;gap:3px}
+/* the average layer: its pill under the date, never part of it */
+.mini.guided .mcell{height:auto;min-height:64px;padding-bottom:4px}
+.mini.guided .mk{position:relative;left:auto;right:auto;bottom:auto;margin-top:2px}
+.mcell .guide{position:relative;align-self:center;margin-top:6px;font-size:10.5px;padding:0 4px;border-radius:5px}
+/* one mark per thing: its shape tells it, the colour only helps */
+.mark{display:inline-block;flex:none}
+.mark.spent{width:6px;height:6px;border-radius:50%;background:var(--mark-spent)}
+.mark.over{width:9px;height:8px;background:var(--over);clip-path:polygon(50% 0,100% 100%,0 100%)}
+.mark.mper{width:10px;height:3px;border-radius:2px;background:var(--period-mark)}
+.mark.msugg{width:6px;height:6px;border-radius:1px;background:var(--period-mark);transform:rotate(45deg)}
+.mark.mplan{width:7px;height:7px;border:1.5px solid var(--period-mark);transform:rotate(45deg)}
+.mark.mbill{width:8px;height:8px;border-radius:50%;border:2px solid var(--color-text-secondary)}
+.mark.mbill.paid{width:5px;height:8px;border:solid var(--mark-spent);border-width:0 2px 2px 0;border-radius:0;margin:0 3px 0 1px;transform:translateY(-1px) rotate(45deg)}
+.mark.mbill.overdue{width:auto;height:auto;border:0;border-radius:0;color:var(--over);font:800 12px/8px var(--font-sans)}
+.mark.mbill.overdue::before{content:"!"}
+.mcell.today .mark.spent,.mcell.today .mark.mper,.mcell.today .mark.msugg{background:var(--mita-navy)}
+.mcell.today .mark.mbill,.mcell.today .mark.mplan{border-color:var(--mita-navy)}
+.mcell.today .mark.over{background:#B3261E}
+.mcell.today .mark.mbill.overdue{color:#B3261E}
+.keys{list-style:none;margin:8px 0 0;padding:0;display:flex;flex-wrap:wrap;justify-content:center;gap:4px 18px;font-size:12.5px;line-height:1.4;color:var(--color-text-secondary)}
+.keys li{display:inline-flex;align-items:center;gap:7px}
+.inote{display:flex;align-items:flex-start;gap:7px;margin-top:10px;font-size:13px;line-height:1.45;color:var(--color-text-secondary)}
+.inote .ico{width:15px;height:15px;margin-top:2px}
+.sect{margin-top:14px;padding-top:14px;border-top:1px solid var(--color-border-secondary);scroll-margin-top:12px}
+.ghead{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:4px 10px}
+.srows+.ghead,.prows+.ghead{margin-top:12px}
+.ghead.again{justify-content:flex-start}
+#today-periods>.ghead:first-child{margin-top:8px}
+.sect h2,.ghead h3{font-size:17.5px;line-height:1.25;font-weight:700;letter-spacing:-.01em}
+.sect .ghead h3{font-size:15.5px}
+.sect h4{margin:14px 0 0;font-size:13px;line-height:1.3;font-weight:650;color:var(--color-text-secondary)}
+.sect .note{margin-top:8px}
+.ghead .by{display:inline-flex;align-items:center;min-height:26px;padding:3px 12px;border-radius:var(--border-radius-full);font-size:12.5px;line-height:1.3;font-weight:650;letter-spacing:0;white-space:nowrap;background:var(--sugg-bg);color:var(--sugg-ink)}
+.ghead .by.own{background:var(--surface);color:var(--color-text-primary)}
+.stat{font-size:14.5px;font-weight:700;color:var(--mita-teal-ink)}
+.stat.none{font-weight:600;color:var(--color-text-secondary)}
+.srows,.prows{list-style:none;margin:6px 0 0;padding:0}
+.srow{position:relative;display:grid;grid-template-columns:36px minmax(0,1fr) auto;align-items:center;column-gap:12px;padding:9px 0}
+.srow+.srow::before,.prows.tiled li+li::before{content:"";position:absolute;left:48px;right:0;top:0;height:1px;background:var(--color-border-secondary)}
+.tile-i{width:36px;height:36px;border-radius:11px;display:inline-flex;align-items:center;justify-content:center;background:var(--surface);color:var(--color-text-primary)}
+.tile-i .ico{width:19px;height:19px;stroke-width:1.8}
+.tile-i.teal{background:rgba(20,184,166,.14);color:var(--mita-teal-ink)}
+.tile-i.indigo{background:var(--sugg-bg);color:var(--sugg-ink)}
+.srow .nm{display:block;font-size:15px;line-height:1.3;font-weight:650;overflow-wrap:anywhere}
+.srow .sub{display:block;font-size:13px;line-height:1.35;color:var(--color-text-secondary);overflow-wrap:anywhere}
+.srow .amtc{font-size:15px;font-weight:700;white-space:nowrap;text-align:right}
+.srow .amtc.over{color:var(--color-text-danger)}
+/* a name or an amount too long for one line: the amount goes under the name, whole */
+.srows.wide .srow{grid-template-columns:36px minmax(0,1fr)}
+.srows.wide .srow .amtc{grid-column:2;text-align:left;margin-top:2px;white-space:normal;overflow-wrap:anywhere}
+.more{display:inline-flex;align-items:center;gap:6px;min-height:40px;padding:8px 0;border:0;background:none;font-size:14.5px;font-weight:650;color:var(--link);cursor:pointer;text-align:left}
+.more .ico{width:15px;height:15px}
+.more[aria-expanded=true] .ico{transform:rotate(-90deg)}
+.links{display:flex;flex-wrap:wrap;justify-content:space-between;gap:0 16px;margin-top:4px}
+.sect details.held{margin-top:10px;font-size:13px}
+.sect details.held summary{cursor:pointer;padding:7px 0;font-weight:650}
+.sect details.held summary::marker{color:var(--color-text-secondary)}
+.actions{display:grid;grid-template-columns:1.35fr 1fr;gap:8px;margin-top:10px;padding-top:12px;border-top:1px solid var(--color-border-secondary)}
+.periods{margin-top:14px}
+.periods h2{font-size:17px;font-weight:700;letter-spacing:-.01em}
+.periods h3{margin-top:12px;font-size:14px;font-weight:700;overflow-wrap:anywhere}
+.periods .note{margin-top:4px}
+.detail details.held{margin-top:0;font-size:14px}
+.detail details.held summary{cursor:pointer;padding:9px 0;font-weight:650}
+.detail details.held summary::marker{color:var(--color-text-secondary)}
+.periods details.held{margin-top:4px;font-size:13px}
+.periods details.held summary{cursor:pointer;padding:4px 0;color:var(--color-text-secondary)}
+.prows{display:grid;gap:4px}
+.prows li{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:2px 10px;padding:6px 0 6px 10px;border-left:3px solid var(--period-mark);font-size:14px}
+.prows li.closed{border-left-color:var(--color-border-primary)}
+.prows .nm{font-weight:650;overflow-wrap:anywhere}
+.prows .amtc{font-weight:650;white-space:nowrap;text-align:right}
+.nw{display:inline-block;white-space:nowrap}
+.wrap .nw{white-space:normal}
+.prows.wide li{grid-template-columns:minmax(0,1fr)}
+.prows.wide .amtc{text-align:left;white-space:normal;overflow-wrap:anywhere}
+.prows .sub{grid-column:1/-1;font-size:12.5px;line-height:1.45;color:var(--color-text-secondary)}
+/* the same rows with their budget's tile, where budgets are listed together */
+.prows.tiled{gap:0}
+.prows.tiled li{position:relative;grid-template-columns:36px minmax(0,1fr) auto;align-items:start;column-gap:12px;padding:9px 0;border-left:0}
+.prows.tiled .tile-i{grid-row:1/span 2}
+.prows.tiled .nm{font-size:15px;line-height:1.3}
+.prows.tiled .amtc{font-size:15px;font-weight:700}
+.prows.tiled .sub{grid-column:2/-1;font-size:13px}
+.prows.tiled.wide li{grid-template-columns:36px minmax(0,1fr)}
+.prows.tiled.wide .tile-i{grid-row:1/span 3}
+.prows.tiled.wide .amtc{grid-column:2;text-align:left;white-space:normal;overflow-wrap:anywhere}
 /* an amount's cents, a little smaller on a phone (every cent stays) */
 .v .c{font-size:.8em;letter-spacing:0}
 /* the daily average: guidance, not an amount the date holds — its own pill, marked ≈ */
 .guide{display:inline-flex;align-items:baseline;align-self:flex-start;max-width:100%;padding:1px 5px;border-radius:6px;background:var(--guide-bg);color:var(--guide-ink);font-size:11.5px;font-weight:650;line-height:1.25;white-space:nowrap;overflow:hidden;letter-spacing:-.01em}
 .guide .ap{font-weight:750;margin-right:1px}
 /* fitText(): money is never cut off on a narrow screen */
-.mini.tight .mcell .ma{font-size:11px;letter-spacing:-.02em}
 .grid.tight .cell .amt{font-size:11px;letter-spacing:-.02em}
 .mini.tight .guide,.grid.tight .guide{font-size:10px;padding:0 3px;letter-spacing:-.02em}
 /* a daily average still too wide for its date (3 digits at 320 px, 4 on any phone): the figure under its ≈, in the same pill; fitText may shrink it (never under 8 px) */
 .mini.gstack .guide,.grid.gstack .guide{flex-direction:column;align-items:flex-start;padding:1px 2px;line-height:1.15;font-size:var(--guide-size,10px)}
 /* a second step before any cents are dropped (a 286 px chat column) */
-.mini.tighter .mcell .ma,.grid.tighter .cell .amt{font-size:10px;letter-spacing:-.03em}
+.grid.tighter .cell .amt{font-size:var(--amt-size,10px);letter-spacing:-.03em}
 .tighter .v .c{font-size:.75em}
-.kpis.stack,.tiles.stack{grid-template-columns:repeat(2,minmax(0,1fr))}
-.kpis.stack>:last-child:nth-child(odd),.tiles.stack>:last-child:nth-child(odd){grid-column:1/-1}
+.tiles.stack{grid-template-columns:repeat(2,minmax(0,1fr))}
+.tiles.stack>:last-child:nth-child(odd){grid-column:1/-1}
+.tiles.single{grid-template-columns:minmax(0,1fr)}
 .actions.stack{grid-template-columns:1fr}
 .fit-note{margin-top:6px;font-size:12px;color:var(--color-text-secondary)}
-.empty{margin-top:14px;padding:14px;border-radius:var(--border-radius-md);background:var(--color-background-secondary)}
+.empty{margin-top:14px;padding:14px;border-radius:var(--border-radius-md);background:var(--surface)}
 .empty h2{font-size:15px}
 .empty p{margin-top:4px}
+.empty .btn{max-width:100%;white-space:normal}
 
 /* --- fullscreen --- */
 .fhead{display:flex;align-items:flex-end;justify-content:space-between;gap:12px;flex-wrap:wrap}
@@ -185,22 +287,20 @@ h1,h2,h3,p,dl,dd,ul{margin:0}
 .seg .btn+.btn{border-left:1px solid var(--color-border-secondary)}
 .summary{display:grid;grid-template-columns:minmax(0,1fr);gap:10px;margin-top:14px}
 .lead{position:relative;padding:16px 18px 14px;border-radius:var(--border-radius-xl);background:var(--color-background-primary);border:1px solid var(--color-border-secondary);box-shadow:var(--shadow-md);overflow:hidden}
-.lead::before{content:"";position:absolute;left:0;top:0;right:0;height:4px;background:var(--mita-yellow)}
-.lead .top{display:flex;justify-content:space-between;align-items:flex-start;gap:10px}
-.lead .hero{margin-top:6px}
+.lead .hero{margin-top:0}
 .lead .hero-fig{font-size:40px}
 .lead .kpis{margin-top:12px}
-.disc{display:inline-flex;align-items:center;gap:6px;margin-top:4px;min-height:32px;border:0;background:none;padding:0;font-size:13px;font-weight:650;cursor:pointer;color:var(--color-text-primary);text-decoration:underline;text-underline-offset:3px;text-decoration-color:var(--mita-yellow);text-decoration-thickness:2px}
+.disc{display:inline-flex;align-items:center;gap:6px;margin-top:8px;min-height:32px;border:0;background:none;padding:0;font-size:13px;font-weight:650;cursor:pointer;color:var(--color-text-primary);text-decoration:underline;text-underline-offset:3px;}
 .disc::after{content:"";width:6px;height:6px;border-right:2px solid currentColor;border-bottom:2px solid currentColor;transform:translateY(-2px) rotate(45deg);transition:transform .2s ease}
 .disc[aria-expanded=true]::after{transform:translateY(1px) rotate(-135deg)}
 .calc{margin-top:8px;display:grid;gap:1px;font-size:13px;color:var(--color-text-secondary)}
 .calc div{display:flex;justify-content:space-between;gap:12px;padding:2px 0}
-.calc div.eq{border-top:1px dashed var(--color-border-primary);padding-top:5px;margin-top:2px;color:var(--color-text-primary);font-weight:650}
+.calc div.eq{border-top:1px solid var(--color-border-primary);padding-top:5px;margin-top:2px;color:var(--color-text-primary);font-weight:650}
 .tiles{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
 .tile{padding:11px 12px;border-radius:var(--border-radius-md);background:var(--color-background-secondary);min-width:0}
 .tile dt{font-size:12px;color:var(--color-text-secondary);display:flex;align-items:center;gap:6px}
 .tile dt .ico{width:14px;height:14px}
-.tile dd{margin-top:3px;font-size:17px;font-weight:720;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.tile dd{margin-top:3px;font-size:17px;font-weight:720;white-space:nowrap}
 .tile .sub{display:block;font-size:12px;font-weight:500;color:var(--color-text-secondary);margin-top:1px;white-space:normal}
 .tile.savings dd{color:var(--mita-teal-ink)}
 .tile.savings dt .ico{color:var(--mita-teal-ink)}
@@ -211,27 +311,26 @@ h1,h2,h3,p,dl,dd,ul{margin:0}
 .filters{display:flex;flex-wrap:wrap;gap:6px;margin-top:14px}
 .fchip{display:inline-flex;align-items:center;gap:7px;min-height:36px;padding:6px 12px;border-radius:var(--border-radius-full);border:1px solid var(--color-border-primary);background:var(--color-background-primary);font-size:13px;font-weight:650;cursor:pointer;transition:background-color .15s ease,border-color .15s ease}
 .fchip[aria-pressed=true]{background:var(--color-text-primary);color:var(--color-background-primary);border-color:var(--color-text-primary)}
-.fchip.more{border-style:dashed}
 .banner{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;margin-top:10px;padding:9px 12px;border-radius:var(--border-radius-md);background:var(--color-background-secondary);font-size:13px}
 .banner span{display:inline-flex;align-items:center;gap:6px;flex-wrap:wrap}
 .main{display:grid;grid-template-columns:minmax(0,1fr);gap:14px;margin-top:12px}
+.main>*,.col{min-width:0}
 .calendar{padding:10px;border-radius:var(--border-radius-xl);background:var(--color-background-primary);border:1px solid var(--color-border-secondary);box-shadow:var(--shadow-md)}
 .calendar[aria-busy=true] .grid{opacity:.45;transition:opacity .2s ease}
 .weekdays,.grid{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:4px}
-.weekdays div{font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:.05em;color:var(--color-text-tertiary);text-align:center;padding:2px 0 6px}
+.weekdays div{font-size:12.5px;font-weight:600;color:var(--color-text-secondary);text-align:center;padding:2px 0 6px}
 .cell{position:relative;display:flex;flex-direction:column;align-items:stretch;justify-content:space-between;gap:2px;min-height:var(--cell-h);padding:6px 5px 5px;border-radius:12px;border:1px solid transparent;background:var(--color-background-secondary);text-align:left;cursor:pointer;transition:transform .16s ease,box-shadow .2s ease,background-color .2s ease;-webkit-tap-highlight-color:transparent;min-width:0;overflow:hidden}
 .cell:hover{box-shadow:var(--shadow-sm)}
-.cell.future{background:var(--color-background-primary);border:1px dashed var(--color-border-primary)}
+.cell.future{background:transparent;border:1px solid var(--color-border-secondary)}
 .cell.over{background:var(--over-bg)}
-.cell.today{border:2px solid var(--mita-navy);background:var(--color-background-primary)}
-:root[data-theme=dark] .cell.today{border-color:var(--mita-yellow)}
-.cell[aria-selected=true]{transform:translateY(-2px);box-shadow:var(--shadow-lg);border-color:var(--color-text-primary);z-index:1}
+/* the picked date is a ring; today is the yellow number, picked or not */
+.cell[aria-selected=true]{border-color:var(--pick);box-shadow:0 0 0 1px var(--pick),var(--shadow-md);z-index:1}
 .cell.blank{visibility:hidden;pointer-events:none}
 .cell .d{display:flex;align-items:center;justify-content:space-between;gap:2px;font-size:13px;font-weight:700;line-height:1;color:var(--color-text-primary)}
-.cell .tday{font-size:9.5px;font-weight:800;letter-spacing:.03em;text-transform:uppercase;padding:2px 4px;border-radius:5px;background:var(--mita-yellow);color:var(--mita-navy);line-height:1}
+.cell.today .n{margin:-4px 0 -4px -4px;padding:4px 6px;border-radius:8px;background:var(--mita-yellow);color:var(--mita-navy);font-weight:800}
 .cell .amt{display:block;min-height:1.1em;font-size:14px;font-weight:720;line-height:1.1;white-space:nowrap;overflow:hidden;letter-spacing:-.01em}
 .cell.future .amt{font-weight:620;color:var(--color-text-secondary)}
-.chip-proposed{font-size:11px;font-weight:650;padding:1px 6px;border-radius:6px;border:1px dashed var(--color-border-primary);color:var(--color-text-secondary);margin-left:6px;white-space:nowrap}
+.chip-proposed{font-size:11px;font-weight:650;padding:1px 6px;border-radius:6px;border:1px solid var(--color-border-primary);color:var(--color-text-secondary);margin-left:6px;white-space:nowrap}
 .meta.fast{color:var(--remind)}
 .cell .meter{height:3px;border-radius:2px;background:var(--track);overflow:hidden}
 .cell .meter>i{display:block;height:100%;background:var(--within)}
@@ -258,18 +357,16 @@ h1,h2,h3,p,dl,dd,ul{margin:0}
 .cell .bill{width:12px;height:12px;color:var(--color-text-secondary);margin-left:auto}
 .cell .bill.paid{color:var(--mita-teal-ink)}
 .cell .bill.overdue{color:var(--over);stroke-width:2.6}
-.cell .bill.upcoming{color:var(--remind-mark);stroke-width:2.6}
+.cell .bill.upcoming{color:var(--color-text-primary);stroke-width:2.6}
 .cell .bill.due_today{color:var(--color-text-primary);stroke-width:2.6}
 .cell .flag{display:inline-flex;color:var(--over)}
 .cell .flag .ico{width:12px;height:12px;stroke-width:2.6}
 .cell.dim .amt,.cell.dim .marks{opacity:.35}
-.legend{display:flex;flex-wrap:wrap;gap:6px 14px;margin:10px 2px 2px;font-size:12px;color:var(--color-text-secondary)}
-.legend span{display:inline-flex;align-items:center;gap:6px}
+.legend{list-style:none;padding:0;display:flex;flex-wrap:wrap;gap:6px 14px;margin:10px 2px 2px;font-size:12.5px;line-height:1.4;color:var(--color-text-secondary)}
+.legend li{display:inline-flex;align-items:center;gap:6px}
 .legend .ico{width:13px;height:13px}
-.legend .ico.upcoming{color:var(--remind-mark)}
-.sw.win{height:4px;width:14px;background:var(--remind-mark)}
-.sw{width:14px;height:10px;border-radius:3px;background:var(--color-background-tertiary);display:inline-block}
-.sw.plan{background:transparent;border:1px dashed var(--color-text-tertiary)}
+.sw{flex:none;width:14px;height:10px;border-radius:3px;background:var(--color-background-tertiary);display:inline-block}
+.sw.plan{background:transparent;border:1px solid var(--color-text-tertiary)}
 .sw.overm{background:var(--over)}
 .sw.todaym{background:var(--mita-yellow)}
 .sw.guidem{width:auto;height:auto;padding:0 4px;border-radius:4px;background:var(--guide-bg);color:var(--guide-ink);font-style:normal;font-size:11px;font-weight:750;line-height:14px}
@@ -277,7 +374,7 @@ h1,h2,h3,p,dl,dd,ul{margin:0}
 .detail h2{font-size:18px;line-height:1.25}
 .detail .kind{margin-top:6px}
 .detail section{margin-top:14px}
-.detail h3{margin:0 0 6px;font-size:12px;font-weight:750;color:var(--color-text-secondary);text-transform:uppercase;letter-spacing:.05em}
+.detail h3{margin:0 0 6px;font-size:13.5px;font-weight:650;color:var(--color-text-secondary)}
 .big{display:flex;align-items:baseline;gap:8px;flex-wrap:wrap}
 .big b{font-size:26px;letter-spacing:-.015em}
 .state{display:flex;align-items:center;gap:8px;margin-top:8px;font-size:14px;font-weight:650}
@@ -287,7 +384,8 @@ h1,h2,h3,p,dl,dd,ul{margin:0}
 .rows li{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:8px 0;border-bottom:1px solid var(--color-border-secondary);font-size:14px}
 .rows li:last-child{border-bottom:0}
 .rows .who{display:flex;align-items:center;gap:9px;min-width:0}
-.rows .who>span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+/* a name is never cut: a long one takes a second line, the amount keeps its column */
+.rows .who>span{min-width:0;overflow-wrap:anywhere}
 .rows .what{display:block;font-size:12px;color:var(--color-text-secondary);white-space:normal}
 .rows .what.fast{color:var(--remind)}
 .rows .amtc{font-weight:650;white-space:nowrap;text-align:right;flex-shrink:0}
@@ -296,16 +394,19 @@ h1,h2,h3,p,dl,dd,ul{margin:0}
 .breakdown{margin-top:14px;padding:16px;border-radius:var(--border-radius-xl);background:var(--color-background-primary);border:1px solid var(--color-border-secondary);box-shadow:var(--shadow-md)}
 .breakdown h2{font-size:17px}
 .group{margin-top:14px}
-.group h3{margin:0 0 4px;font-size:12px;font-weight:750;color:var(--color-text-secondary);text-transform:uppercase;letter-spacing:.05em;display:flex;justify-content:space-between;gap:8px}
+.group h3 .num{text-align:right}
+.group h3{margin:0 0 4px;font-size:13.5px;font-weight:650;color:var(--color-text-secondary);display:flex;justify-content:space-between;gap:8px}
 .line{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:5px 12px;width:calc(100% + 16px);padding:9px 8px;margin:0 -8px;border:0;border-radius:var(--border-radius-md);background:none;text-align:left;cursor:pointer;transition:background-color .15s ease}
 .line:hover{background:var(--color-background-secondary)}
 .line[aria-pressed=true]{background:var(--color-background-secondary);box-shadow:inset 0 0 0 1.5px var(--color-text-primary)}
 .line.static{cursor:default}
 .line.static:hover{background:none}
 .line .nm{display:flex;align-items:center;gap:8px;font-weight:650;font-size:14px;min-width:0}
-.line .nm span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.line .nm span{min-width:0;overflow-wrap:anywhere}
 .line .val{font-size:13px;font-weight:650;text-align:right;white-space:nowrap}
 .line .bar{grid-column:1/-1}
+.lines.wide .line{grid-template-columns:minmax(0,1fr)}
+.lines.wide .line .val{text-align:left}
 .line .meta{grid-column:1/-1;font-size:12px;color:var(--color-text-secondary)}
 .line .meta.over{color:var(--color-text-danger);font-weight:650}
 .shield{color:var(--mita-teal-ink)}
@@ -316,23 +417,17 @@ h1,h2,h3,p,dl,dd,ul{margin:0}
 .bstate.paid{color:var(--mita-teal-ink);background:var(--recorded-bg)}
 .bstate.overdue{color:var(--color-text-danger);background:var(--over-bg)}
 .bstate.due_today{color:var(--mita-navy);background:var(--mita-yellow)}
-.bstate.upcoming{color:var(--remind);background:var(--remind-bg)}
+.bstate.upcoming{color:var(--color-text-primary);background:var(--surface)}
 .bstate.later{color:var(--color-text-secondary);border-color:var(--color-border-primary)}
 .reminders{display:grid;gap:6px;margin-top:12px}
-.reminders h2{font-size:12px;font-weight:750;color:var(--color-text-secondary);text-transform:uppercase;letter-spacing:.05em}
-.rem{display:flex;align-items:flex-start;gap:10px;padding:10px 12px;border-radius:var(--border-radius-md);background:var(--color-background-secondary);border-left:4px solid var(--color-border-primary);min-width:0}
+.rem{display:flex;align-items:flex-start;gap:10px;padding:10px 12px;border-radius:var(--border-radius-md);background:var(--surface);min-width:0}
 .rem>.ico{margin-top:2px;width:16px;height:16px}
 .rem .body{min-width:0;flex:1 1 auto}
 .rem .t{display:block;font-size:14px;font-weight:700;line-height:1.3;overflow-wrap:anywhere}
 .rem .s{display:block;margin-top:2px;font-size:12.5px;line-height:1.4;color:var(--color-text-secondary);overflow-wrap:anywhere}
 .rem .a{flex:none;font-size:14px;font-weight:720;white-space:nowrap;text-align:right}
-.rem.overdue{border-left-color:var(--over)}
+.rem.overdue{background:var(--over-bg)}
 .rem.overdue>.ico{color:var(--over)}
-.rem.due_today{border-left-color:var(--mita-navy)}
-:root[data-theme=dark] .rem.due_today{border-left-color:var(--mita-yellow)}
-.rem.upcoming{border-left-color:var(--remind-mark)}
-.rem.upcoming>.ico{color:var(--remind)}
-.rem.paid{border-left-color:var(--mita-teal)}
 .rem.paid>.ico{color:var(--mita-teal-ink)}
 .more-rem{font-size:12.5px;color:var(--color-text-secondary)}
 .billrows{list-style:none;padding:0;margin:0;display:grid;gap:0}
@@ -343,33 +438,21 @@ h1,h2,h3,p,dl,dd,ul{margin:0}
 .billrows .amtc{font-weight:650;white-space:nowrap;text-align:right}
 .billrows .sub{grid-column:1/-1;display:flex;flex-wrap:wrap;align-items:center;gap:4px 8px;font-size:12.5px;color:var(--color-text-secondary)}
 /* MITA's suggestions: a mark on the date, a list in its detail — never an amount */
-.sdot{display:inline-block;flex:none;width:7px;height:7px;border-radius:50%;background:var(--mita-teal-ink);vertical-align:middle}
-.cell .dn{display:inline-flex;align-items:center;gap:3px}
-.cell.today .sdot{background:var(--mita-navy)}
-.mcell .msugg{position:absolute;right:13px;top:4px;width:6px;height:6px;border-radius:50%;background:var(--mita-teal-ink)}
-.mcell.today .msugg{background:var(--mita-navy)}
+.sdot{display:inline-block;flex:none;width:7px;height:7px;border-radius:1px;background:var(--period-mark);transform:rotate(45deg);vertical-align:middle}
+/* marks with no room beside the number go under it: never cut by the square */
+.cell .dn{display:inline-flex;flex-wrap:wrap;align-items:center;gap:5px}
 .next{margin-top:10px;font-size:13px;line-height:1.5;color:var(--color-text-primary)}
 .next .sdot{margin:0 7px 1px 0}
 .sugg .note{margin-top:6px}
-.sugg details.held{margin-top:10px;font-size:13px;color:var(--color-text-secondary)}
-.sugg details.held summary{cursor:pointer;padding:7px 0;font-weight:650;color:var(--color-text-primary)}
-.sugg details.held summary::marker{color:var(--color-text-secondary)}
-.todaybox{margin-top:12px;padding:12px 14px;border-radius:var(--border-radius-lg);background:var(--color-background-secondary)}
-.todaybox h2,.iday h2{font-size:12px;font-weight:750;color:var(--color-text-secondary);text-transform:uppercase;letter-spacing:.05em}
-.todaybox .billrows li,.iday .billrows li{padding:7px 0}
-.todaybox .note,.iday .note{margin-top:4px}
-.todaybox .next{margin-top:6px}
-.iday{margin-top:12px;padding:12px 14px;border-radius:var(--border-radius-lg);border:1px solid var(--color-border-primary);scroll-margin-top:12px}
-.iday .dtitle{display:block;margin-top:2px;font-size:16px;font-weight:720;color:var(--color-text-primary);text-transform:none;letter-spacing:0}
-.iday .actions{margin-top:10px}
-button.mcell{border:0;font:inherit;text-align:left;color:inherit;cursor:pointer;-webkit-appearance:none;appearance:none;-webkit-tap-highlight-color:transparent}
-button.mcell[aria-selected=true]{box-shadow:inset 0 0 0 2px var(--mita-navy)}
-:root[data-theme=dark] button.mcell[aria-selected=true]{box-shadow:inset 0 0 0 2px var(--mita-yellow)}
-button.mcell:focus-visible{outline:3px solid #6B73FF;outline-offset:1px}
+.sugg details.held,.sugg details.before-start{margin-top:10px;font-size:13px;color:var(--color-text-secondary)}
+.sugg details.held summary,.sugg details.before-start summary{cursor:pointer;padding:7px 0;font-weight:650;color:var(--color-text-primary)}
+.sugg details.held summary::marker,.sugg details.before-start summary::marker{color:var(--color-text-secondary)}
+/* the card's sections, as cards of their own in the open calendar */
+.full .sect,.full .periods{margin-top:14px;padding:16px;border-radius:var(--border-radius-xl);border:1px solid var(--color-border-secondary);box-shadow:var(--shadow-md)}
 .calc-method{margin-top:8px}
 .split{display:grid;gap:2px;margin-top:8px;font-size:13px;color:var(--color-text-secondary)}
 .split div{display:flex;justify-content:space-between;gap:12px}
-.split div.eq{border-top:1px dashed var(--color-border-primary);padding-top:4px;margin-top:2px;color:var(--color-text-primary);font-weight:650}
+.split div.eq{border-top:1px solid var(--color-border-primary);padding-top:4px;margin-top:2px;color:var(--color-text-primary);font-weight:650}
 .bills-card{margin-top:14px;padding:16px;border-radius:var(--border-radius-xl);background:var(--color-background-primary);border:1px solid var(--color-border-secondary);box-shadow:var(--shadow-md)}
 .bills-card h2{font-size:17px}
 .bills-card .note{margin-top:4px}
@@ -395,29 +478,35 @@ button.mcell:focus-visible{outline:3px solid #6B73FF;outline-offset:1px}
 @media (max-width:559px){
   .cell{padding:6px 4px 5px;border-radius:10px}
   .cell .amt{font-size:13px}
-  .cell .tday{display:none}
+  .cell .dn{gap:6px 3px}
+  .cell.today .n{margin-left:-2px;padding:4px}
+  .cell .dn .mark.mper{width:7px}
+  .cell .dn .sdot{width:6px;height:6px}
 }
 @media (max-width:380px){
   /* a 320 px screen: narrower gutters, so an amount keeps its cents (271.50) */
   .app{padding-left:12px;padding-right:12px}
   .app[data-mode=fullscreen]{padding-left:8px;padding-right:8px}
   .calendar{padding:6px}
-  .weekdays,.grid,.mini{gap:3px}
-  .kpi{padding:8px}
-  .kpi dd{font-size:14px}
+  .weekdays,.grid{gap:3px}
+  .kpi{padding:0 5px}
+  .kpi dt{font-size:12px}
+  .kpi dd{font-size:15px}
   .cell{padding:5px 2px 4px;border-radius:9px}
-  .mcell{padding:5px 3px 0}
   .cell .amt{font-size:12px}
   .cell .guide{padding:1px 3px}
-  .hero-fig{font-size:32px}
+  .hero-fig{font-size:34px}
+  .keys{gap:4px 14px}
 }
 @media (max-width:340px){
-  .app{padding-left:8px;padding-right:8px}
-  .mini{gap:2px}
-  .mcell{padding:4px 2px 0}
+  .app{padding-left:10px;padding-right:10px}
+  .today-pill .when{display:none}
+  .hero-cap{font-size:12px}
+  .kpi dd{font-size:14.5px}
+  .kpis.stack .kpi dd{font-size:16px}
 }
-@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important;scroll-behavior:auto!important}.cell[aria-selected=true]{transform:none}}
-@media (forced-colors:active){.cell,.fchip,.btn,.line,.mcell,.bstate,.rem,.guide,.switch,.switch .track{border:1px solid CanvasText}.bar>i,.cell .meter>i,.mcell i>s,.mcell.win::before,.cell.win::before,.switch[aria-checked=true] .track{background:Highlight}}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important;scroll-behavior:auto!important}}
+@media (forced-colors:active){.cell,.fchip,.btn,.line,.today-pill,.kpis,.by,.bstate,.rem,.guide,.switch,.switch .track{border:1px solid CanvasText}.bar>i,.cell .meter>i,.switch[aria-checked=true] .track{background:Highlight}.mark.spent,.mark.over,.mark.mper,.mark.msugg,.sdot{forced-color-adjust:none;background:CanvasText}.prows li{border-left-color:CanvasText}.mcell.today::before,.cell.today .n{border:2px solid Highlight}.mcell[aria-selected=true]::before{outline:2px solid CanvasText;outline-offset:2px}}
 </style>
 </head>
 <body>
@@ -430,7 +519,7 @@ button.mcell:focus-visible{outline:3px solid #6B73FF;outline-offset:1px}
   // ---------------------------------------------------------------------
   // Constants
   // ---------------------------------------------------------------------
-  var APP_INFO = { name: "MITA financial calendar", version: "5.0.0" };
+  var APP_INFO = { name: "MITA financial calendar", version: "9.0.0" };
   var PROTOCOL_VERSION = "2026-01-26";
   // The month payload this component draws (serializers.WIDGET_PAYLOAD_VERSION):
   // version 2 day_lines are [line, scheduled, spent] — what is scheduled on a
@@ -444,7 +533,7 @@ button.mcell:focus-visible{outline:3px solid #6B73FF;outline-offset:1px}
   var FILTERS_SHOWN_WIDE = 8;
   var FILTERS_SHOWN_NARROW = 3;
   var WIDE = 900;
-  var DATE_LOCALE = "en-GB";
+  var DATE_LOCALE = "en-US"; // US launch, en-US only (owner override 2026-12-19)
   var SVG_NS = "http://www.w3.org/2000/svg";
 
   // Category families: one colour per family, fixed order, never by rank —
@@ -466,8 +555,8 @@ button.mcell:focus-visible{outline:3px solid #6B73FF;outline-offset:1px}
   var ICONS = {
     prev: "M15 18l-6-6 6-6",
     next: "M9 18l6-6-6-6",
-    expand: "M8 3H5a2 2 0 0 0-2 2v3M16 3h3a2 2 0 0 1 2 2v3M8 21H5a2 2 0 0 1-2-2v-3M16 21h3a2 2 0 0 0 2-2v-3",
-    image: "M4 5h16v14H4zM4 15l4-4 4 4 3-3 5 5M15 9.5h.01",
+    expand: "M4.5 10V4.5H10M4.5 4.5l6 6M19.5 14v5.5H14M19.5 19.5l-6-6",
+    download: "M12 4v10M8 10.5l4 4 4-4M4.5 15.5v3a1.5 1.5 0 0 0 1.5 1.5h12a1.5 1.5 0 0 0 1.5-1.5v-3",
     bill: "M7 3h10v18l-2.5-1.6L12 21l-2.5-1.6L7 21zM9.5 8h5M9.5 12h5",
     alert: "M12 8v5M12 16.5h.01M10.3 3.9L2.6 17.2A2 2 0 0 0 4.3 20h15.4a2 2 0 0 0 1.7-2.8L13.7 3.9a2 2 0 0 0-3.4 0z",
     check: "M5 12.5l4.2 4.2L19 7",
@@ -477,7 +566,8 @@ button.mcell:focus-visible{outline:3px solid #6B73FF;outline-offset:1px}
     info: "M12 11v5M12 7.6h.01M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0z",
     spread: "M4 18h16M7 14v4M12 9v9M17 12v6",
     // category families: outlined, monochrome (OpenAI UI guidelines)
-    cart: "M3 4h2l2.2 10.2a1 1 0 0 0 1 .8h8.6a1 1 0 0 0 1-.8L19.5 8H6.1M9.5 19.5h.01M16.5 19.5h.01",
+    basket: "M4 10h16l-1.6 8.2a2 2 0 0 1-2 1.6H7.6a2 2 0 0 1-2-1.6zM8 10l3-5.5M16 10l-3-5.5M10 13.5v3M14 13.5v3",
+    pump: "M5 20.5V5.5a2 2 0 0 1 2-2h5a2 2 0 0 1 2 2v15M4 20.5h11M7.5 7h4v3.5h-4zM14 12.5h1.5a1.5 1.5 0 0 1 1.5 1.5v2.8a1.6 1.6 0 0 0 3.2 0V9.2L17.4 6.4",
     cup: "M5 8h11v4.5A5.5 5.5 0 0 1 10.5 18h0A5.5 5.5 0 0 1 5 12.5zM16 9.5h1.5a2.5 2.5 0 0 1 0 5H16M8 3.5v2M11 3.5v2M14 3.5v2",
     car: "M4 13.5l1.8-4.6A2 2 0 0 1 7.7 7.6h8.6a2 2 0 0 1 1.9 1.3l1.8 4.6V18H4zM4 13.5h16M7.5 18v2M16.5 18v2M7.5 15.8h.01M16.5 15.8h.01",
     bag: "M6 8.5h12l-1 11.5H7zM9 8.5V7a3 3 0 0 1 6 0v1.5",
@@ -486,7 +576,12 @@ button.mcell:focus-visible{outline:3px solid #6B73FF;outline-offset:1px}
     home: "M4 11l8-6.5 8 6.5M6.5 9.5V19.5h11V9.5M10 19.5v-5h4v5",
     tag: "M4 12V4.5h7.5l8.5 8.5-7.5 7.5zM8 8h.01"
   };
-  var FAMILY_ICON = { groceries: "cart", dining: "cup", transport: "car", shopping: "bag", fun: "ticket", health: "heart", home: "home", other: "tag" };
+  var FAMILY_ICON = { groceries: "basket", dining: "cup", transport: "car", shopping: "bag", fun: "ticket", health: "heart", home: "home", other: "tag" };
+  // fuel is its own picture: a pump, not a car (the transport family's)
+  var PUMP_CODES = ["transport gas", "gas"];
+  // the soft tint behind a budget's icon: teal or indigo, never yellow
+  // (today's) or red (over)
+  var TINT = { groceries: "teal", health: "teal", transport: "indigo", fun: "indigo" };
 
   // ---------------------------------------------------------------------
   // State
@@ -506,6 +601,11 @@ button.mcell:focus-visible{outline:3px solid #6B73FF;outline-offset:1px}
     guide: false,
     // the date picked in the inline card (its day shows under the grid)
     inlineDay: null,
+    // "View all": every suggestion and period, with why; two rows otherwise
+    allSuggestions: false,
+    folds: {},
+    // the view that slid in already ("full" or true for the card)
+    entered: false,
     // after a date is picked inline and the calendar opens: bring its
     // detail into view on a phone
     reveal: false,
@@ -775,8 +875,7 @@ button.mcell:focus-visible{outline:3px solid #6B73FF;outline-offset:1px}
     state.loading = false;
     state.cancelled = false;
     if (result.isError) {
-      var err = result.structuredContent && result.structuredContent.error;
-      state.error = (err && err.message) || textOf(result) || "MITA could not load the calendar.";
+      state.error = errorText(result, "MITA could not load the calendar. Ask ChatGPT to show it again.");
       render();
       return;
     }
@@ -798,6 +897,15 @@ button.mcell:focus-visible{outline:3px solid #6B73FF;outline-offset:1px}
     setPayload(payload, { focus: view.focus_date || null, category: view.category || null });
   }
 
+  // MITA's refusals are sentences for the user (structuredContent.error, the
+  // same text in the content). Anything else — a validator's dump, an address
+  // — is not said to the user: the component's own words are.
+  function errorText(result, fallback) {
+    var err = result && result.structuredContent && result.structuredContent.error;
+    var text = (err && err.message) || textOf(result);
+    return text && !/^error executing|validation error|https?:|\n/i.test(text) ? text : fallback;
+  }
+
   function textOf(result) {
     var content = result && result.content;
     if (Array.isArray(content)) {
@@ -816,10 +924,14 @@ button.mcell:focus-visible{outline:3px solid #6B73FF;outline-offset:1px}
     state.payload = payload;
     state.view = view || { focus: null, category: null };
     var month = payload.month;
+    // the expenses behind a month are read again with it: one recorded in the
+    // chat meanwhile is in the amounts and in the list, or in neither
+    delete state.tx[monthKey(month)];
     var lineKeys = month.categories.map(function (c) { return c.category; });
     state.filter = view && view.category && lineKeys.indexOf(view.category) !== -1 ? view.category : null;
     var focus = view && view.focus;
-    if (focus && month.days.some(function (d) { return d.date === focus; })) {
+    var focused = !!(focus && month.days.some(function (d) { return d.date === focus; }));
+    if (focused) {
       state.selected = focus;
     } else if (month.month_position === "current") {
       state.selected = month.today;
@@ -837,6 +949,13 @@ button.mcell:focus-visible{outline:3px solid #6B73FF;outline-offset:1px}
         if (saved.filter && lineKeys.indexOf(saved.filter) !== -1) state.filter = saved.filter;
       }
     }
+    // a date the user asked about (focus_date): its day at once in the inline
+    // card, as if it were picked (owner brief 2026-12-19, §4); a date picked
+    // in another month is not one of this month's
+    if (focused && state.selected === focus) state.inlineDay = focus;
+    else if (state.inlineDay && !dayOf(month, state.inlineDay)) state.inlineDay = null;
+    if (state.shownMonth !== monthKey(month)) state.allSuggestions = false;
+    state.shownMonth = monthKey(month);
     render();
     pushContext();
   }
@@ -848,24 +967,23 @@ button.mcell:focus-visible{outline:3px solid #6B73FF;outline-offset:1px}
     return callTool("get_calendar_month", { year: year, month: month }).then(function (result) {
       state.busy = false;
       if (result && result.isError) {
-        var err = result.structuredContent && result.structuredContent.error;
-        state.error = (err && err.message) || textOf(result) || "MITA could not load that month.";
+        state.error = errorText(result, "MITA could not load that month. Try again in a moment.");
         render();
         return;
       }
       var payload = metaOf(result)[CALENDAR_KEY];
       if (!isPayload(payload)) {
-        state.error = "MITA's calendar data did not arrive for that month.";
+        state.error = "MITA's calendar data did not arrive for that month. Try again in a moment.";
         render();
         return;
       }
       state.loading = false;
       setPayload(payload, view || { focus: null, category: state.filter });
       announce(monthTitle(payload.month) + " loaded.");
-    }).catch(function (error) {
+    }).catch(function () {
       state.busy = false;
       state.loading = false;
-      state.error = (error && error.message) || "MITA could not load that month.";
+      state.error = "MITA could not load that month. Try again in a moment.";
       render();
     });
   }
@@ -968,7 +1086,6 @@ button.mcell:focus-visible{outline:3px solid #6B73FF;outline-offset:1px}
   var monthFormat = new Intl.DateTimeFormat(DATE_LOCALE, { month: "long", year: "numeric", timeZone: "UTC" });
   var monthOnly = new Intl.DateTimeFormat(DATE_LOCALE, { month: "long", timeZone: "UTC" });
   var weekdayShort = new Intl.DateTimeFormat(DATE_LOCALE, { weekday: "short", timeZone: "UTC" });
-  var weekdayNarrow = new Intl.DateTimeFormat(DATE_LOCALE, { weekday: "narrow", timeZone: "UTC" });
 
   function monthKey(month) {
     return month.year + "-" + String(month.month).padStart(2, "0");
@@ -1008,13 +1125,20 @@ button.mcell:focus-visible{outline:3px solid #6B73FF;outline-offset:1px}
 
   // A category's outlined icon: its family, from MITA's data (a user line
   // takes the family of the MITA line it replaces, as the user saved it).
+  function codesOf(key) {
+    var line = lineByKey(key);
+    return line ? (line.replaces || []).concat(line.category_codes) : [key];
+  }
+  function iconName(key, codes) {
+    if (codes.concat([key]).some(function (code) { return PUMP_CODES.indexOf(String(code).toLowerCase()) !== -1; })) return "pump";
+    return FAMILY_ICON[familyOfCodes(key, codes)] || "tag";
+  }
   function catIcon(key) {
-    return icon(FAMILY_ICON[familyOf(key)] || "tag", "cat");
+    return icon(iconName(key, codesOf(key)), "cat");
   }
   function catIconOfCodes(key, codes) {
-    return icon(FAMILY_ICON[familyOfCodes(key, codes)] || "tag", "cat");
+    return icon(iconName(key, codes), "cat");
   }
-
 
   // A date's lines: what is scheduled on it for the line (a bill due, a
   // planned purchase, money set aside) and what was spent on it. A flexible
@@ -1062,12 +1186,6 @@ button.mcell:focus-visible{outline:3px solid #6B73FF;outline-offset:1px}
       seen[key] = true;
       return billState(b) !== "paid" && b.date > iso && daysBetween(iso, b.date) <= reminderDays(month);
     });
-  }
-  // A band on a date only while the reminder is live: the bill is due within
-  // reminder_days of today, and the date lies between today and the due date.
-  function activeWindow(iso) {
-    var limit = reminderDays(state.payload.month);
-    return windowBills(iso).some(function (b) { return typeof b.days_until === "number" && b.days_until <= limit; });
   }
   function recordedHere(iso) {
     return state.payload.month.bills.filter(function (b) {
@@ -1232,10 +1350,157 @@ button.mcell:focus-visible{outline:3px solid #6B73FF;outline-offset:1px}
     if (!all) return null;
     return all.lines.filter(function (l) { return l.category === key; })[0] || null;
   }
+  // Budgets whose money is shown where it is, never again as "no date yet"
+  // (owner brief 2026-12-20, §1): split into periods, kept by the user as a
+  // monthly limit with no dates or with no periods, or laid out on every
+  // date by a legacy month. The same money is never listed twice.
+  function placedElsewhere(month) {
+    var periods = periodsOf(month);
+    var keys = periods ? periods.lines.map(function (l) { return l.line; }).concat(periods.limit_only, periods.rejected) : [];
+    (month.categories || []).forEach(function (c) { if (c.spending_type === "legacy") keys.push(c.category); });
+    return keys;
+  }
   function heldLines(month) {
     var all = suggestionsOf(month);
     if (!all) return [];
-    return all.lines.filter(function (l) { return cents(l.held) > 0 && (!state.filter || l.category === state.filter); });
+    var elsewhere = placedElsewhere(month);
+    return all.lines.filter(function (l) { return cents(l.held) > 0 && l.held_reason !== "before_plan_start" && elsewhere.indexOf(l.category) < 0 && (!state.filter || l.category === state.filter); });
+  }
+  function joinNames(names) {
+    if (names.length <= 2) return names.join(" and ");
+    return names.slice(0, -1).join(", ") + " and " + names[names.length - 1];
+  }
+  // A plan begun mid-month (owner brief 2026-12-20, §3): what a planned
+  // budget's purchase dates before it hold — made or not, MITA does not know,
+  // and never moves that money onto the dates ahead. Not "no date yet": the
+  // dates passed before the plan began. The same facts as the chat
+  // (today_words.before_start_questions): the plan's first day, those dates
+  // of the budget's purchase dates, the money held for them.
+  // A schedule said later, in a month that already had a plan, begins on its
+  // own day (began_on, 2.13), and the words say that.
+  function beforeStart(month) {
+    var all = suggestionsOf(month);
+    var periods = periodsOf(month);
+    var plan = periods && periods.plan_started_on;
+    if (!all) return [];
+    var found = [];
+    all.lines.forEach(function (l) {
+      if (l.held_reason !== "before_plan_start" || cents(l.held) <= 0) return;
+      if (state.filter && l.category !== state.filter) return;
+      var start = l.began_on || plan;
+      if (!start) return;
+      var line = lineByKey(l.category);
+      var purchases = (line && line.purchases) || [];
+      var days = purchases.map(function (p) { return p.date; }).filter(function (d) { return d < start; }).sort();
+      if (!days.length) return;
+      found.push({ held: l, start: start, later: start !== plan, days: days, count: purchases.length });
+    });
+    return found;
+  }
+  function beforeStartDays(item) {
+    return joinNames(item.days.map(function (d) { return periodDate.format(parseDate(d)); }));
+  }
+  function beforeStartText(item, cur) {
+    var one = item.days.length === 1;
+    return item.held.category_label + ": " + (item.later ? "it got its purchase dates on " : "this month's plan began on ") + periodDate.format(parseDate(item.start)) + ", after " + item.days.length + " of its " + item.count + " purchase dates (" + beforeStartDays(item) + "). MITA does not know whether " + (one ? "that purchase was" : "those purchases were") + " made, so " + money(item.held.held, cur) + " is held for " + (one ? "it" : "them") + " and never moved onto the dates ahead by MITA. If " + (one ? "it was" : "they were") + " made, record " + (one ? "it" : "them") + "; if not, tell MITA which days are still ahead.";
+  }
+
+  // ---------------------------------------------------------------------
+  // Periods (2.12, get_calendar_month.windows): a budget MITA has no days
+  // for is split in time — MITA proposes the periods ("MITA suggests") or
+  // they are the user's own. A period is a share of ONE budget: never a
+  // date's amount, never a purchase, never added to a total and never in the
+  // exported image. Drawn as a dash on its first date, among the suggestions,
+  // in the date's detail and listed in the open calendar.
+  // ---------------------------------------------------------------------
+  var periodDate = new Intl.DateTimeFormat(DATE_LOCALE, { day: "numeric", month: "short", timeZone: "UTC" });
+  function periodsOf(month) {
+    return month && month.windows ? month.windows : null;
+  }
+  function periodItems(month) {
+    var all = periodsOf(month);
+    if (!all) return [];
+    return all.items.filter(function (w) { return !state.filter || w.line === state.filter; });
+  }
+  function periodStarts(iso) {
+    return periodItems(state.payload.month).filter(function (w) { return w.local_start === iso; });
+  }
+  function periodsOpenOn(iso) {
+    return periodItems(state.payload.month).filter(function (w) {
+      return w.status !== "closed" && w.local_start <= iso && iso <= w.local_end;
+    });
+  }
+  function periodRange(w) {
+    return w.local_start === w.local_end ? periodDate.format(parseDate(w.local_start)) : periodDate.format(parseDate(w.local_start)) + " – " + periodDate.format(parseDate(w.local_end));
+  }
+  function periodWho(w) {
+    if (w.source !== "mita_proposal") return "your period";
+    return w.status === "accepted" ? "MITA’s period, kept by you" : "MITA suggests";
+  }
+  function lineLabel(key) {
+    var line = lineByKey(key);
+    return line ? line.category_label : key;
+  }
+  function periodLine(key) {
+    var all = periodsOf(state.payload.month);
+    return all ? all.lines.filter(function (l) { return l.line === key; })[0] || null : null;
+  }
+  // ``monthly``: today's rows also say the budget's monthly limit, as the
+  // chat does — "MITA suggests <amount> for <budget> through <date>. Your
+  // monthly <budget> limit is <amount>." A period's money is what is left in it until
+  // its last date: never for today alone, never added to the limit.
+  function periodRows(list, cur, withLabel, monthly, headed) {
+    var rows = el("ul", { class: "prows" + (withLabel ? " tiled" : "") });
+    list.forEach(function (w) {
+      var ended = w.status === "closed";
+      var line = monthly ? periodLine(w.line) : null;
+      var limit = line ? " · monthly limit " + money(line.planned, cur) + (cents(line.spent) > 0 ? ", " + money(cents(line.remaining) < 0 ? "0.00" : line.remaining, cur) + " left this month" : "") : "";
+      rows.appendChild(el("li", { class: ended ? "closed" : null, "data-window": w.window_id }, [
+        withLabel ? catTile(w.line) : null,
+        el("span", { class: "nm" }, [withLabel ? w.line_label + " · " : null, el("span", { class: "nw", text: periodRange(w) })]),
+        el("span", { class: "amtc num", text: ended ? "ended" : money(w.remaining, cur) + " left" }),
+        el("span", { class: "sub", text: (headed ? "" : periodWho(w) + " · ") + money(w.original_allocation, cur) + " for the period" + (cents(w.spent_in_window) > 0 ? ", spent " + money(w.spent_in_window, cur) : "") + (cents(w.over) > 0 ? ", " + money(w.over, cur) + " over its share" : "") + limit })
+      ]));
+    });
+    return rows;
+  }
+  function periodSpoken(list, cur) {
+    return list.map(function (w) {
+      return "period for " + w.line_label + (w.local_start < state.payload.month.today ? " started, " : " starts, ") + money(w.original_allocation, cur) + " until " + longDate.format(parseDate(w.local_end)) + " (" + periodWho(w) + ")";
+    }).join(", ");
+  }
+  function periodsBlock(month) {
+    var all = periodsOf(month);
+    if (!all || month.plan_status !== "generated" || month.month_position === "past") return null;
+    var lines = all.lines.filter(function (l) { return !state.filter || l.line === state.filter; });
+    var limits = all.limit_only.filter(function (k) { return !state.filter || k === state.filter; });
+    var refused = all.rejected.filter(function (k) { return !state.filter || k === state.filter; });
+    if (!lines.length && !limits.length && !refused.length) return null;
+    var cur = month.currency;
+    var box = el("section", { class: "periods", id: "periods", "aria-labelledby": "periods-title" }, [
+      el("h2", { id: "periods-title", text: "Periods" }),
+      el("p", { class: "note", text: "A period is a share of one budget in time — not a purchase and not a limit for a day. MITA suggests periods for budgets with no days you named; keep, change or reject them in the chat." })
+    ]);
+    if (all.plan_started_on) {
+      // a plan begun after the 1st: no period before it; earlier spending counts
+      box.appendChild(el("p", { class: "note", id: "plan-started", text: "This month's plan began on " + periodDate.format(parseDate(all.plan_started_on)) + ", so periods start then. Spending you recorded earlier this month still counts." }));
+    }
+    var list = el("div");
+    box.appendChild(lines.length > 2 ? fold("periods-by-budget", plural(lines.length, "budget", "budgets") + " in periods, one by one", list, false) : list);
+    lines.forEach(function (line) {
+      list.appendChild(el("h3", { "data-line": line.line, text: line.line_label + " · " + money(line.remaining, cur) + " left of " + money(line.planned, cur) }));
+      var own = all.items.filter(function (w) { return w.line === line.line; });
+      var over = own.filter(function (w) { return w.status === "closed"; });
+      if (over.length) list.appendChild(el("details", { class: "held" }, [el("summary", { text: plural(over.length, "ended period", "ended periods") }), periodRows(over, cur, false)]));
+      if (over.length < own.length) list.appendChild(periodRows(own.filter(function (w) { return w.status !== "closed"; }), cur, false));
+      if (cents(line.held) > 0) list.appendChild(el("p", { class: "note", text: money(line.held, cur) + " left from periods that ended is held: MITA does not assume it is still on hand. Tell MITA if you spent it." }));
+      if (cents(line.withheld) > 0) list.appendChild(el("p", { class: "note", text: money(line.withheld, cur) + " of it is kept for bills and savings first." }));
+      if (cents(line.over_by) > 0) list.appendChild(el("p", { class: "note", text: "Spent " + money(line.over_by, cur) + " beyond the whole budget." }));
+      if (line.stale_decision) list.appendChild(el("p", { class: "note", text: "Your own periods no longer add up to this budget since the plan changed, so MITA suggests these again." }));
+    });
+    if (limits.length) box.appendChild(el("p", { class: "note", id: "limit-only", text: "A monthly limit with no dates, as you chose: " + limits.map(lineLabel).join(", ") + "." }));
+    if (refused.length) box.appendChild(el("p", { class: "note", id: "periods-rejected", text: "No periods this month, as you chose: " + refused.map(lineLabel).join(", ") + "." }));
+    return box;
   }
   // Why a date: the user's own words or records, said plainly. On a planned
   // purchase's own date the suggestion is that purchase re-paced to what is
@@ -1254,6 +1519,7 @@ button.mcell:focus-visible{outline:3px solid #6B73FF;outline-offset:1px}
     return "from your own records" + (times ? " (about " + plural(times, "time", "times") + " a month)" : "");
   }
   function heldWhy(line) {
+    if (line.held_reason === "before_plan_start") return "held for its purchase dates before this month's plan began";
     if (line.held_reason === "reserve") return "kept as a reserve, with no date";
     if (line.held_reason === "over_safe_to_spend") return "more than is safe to spend now";
     if (line.held_reason === "no_occasion_left") return "no day of it left this month";
@@ -1277,8 +1543,9 @@ button.mcell:focus-visible{outline:3px solid #6B73FF;outline-offset:1px}
   function undated(month) {
     var all = suggestionsOf(month);
     if (!all) return [];
+    var answered = placedElsewhere(month);
     return all.lines.filter(function (l) {
-      return cents(l.held) > 0 && l.held_reason === "no_cadence" && (!state.filter || l.category === state.filter);
+      return cents(l.held) > 0 && l.held_reason === "no_cadence" && answered.indexOf(l.category) < 0 && (!state.filter || l.category === state.filter);
     });
   }
   function dayOf(month, iso) {
@@ -1358,11 +1625,10 @@ button.mcell:focus-visible{outline:3px solid #6B73FF;outline-offset:1px}
       if (named.length) parts.push((model.begun ? "by category: " : "planned by category: ") + named.join(", "));
     }
     billsOn(day.date).forEach(function (bill) { parts.push(billSpoken(bill, cur2)); });
-    windowBills(day.date).forEach(function (bill) {
-      parts.push("reminder: " + billName(bill) + " " + money(bill.amount, cur2) + " due in " + plural(daysBetween(day.date, bill.date), "day", "days"));
-    });
     var suggested = day.day_kind === "past" ? [] : suggestedOn(day.date);
     if (suggested.length) parts.push(suggestionSpoken(suggested, cur2));
+    var starting = periodStarts(day.date);
+    if (starting.length) parts.push(periodSpoken(starting, cur2));
     // the average layer, last and in words: never read as part of the date
     var guide = guideFor(day);
     if (guide) parts.push(guideSpoken(guide, cur2));
@@ -1406,6 +1672,18 @@ button.mcell:focus-visible{outline:3px solid #6B73FF;outline-offset:1px}
     path.setAttribute("d", ICONS[name]);
     svg.appendChild(path);
     return svg;
+  }
+
+  // A folded list. Picking a date draws the view again: what the user opened
+  // or closed stays that way; until then ``open`` says how it starts.
+  function fold(id, words, content, open) {
+    var chosen = state.folds[id];
+    var summary = el("summary", { text: words });
+    var box = el("details", { class: "held", id: id, open: (chosen === undefined ? open : chosen) ? true : null }, [summary, content]);
+    summary.addEventListener("click", function () { state.folds[id] = !box.open; });
+    // a closed list has no width: what does not fit is seen when it opens
+    box.addEventListener("toggle", function () { fitText(box); scheduleSize(); });
+    return box;
   }
 
   function bar(ratio, over) {
@@ -1461,8 +1739,10 @@ button.mcell:focus-visible{outline:3px solid #6B73FF;outline-offset:1px}
   // A date grid whose amounts or guides do not fit their cells first gets a
   // smaller size; if an amount still does not fit, only amounts of 100 or
   // more lose their cents, and the grid says so — the exact figure stays in
-  // each date's label and detail. 1.50 is never drawn as "2". Summary tiles
-  // and buttons that do not fit go two-up / stack.
+  // each date's label and detail. 1.50 is never drawn as "2". Five digits
+  // that are still too wide make the grid's amounts smaller together: a last
+  // digit is never cut. Summary tiles and buttons that do not fit go two-up /
+  // stack / one a row.
   function fitText(scope) {
     var grids = scope.querySelectorAll(".mini, .grid");
     for (var i = 0; i < grids.length; i++) {
@@ -1483,6 +1763,7 @@ button.mcell:focus-visible{outline:3px solid #6B73FF;outline-offset:1px}
           rounded = true;
         }
       }
+      shrink(grid, ".fit", "--amt-size");
       if (!rounded) continue;
       var note = el("p", { class: "fit-note", text: grid.classList.contains("mini")
         ? "Amounts of 100 or more are shown without cents to fit this screen; open the calendar for the exact figures."
@@ -1490,7 +1771,23 @@ button.mcell:focus-visible{outline:3px solid #6B73FF;outline-offset:1px}
       grid.parentNode.insertBefore(note, grid.nextSibling);
     }
     var boxes = scope.querySelectorAll(".kpis, .tiles");
-    for (var k = 0; k < boxes.length; k++) if (clipped(boxes[k], "dt, dd")) boxes[k].classList.add("stack");
+    for (var k = 0; k < boxes.length; k++) {
+      if (clipped(boxes[k], "dt, dd")) boxes[k].classList.add("stack");
+      if (boxes[k].classList.contains("tiles") && clipped(boxes[k], "dt, dd")) boxes[k].classList.add("single");
+    }
+    // a long name beside a large sum: the sum goes under the name, whole. A
+    // period's dates stay on one line while they fit (the host's font may be
+    // wider than the one this was drawn with), and break between them if not.
+    var lists = scope.querySelectorAll(".srows, .prows, .lines");
+    for (var q = 0; q < lists.length; q++) {
+      // the room a name has: 96 px, and in a category's line its icon beside it
+      var room = lists[q].classList.contains("lines") ? 124 : 96;
+      var words = lists[q].querySelectorAll(".words, li>.nm, .line .nm");
+      var narrow = false;
+      for (var w = 0; w < words.length; w++) if (words[w].clientWidth > 0 && words[w].clientWidth < room) { narrow = true; break; }
+      if (narrow || clipped(lists[q], ".nm, .words")) lists[q].classList.add("wide");
+      if (clipped(lists[q], ".nm, .words")) lists[q].classList.add("wrap");
+    }
     var rows = scope.querySelectorAll(".actions");
     for (var r = 0; r < rows.length; r++) {
       if (rows[r].scrollWidth > rows[r].clientWidth + 1 || clipped(rows[r], ".btn")) rows[r].classList.add("stack");
@@ -1504,15 +1801,19 @@ button.mcell:focus-visible{outline:3px solid #6B73FF;outline-offset:1px}
   function fitGuides(grid) {
     if (!clipped(grid, ".guide")) return;
     grid.classList.add("gstack");
-    var pills = grid.querySelectorAll(".guide"), scale = 1;
-    for (var j = 0; j < pills.length; j++) {
-      var pill = pills[j];
-      if (!pill.offsetParent || pill.scrollWidth <= pill.clientWidth + 1) continue;
-      var style = getComputedStyle(pill);
+    shrink(grid, ".guide", "--guide-size");
+  }
+  // The widest figure sets one size for all of them, never under 8 px.
+  function shrink(grid, selector, property) {
+    var nodes = grid.querySelectorAll(selector), scale = 1;
+    for (var j = 0; j < nodes.length; j++) {
+      var node = nodes[j];
+      if (!node.offsetParent || node.scrollWidth <= node.clientWidth + 1) continue;
+      var style = getComputedStyle(node);
       var pad = parseFloat(style.paddingLeft) + parseFloat(style.paddingRight);
-      scale = Math.min(scale, (pill.clientWidth - pad) / (pill.scrollWidth - pad));
+      scale = Math.min(scale, (node.clientWidth - pad) / (node.scrollWidth - pad));
     }
-    if (scale < 1) grid.style.setProperty("--guide-size", Math.max(8, Math.floor(parseFloat(getComputedStyle(pills[0]).fontSize) * scale * 4) / 4) + "px");
+    if (scale < 1) grid.style.setProperty(property, Math.max(8, Math.floor(parseFloat(getComputedStyle(nodes[0]).fontSize) * scale * 4) / 4) + "px");
   }
   function clipped(box, selector) {
     var nodes = box.querySelectorAll(selector);
@@ -1538,59 +1839,97 @@ button.mcell:focus-visible{outline:3px solid #6B73FF;outline-offset:1px}
     ]);
   }
 
-  function statusChip(month) {
-    if (month.plan_status !== "generated") return el("span", { class: "chip", text: "No plan yet" });
-    if (month.month_position === "past") return el("span", { class: "chip", text: "Month ended" });
-    if (month.month_position === "future") return el("span", { class: "chip", text: "Ahead" });
-    return el("span", { class: "chip chip-today" }, [icon("calendar"), "Today " + shortDate.format(parseDate(month.today))]);
+  // --- the head of both views: the month, one figure, one strip (v9) ---
+
+  // The way back to today: in this month its date opens (its day under the
+  // grid, or its detail), from another month this month is loaded with it.
+  function goToday() {
+    var month = state.payload.month;
+    if (month.month_position !== "current") {
+      var now = parseDate(month.today);
+      loadMonth(now.getUTCFullYear(), now.getUTCMonth() + 1, { focus: month.today, category: state.filter });
+      return;
+    }
+    if (state.mode === "fullscreen") { selectDay(month.today, true); return; }
+    if (state.inlineDay !== month.today) pickInline(month.today);
+    var cell = document.getElementById("mday-" + month.today);
+    if (cell) cell.focus({ preventScroll: true });
+  }
+  function todayPill(month) {
+    var words = "Today, " + shortDate.format(parseDate(month.today));
+    // a very narrow card keeps the word and leaves the date to the grid
+    return el("button", { class: "today-pill", type: "button", id: "go-today", disabled: state.busy ? true : null, "aria-label": words + ": show it", onclick: goToday },
+      el("span", null, ["Today", el("span", { class: "when", text: ", " + shortDate.format(parseDate(month.today)) })]));
   }
 
-  // The money available for the month comes first (owner brief 2026-12-09):
-  // what is left to spend after bills not paid yet and savings. The safe
-  // average a day is an optional reference, shown here only while the user
-  // has the daily average on, and always under "How is this worked out?".
+  // One figure leads: what is left to spend after bills not paid yet and
+  // savings (summary.left_to_spend) — the plan's remainder, never a bank
+  // balance, and said so. The average a day is an optional reference: here
+  // only while the user has the daily average on, and always under "How is
+  // this worked out?".
   function heroBlock(month) {
     var s = month.summary;
     var cur = month.currency;
-    if (month.plan_status === "generated" && s.average_per_day !== null) {
-      var days = s.days_remaining;
-      var caption = month.month_position === "future"
-        ? "to spend in " + monthOnly.format(monthDate(month)) + " after bills and savings"
-        : "left to spend this month after bills and savings · " + plural(days, "day", "days") + " after today";
+    var planned = month.plan_status === "generated";
+    var figure = function (value) {
+      return el("span", { class: "hero-fig num" + (cents(value) < 0 ? " short" : ""), id: "money-available", text: money(value, cur) });
+    };
+    if (planned && s.average_per_day !== null) {
       var flex = flexGuide(month);
-      var hero = el("div", { class: "hero" }, [
-        el("span", { class: "hero-fig num", id: "money-available", text: money(s.left_to_spend, cur) }),
-        el("span", { class: "hero-cap", text: caption })
-      ]);
-      if (state.guide) {
-        hero.appendChild(el("span", { class: "hero-cap", id: "hero-average", style: "display:block;margin-top:2px", text: "≈ " + money(s.average_per_day, cur) + " a day on average if spread evenly — an average, not a recommendation" }));
+      return el("div", { class: "hero" }, [
+        el("span", { class: "hero-label", text: month.month_position === "future" ? "To spend in " + monthOnly.format(monthDate(month)) : "Left to spend this month" }),
+        figure(s.left_to_spend),
+        el("span", { class: "hero-cap", text: "after bills and savings · not your bank balance" }),
+        state.guide ? el("span", { class: "hero-cap", id: "hero-average", text: "≈ " + money(s.average_per_day, cur) + " a day on average if spread evenly — an average, not a recommendation" }) : null,
         // the average layer's figure, named apart from the safe average above
-        if (flex !== null) hero.appendChild(el("span", { class: "hero-cap", id: "flex-guidance", style: "display:block;margin-top:2px", text: "Flexible budgets (monthly limits, no dates): " + money(s.flexible_left, cur) + " left · ≈ " + money(flex, cur) + " a day on average" + (guideCapped(month) ? " (the safe average)" : "") + " — an average, not a recommendation or a daily limit" }));
-      }
-      return hero;
+        state.guide && flex !== null ? el("span", { class: "hero-cap", id: "flex-guidance", text: "Flexible budgets (monthly limits, no dates): " + money(s.flexible_left, cur) + " left · ≈ " + money(flex, cur) + " a day on average" + (guideCapped(month) ? " (the safe average)" : "") + " — an average, not a recommendation or a daily limit" }) : null
+      ]);
     }
     if (lastDay(month)) {
       var today = flexGuide(month);
       return el("div", { class: "hero" }, [
-        el("span", { class: "hero-fig num", id: "money-available", text: money(s.left_to_spend, cur) }),
+        el("span", { class: "hero-label", text: "Left to spend today" }),
+        figure(s.left_to_spend),
         el("span", { class: "hero-cap", id: "last-day", text: "left today · the month’s last day, so there is no average a day" }),
-        today !== null && state.guide ? el("span", { class: "hero-cap", id: "flex-guidance", style: "display:block;margin-top:2px", text: "Flexible budgets (monthly limits, no dates): " + money(s.flexible_left, cur) + " left · ≈ " + money(today, cur) + " for today" + (guideCapped(month) ? " (what is left today)" : "") + " — an average, not a recommendation or a daily limit" }) : null
-      ]);
-    }
-    if (month.plan_status === "generated") {
-      return el("div", { class: "hero" }, [
-        el("span", { class: "hero-fig num", text: money(s.total_spent, cur) }),
-        el("span", { class: "hero-cap", text: "spent of " + money(s.total_planned, cur) + " planned" })
+        today !== null && state.guide ? el("span", { class: "hero-cap", id: "flex-guidance", text: "Flexible budgets (monthly limits, no dates): " + money(s.flexible_left, cur) + " left · ≈ " + money(today, cur) + " for today" + (guideCapped(month) ? " (what is left today)" : "") + " — an average, not a recommendation or a daily limit" }) : null
       ]);
     }
     return el("div", { class: "hero" }, [
+      el("span", { class: "hero-label", text: (planned ? "Spent" : "Recorded") + (!planned && month.month_position === "current" ? " this month" : " in " + monthOnly.format(monthDate(month))) }),
       el("span", { class: "hero-fig num", text: money(s.total_spent, cur) }),
-      el("span", { class: "hero-cap", text: "recorded this month" })
+      el("span", { class: "hero-cap", text: planned ? "of " + money(s.total_planned, cur) + " planned" : "no saved plan for this month" })
+    ]);
+  }
+
+  // The strip under it: MITA's own totals. Without a plan there is nothing
+  // to hold or keep, so there is no strip.
+  function strip(month) {
+    if (month.plan_status !== "generated") return null;
+    var s = month.summary;
+    var cur = month.currency;
+    var past = month.month_position === "past";
+    return el("dl", { class: "kpis" }, [
+      past ? kpi("Left", money(s.left_to_spend, cur)) : kpi("Spent", money(s.total_spent, cur)),
+      past ? kpi("Planned", money(s.total_planned, cur)) : kpi("Held for bills", money(s.commitments_reserved, cur)),
+      kpi("Savings", money(s.savings_set_aside, cur), "savings")
+    ]);
+  }
+
+  // Money that is short is said in words, never only as a minus sign, and
+  // never folded: bills not paid yet and savings need more than is left.
+  function shortageNote(month) {
+    var left = month.summary.left_to_spend;
+    if (month.plan_status !== "generated" || month.month_position === "past" || left === null || cents(left) >= 0) return null;
+    var when = month.month_position === "future" ? " short in " + monthOnly.format(monthDate(month)) + "." : " short this month.";
+    return el("p", { class: "short-note", id: "short-of-money" }, [
+      icon("alert"),
+      el("span", null, [el("strong", { class: "num", text: moneyCents(-cents(left), month.currency) + when }), " Bills not paid yet and savings need more than is left."])
     ]);
   }
 
   function weekStart() {
-    // Monday first unless the host locale's week starts on Sunday.
+    // The host's locale, else the document's (en-US: Sunday first); Monday
+    // when the browser cannot say.
     try {
       var lang = state.hostContext.locale || document.documentElement.lang || "";
       if (lang && typeof Intl.Locale === "function") {
@@ -1622,66 +1961,284 @@ button.mcell:focus-visible{outline:3px solid #6B73FF;outline-offset:1px}
     return upcoming[0] || null;
   }
 
-  // What MITA suggests for today — from the days the user named or their own
-  // records (get_calendar_month.suggestions, never computed here) — and the
-  // next suggestions; the budgets with no date yet are counted, with what to
-  // say so MITA can date them. Second on the screen, after the money.
+  // --- under the grid: MITA's suggestions, two rows of them (v9) ---
+
+  // What could be spent from which budget, one entry each: today's dated
+  // suggestions, then the periods open today (another month: the first ones);
+  // with neither, the next dated suggestions. MITA's figures and order rule
+  // only — money left first, the nearest deadline, the larger budget.
+  function firstPeriods(month) {
+    var open = periodItems(month).filter(function (w) { return w.status !== "closed"; });
+    if (!open.length) return [];
+    var first = open.reduce(function (min, w) { return w.local_start < min ? w.local_start : min; }, open[0].local_start);
+    return open.filter(function (w) { return w.local_start === first; });
+  }
+  function periodEntries(list) {
+    var limit = function (w) { var line = periodLine(w.line); return line ? cents(line.planned) : 0; };
+    return list.slice().sort(function (a, b) {
+      return (cents(a.remaining) > 0 ? 0 : 1) - (cents(b.remaining) > 0 ? 0 : 1)
+        || (a.local_end < b.local_end ? -1 : a.local_end > b.local_end ? 1 : 0)
+        || limit(b) - limit(a)
+        || (a.line_label < b.line_label ? -1 : a.line_label > b.line_label ? 1 : 0);
+    }).map(function (w) { return { period: w, key: w.line, label: w.line_label }; });
+  }
+  function suggestionEntries(month) {
+    var current = month.month_position === "current";
+    var dated = function (iso) {
+      return suggestedOn(iso).map(function (item) { return { item: item, date: iso, key: item.category, label: item.category_label }; });
+    };
+    var entries = (current ? dated(month.today) : []).concat(periodEntries(current ? periodsOpenOn(month.today) : firstPeriods(month)));
+    if (entries.length) return entries;
+    return nextSuggestions(month, 2, current ? month.today : null).map(function (n) {
+      return { item: n.item, date: n.date, key: n.item.category, label: n.item.category_label, next: true };
+    });
+  }
+  // The user's own periods, and the ones they kept, are not MITA's
+  // suggestions any more: never counted or headed together with them.
+  function isOwn(entry) {
+    return !!(entry.period && (entry.period.source !== "mita_proposal" || entry.period.status === "accepted"));
+  }
+  function deadline(entry, month) {
+    var w = entry.period;
+    if (!w) return entry.next ? "Next: " + dayShort.format(parseDate(entry.date)) : "Today";
+    if (month.month_position !== "current") return periodRange(w);
+    return "Through " + (w.local_end === month.today ? "today" : periodDate.format(parseDate(w.local_end)));
+  }
+  // A period with nothing left (spent, or bills and savings come first) is
+  // not a suggestion to spend: the chat says "Nothing is left", so does this.
+  function isEmpty(entry) {
+    return !!entry.period && !isOwn(entry) && cents(entry.period.remaining) <= 0;
+  }
+  function byWhom(entry) {
+    if (isEmpty(entry)) return "Nothing left";
+    if (!isOwn(entry)) return "MITA suggests";
+    return entry.period.source !== "mita_proposal" ? "Your period" : "Kept by you";
+  }
+  // One heading per deadline and per whose it is: a shared deadline is said
+  // once, different ones never under one heading.
+  function groupsOf(entries, month) {
+    var groups = [];
+    entries.forEach(function (entry) {
+      var title = deadline(entry, month), by = byWhom(entry);
+      var group = groups.filter(function (g) { return g.title === title && g.by === by; })[0];
+      if (!group) groups.push(group = { title: title, by: by, own: isOwn(entry) || isEmpty(entry), entries: [] });
+      group.entries.push(entry);
+    });
+    return groups;
+  }
+  // The second heading of one deadline says only whose the next rows are.
+  function groupHead(group, tag, id, before) {
+    if (before && before.title === group.title) return el("div", { class: "ghead again" }, el(tag, { class: "by" + (group.own ? " own" : ""), text: group.by }));
+    return el("div", { class: "ghead" }, [el(tag, { id: id, text: group.title }), el("span", { class: "by" + (group.own ? " own" : ""), text: group.by })]);
+  }
+
+  function tileOf(name, tint) {
+    return el("span", { class: "tile-i" + (tint ? " " + tint : ""), "aria-hidden": "true" }, icon(name));
+  }
+  function catTile(key) {
+    return tileOf(iconName(key, codesOf(key)), TINT[familyOf(key)]);
+  }
+  // One row: whose budget, what its limit is, what is left — the period's
+  // money and the month's limit are two figures, each named.
+  function srow(tile, name, sub, amount, cls, spoken) {
+    return el("li", { class: "srow" }, [
+      tile,
+      el("span", { class: "words" }, [el("span", { class: "nm", text: name }), sub ? el("span", { class: "sub" }, sub) : null]),
+      el("span", { class: "amtc num" + (cls ? " " + cls : "") }, [amount, spoken ? el("span", { class: "vh", text: spoken }) : null])
+    ]);
+  }
+  function limitWords(key, cur) {
+    var line = lineByKey(key);
+    return line && cents(line.planned) > 0 ? moneyShort(line.planned, cur) + " monthly limit" : "";
+  }
+  // An exact whole amount without its zero cents, for a row's second line.
+  function moneyShort(value, cur) {
+    return money(value, cur).replace(/\.00$/, "");
+  }
+  function entryRow(entry, month) {
+    var cur = month.currency;
+    if (entry.period) {
+      var w = entry.period;
+      var over = cents(w.remaining) <= 0 && cents(w.over) > 0;
+      return srow(catTile(entry.key), entry.label, limitWords(entry.key, cur), over ? money(w.over, cur) + " over" : money(w.remaining, cur) + " left", over ? "over" : null, " in this period");
+    }
+    // why this date and this amount is behind "View all" and in the day itself
+    return srow(catTile(entry.key), entry.label, limitWords(entry.key, cur), money(entry.item.amount, cur));
+  }
+  function viewAllLabel(entries) {
+    var own = entries.filter(isOwn).length;
+    var mine = entries.length - own;
+    if (entries.length <= 2) return "Details and what’s next";
+    if (entries.some(isEmpty)) return "View all " + entries.length + " budgets";
+    if (!own) return "View all " + mine + " suggestions";
+    if (!mine) return "View all " + own + " periods you chose";
+    return "View all " + plural(mine, "suggestion", "suggestions") + " and " + own + " of yours";
+  }
+
   function suggestionRows(items, day, cur) {
-    var list = el("ul", { class: "billrows" });
+    var list = el("ul", { class: "srows" });
     items.forEach(function (item) {
-      list.appendChild(el("li", null, [
-        el("span", { class: "nm" }, [catIcon(item.category), el("span", { text: item.category_label })]),
-        el("span", { class: "amtc num", text: money(item.amount, cur) }),
-        el("span", { class: "sub" }, [el("span", { text: suggestionWhy(item, day, cur) })])
-      ]));
+      list.appendChild(srow(catTile(item.category), item.category_label, suggestionWhy(item, day, cur), money(item.amount, cur)));
     });
     return list;
   }
-  function todayBlock(month) {
+  // The rest of what MITA says about today, the same facts as the chat
+  // (get_calendar_month.today_summary, get_spending_now.say): why nothing
+  // is dated, money held from periods that ended or for bills first, the
+  // user's choices, reserves, a legacy month's layout and the next periods.
+  // Sums of MITA's own cents only.
+  function todayFacts(month, box, items, openToday) {
+    var cur = month.currency;
+    var periods = periodsOf(month);
+    var visible = function (key) { return !state.filter || key === state.filter; };
+    var lines = periods ? periods.lines.filter(function (l) { return visible(l.line); }) : [];
+    var named = state.filter && lineByKey(state.filter) ? " for " + lineByKey(state.filter).category_label : "";
+    var datedThisMonth = nextSuggestions(month, 1, null).length > 0;
+    if (!items.length && lines.length && !datedThisMonth) {
+      box.appendChild(el("p", { class: "note", id: "today-why", text: "No purchase has a date this month: no days were named for " + (state.filter ? "this budget" : "these budgets") + ", so MITA splits " + (state.filter ? "it" : "them") + " into periods instead." }));
+    } else if (!items.length && !openToday.length) {
+      box.appendChild(el("p", { class: "note", id: "today-none", text: "Nothing is dated today and no period is open today" + named + "." }));
+    }
+    var ended = lines.filter(function (l) { return cents(l.held) > 0; });
+    if (ended.length) {
+      var heldTotal = ended.reduce(function (sum, l) { return sum + cents(l.held); }, 0);
+      box.appendChild(el("p", { class: "note", id: "today-held", text: moneyCents(heldTotal, cur) + " left from periods that ended (" + joinNames(ended.map(function (l) { return l.line_label; })) + ") is held: MITA does not assume it is still on hand. Tell MITA if you spent it." }));
+    }
+    beforeStart(month).forEach(function (item) {
+      box.appendChild(el("p", { class: "note", "data-before-start": item.held.category, text: beforeStartText(item, cur) }));
+    });
+    var withheld = lines.reduce(function (sum, l) { return sum + cents(l.withheld); }, 0);
+    if (withheld > 0) {
+      box.appendChild(el("p", { class: "note", id: "today-withheld", text: "Bills not paid yet and savings come first, so " + moneyCents(withheld, cur) + " of " + (state.filter ? "this budget" : "these budgets") + " is held for them and is not in the periods." }));
+    }
+    if (periods) {
+      var left = function (key) { var line = lineByKey(key); return line ? money(cents(line.remaining) < 0 ? "0.00" : line.remaining, cur) : ""; };
+      periods.limit_only.filter(visible).forEach(function (key) {
+        box.appendChild(el("p", { class: "note", "data-choice": "limit_only", text: lineLabel(key) + ": a monthly limit with no dates, as you chose — " + left(key) + " left this month." }));
+      });
+      periods.rejected.filter(visible).forEach(function (key) {
+        box.appendChild(el("p", { class: "note", "data-choice": "rejected", text: lineLabel(key) + ": no periods this month, as you chose — " + left(key) + " left this month." }));
+      });
+    }
+    var legacy = (month.categories || []).filter(function (c) { return c.spending_type === "legacy" && c.group === "everyday" && cents(c.planned) > 0 && visible(c.category); });
+    if (legacy.length) {
+      box.appendChild(el("p", { class: "note", id: "today-legacy", text: joinNames(legacy.map(function (c) { return c.category_label; })) + ": this month was laid out before MITA asked how you spend, so its plan keeps an amount on every date for " + (legacy.length === 1 ? "it" : "them") + ". Saving the month again replaces that with what you say." }));
+    }
+    var all = suggestionsOf(month);
+    var reserves = all ? all.lines.filter(function (l) { return cents(l.held) > 0 && l.held_reason === "reserve" && visible(l.category); }) : [];
+    if (reserves.length) {
+      var kept = reserves.reduce(function (sum, l) { return sum + cents(l.held); }, 0);
+      box.appendChild(el("p", { class: "note", id: "today-reserves", text: joinNames(reserves.map(function (l) { return l.category_label; })) + ": kept as a reserve with no date (" + moneyCents(kept, cur) + ")." }));
+    }
+    var ahead = periodItems(month).filter(function (w) { return w.status !== "closed" && w.local_start > month.today; });
+    if (ahead.length) {
+      var first = ahead.reduce(function (min, w) { return w.local_start < min ? w.local_start : min; }, ahead[0].local_start);
+      var starting = ahead.filter(function (w) { return w.local_start === first; }).sort(function (a, b) { return a.line_label < b.line_label ? -1 : a.line_label > b.line_label ? 1 : 0; });
+      box.appendChild(el("p", { class: "next", id: "next-periods", text: "Next: from " + periodDate.format(parseDate(first)) + ", " + starting.map(function (w) { return w.line_label + " " + money(w.remaining, cur) + " until " + periodDate.format(parseDate(w.local_end)); }).join("; ") + "." }));
+    }
+  }
+  // Two rows and "View all" — the same facts as the chat behind it: every
+  // period open today with its dates, its share and the month's limit, why
+  // nothing is dated, what is held, the next periods and suggestions. With
+  // no row to show, the facts themselves are shown.
+  function suggestBlock(month) {
     if (month.plan_status !== "generated" || month.month_position === "past" || !suggestionsOf(month)) return null;
     var cur = month.currency;
     var current = month.month_position === "current";
-    var box = el("section", { class: "todaybox", id: "today-suggestions", "aria-labelledby": "today-title" }, [
-      el("h2", { id: "today-title", text: current ? "Today · " + dayShort.format(parseDate(month.today)) : "Suggested in " + monthOnly.format(monthDate(month)) })
-    ]);
-    if (current) {
-      var items = suggestedOn(month.today);
-      if (items.length) {
-        box.appendChild(suggestionRows(items, dayOf(month, month.today), cur));
-      } else {
-        box.appendChild(el("p", { class: "note", id: "today-none", text: "Nothing suggested for today" + (state.filter && lineByKey(state.filter) ? " in " + lineByKey(state.filter).category_label : "") + "." }));
+    var entries = suggestionEntries(month);
+    var open = state.allSuggestions || !entries.length;
+    var box = el("section", { class: "sect", id: "today-suggestions", "aria-labelledby": "today-title" });
+    if (!open) {
+      groupsOf(entries.slice(0, 2), month).forEach(function (group, i, all) {
+        box.appendChild(groupHead(group, "h2", i === 0 ? "today-title" : null, all[i - 1]));
+        box.appendChild(el("ul", { class: "srows" }, group.entries.map(function (entry) { return entryRow(entry, month); })));
+      });
+    } else {
+      box.appendChild(el("h2", { id: "today-title", text: current ? "Today · " + dayShort.format(parseDate(month.today)) : "Suggested in " + monthOnly.format(monthDate(month)) }));
+      var items = current ? suggestedOn(month.today) : [];
+      if (items.length) box.appendChild(suggestionRows(items, dayOf(month, month.today), cur));
+      var periods = entries.filter(function (entry) { return entry.period; });
+      if (periods.length) {
+        var listed = el("div", { id: "today-periods" });
+        groupsOf(periods, month).forEach(function (group, i, all) {
+          listed.appendChild(groupHead(group, "h3", null, all[i - 1]));
+          listed.appendChild(periodRows(group.entries.map(function (entry) { return entry.period; }), cur, true, true, true));
+        });
+        box.appendChild(listed);
       }
+      if (current) todayFacts(month, box, items, periodsOpenOn(month.today));
+      var next = nextSuggestions(month, 2, current ? month.today : null);
+      if (next.length) {
+        box.appendChild(el("p", { class: "next", id: "next-suggested" }, [
+          el("span", { class: "sdot", "aria-hidden": "true" }),
+          (current ? "Next suggested: " : "") + next.map(function (n) {
+            return dayShort.format(parseDate(n.date)) + " · " + n.item.category_label + " " + money(n.item.amount, cur);
+          }).join("; ")
+        ]));
+      }
+      var without = undated(month);
+      if (without.length) {
+        box.appendChild(el("p", { class: "note", id: "no-date-yet", text: "No date yet for " + without.map(function (l) { return l.category_label; }).join(", ") + ": tell MITA how often you spend on " + (without.length === 1 ? "it" : "them") + " (for example “fuel every Saturday”) and it will suggest days." }));
+      }
+      if (box.childNodes.length === 1) return null;
     }
-    var next = nextSuggestions(month, 2, current ? month.today : null);
-    if (next.length) {
-      box.appendChild(el("p", { class: "next", id: "next-suggested" }, [
-        el("span", { class: "sdot", "aria-hidden": "true" }),
-        (current ? "Next suggested: " : "") + next.map(function (n) {
-          return dayShort.format(parseDate(n.date)) + " · " + n.item.category_label + " " + money(n.item.amount, cur);
-        }).join("; ")
-      ]));
-    }
-    var open = undated(month);
-    if (open.length) {
-      box.appendChild(el("p", { class: "note", id: "no-date-yet", text: "No date yet for " + open.map(function (l) { return l.category_label; }).join(", ") + ": tell MITA how often you spend on " + (open.length === 1 ? "it" : "them") + " (for example “fuel every Saturday”) and it will suggest days." }));
+    if (entries.length) {
+      box.appendChild(el("button", {
+        class: "more", type: "button", id: "view-all", "aria-expanded": open ? "true" : "false", "aria-controls": "today-suggestions",
+        onclick: function () {
+          state.allSuggestions = !state.allSuggestions;
+          render();
+          if (!state.allSuggestions) keepInView("today-suggestions");
+        }
+      }, [open ? "Show fewer" : viewAllLabel(entries), icon("next")]));
     }
     return box;
   }
+  function keepInView(id) {
+    var node = document.getElementById(id);
+    if (node) node.scrollIntoView({ block: "nearest", behavior: prefersReducedMotion() ? "auto" : "smooth" });
+  }
 
-  // Bills to act on now: due within reminder_days, due today, or past due and
-  // not recorded (MITA's reminders list). Inline shows the first two.
-  function remindersBlock(month, limit) {
-    var items = month.reminders || [];
+  // Bills to act on (MITA's reminders list). Overdue and due today are money
+  // needed now: above the calendar, all of them, never folded.
+  function urgentBills(month) {
+    return (month.reminders || []).filter(function (b) { var s = billState(b); return s === "overdue" || s === "due_today"; });
+  }
+  // The reminder's words with each fact once: the amount has its own column,
+  // the date its own line (billTitle says it all in one sentence).
+  function billHead(bill) {
+    var name = billName(bill);
+    switch (billState(bill)) {
+      case "overdue": return name + " payment overdue";
+      case "due_today": return name + " payment due today";
+      case "paid": return name + " paid";
+      case "upcoming":
+        if (bill.days_until === 1) return name + " payment due tomorrow";
+        return bill.days_until >= reminderDays(state.payload.month) ? "Upcoming: " + name : name + " payment in " + bill.days_until + " days";
+      default: return name;
+    }
+  }
+  function billFacts(bill, cur, dated) {
+    if (billState(bill) === "paid" && cents(bill.paid) === cents(bill.amount)) return timingText(bill);
+    if (cents(bill.paid) > 0) return billSub(bill, cur);
+    var due = dayShort.format(parseDate(bill.date));
+    var parts = [];
+    if (billState(bill) === "overdue") parts.push((dated ? "" : "Was due " + due + ", ") + "not paid in MITA");
+    else if (!dated) parts.push("Due " + due);
+    if (!bill.in_plan) parts.push("not in this month’s plan");
+    return parts.join(" · ");
+  }
+  function remindersBlock(month, items, label, limit) {
     if (!items.length) return null;
     var cur = month.currency;
-    var box = el("section", { class: "reminders", "aria-label": "Bill reminders" }, el("h2", { text: "Bill reminders" }));
+    var box = el("section", { class: "reminders", "aria-label": label });
     (limit ? items.slice(0, limit) : items).forEach(function (bill) {
       var stateName = billState(bill);
       box.appendChild(el("div", { class: "rem " + stateName }, [
         icon(stateName === "overdue" ? "alert" : stateName === "paid" ? "check" : "bill"),
         el("span", { class: "body" }, [
-          el("span", { class: "t", text: billTitle(bill, cur) }),
-          el("span", { class: "s", text: billSub(bill, cur) })
+          el("span", { class: "t", text: billHead(bill) }),
+          billFacts(bill, cur, stateName === "due_today") ? el("span", { class: "s", text: billFacts(bill, cur, stateName === "due_today") }) : null
         ]),
         el("span", { class: "a num", text: money(bill.amount, cur) })
       ]));
@@ -1690,6 +2247,16 @@ button.mcell:focus-visible{outline:3px solid #6B73FF;outline-offset:1px}
       box.appendChild(el("p", { class: "more-rem", text: "+ " + plural(items.length - limit, "more bill", "more bills") + " — open the calendar to see them." }));
     }
     return box;
+  }
+  // The bills coming up, after the calendar: the ones MITA reminds of, or the
+  // next one of the month in one line.
+  function comingUp(month, limit) {
+    var urgent = urgentBills(month);
+    var ahead = (month.reminders || []).filter(function (b) { return urgent.indexOf(b) < 0; });
+    if (ahead.length) return remindersBlock(month, ahead, "Bills coming up", limit);
+    var bill = month.month_position === "past" ? null : nextBill(month);
+    if (!bill) return null;
+    return el("p", { class: "inote", id: "next-bill" }, [icon("bill"), el("span", { text: "Next bill: " + billName(bill) + " " + money(bill.amount, month.currency) + ", due " + dayShort.format(parseDate(bill.date)) })]);
   }
 
   // Every bill of the month with its state, after the calendar.
@@ -1713,119 +2280,166 @@ button.mcell:focus-visible{outline:3px solid #6B73FF;outline-offset:1px}
   }
 
   // --- inline card: the month at a glance, two actions ---
-  function inlineView() {
-    var month = state.payload.month;
-    var s = month.summary;
-    var cur = month.currency;
-    var card = el("div", { class: "inline enter" });
-    card.appendChild(el("div", { class: "ihead" }, [
-      el("div", null, [
-        el("p", { class: "eyebrow", text: "Your month in MITA" }),
-        el("h1", { class: "title", text: monthTitle(month) })
-      ]),
-      statusChip(month)
-    ]));
-    card.appendChild(heroBlock(month));
 
-    var kpis = el("dl", { class: "kpis" });
-    if (month.plan_status === "generated") {
-      if (month.month_position === "past") kpis.appendChild(kpi("Left", money(s.left_to_spend, cur)));
-      kpis.appendChild(kpi("Spent", money(s.total_spent, cur)));
-      if (month.month_position !== "past") kpis.appendChild(kpi("Held for bills", money(s.commitments_reserved, cur)));
-      kpis.appendChild(kpi("Savings kept", money(s.savings_set_aside, cur), "savings"));
-    } else {
-      kpis.appendChild(kpi("Spent", money(s.total_spent, cur)));
-      kpis.appendChild(kpi(month.month_position === "past" ? "Month" : "Days left", month.month_position === "past" ? "Ended" : String(s.days_remaining)));
-      kpis.appendChild(kpi("Plan", "Not saved"));
+  // What a date's marks are, one per thing it holds, each told by its shape;
+  // the exact figures are in the date's label and in its day. Marks ahead
+  // are only what the date really holds: a bill, a purchase planned for it,
+  // a suggestion of MITA, the first day of a period — never a share of a
+  // monthly limit.
+  var MARKS = {
+    spent: ["spent", "Spent"],
+    over: ["over", "Over the everyday plan"],
+    mper: ["mper", "Period start"],
+    msugg: ["msugg", "Suggested purchase"],
+    mplan: ["mplan", "Planned purchase"],
+    due: ["mbill", "Bill due"],
+    overdue: ["mbill overdue", "Overdue bill"],
+    paid: ["mbill paid", "Bill paid"]
+  };
+  function markNode(name) {
+    return el("span", { class: "mark " + MARKS[name][0], "aria-hidden": "true" });
+  }
+  function plannedOn(day) {
+    return (day.purchases || []).filter(function (p) { return (!state.filter || p.category === state.filter) && cents(p.planned) > 0 && !(cents(p.spent) > 0); });
+  }
+  function marksOn(day) {
+    var found = [];
+    var model = cellModel(day);
+    var bill = mostUrgent(billsOn(day.date));
+    if (bill) found.push(billState(bill) === "overdue" ? "overdue" : billState(bill) === "paid" ? "paid" : "due");
+    if (model.begun && model.state === "over") found.push("over");
+    else if (model.begun && cents(model.spent) > 0) found.push("spent");
+    if (periodStarts(day.date).length) found.push("mper");
+    if (day.day_kind !== "past") {
+      if (suggestedOn(day.date).length) found.push("msugg");
+      else if (plannedOn(day).length) found.push("mplan");
     }
-    card.appendChild(kpis);
-    // second: what MITA suggests for today; third: the bills coming up
-    var today = todayBlock(month);
-    if (today) card.appendChild(today);
-    var reminders = remindersBlock(month, 2);
-    if (reminders) card.appendChild(reminders);
-
-    // fourth: the month — every date can be picked; its day shows under it
+    return found;
+  }
+  // The legend names the marks on the screen and no others.
+  function keysOf(seen) {
+    var items = Object.keys(MARKS).filter(function (name) { return seen[name]; });
+    if (!items.length) return null;
+    return el("ul", { class: "keys", "aria-label": "What the marks mean" }, items.map(function (name) {
+      return el("li", null, [markNode(name), MARKS[name][1]]);
+    }));
+  }
+  function miniGrid(month) {
     var guided = state.guide && guideOf(month) !== null;
-    var grid = el("div", { class: "mini" + (guided ? " guided" : ""), role: "grid", "aria-label": monthTitle(month) + ": pick a date to see its day" });
+    var seen = {};
+    var grid = el("div", { class: "mini" + (guided ? " guided" : ""), role: "grid", "aria-label": monthTitle(month) + ": pick a date to see its day", "aria-busy": state.busy ? "true" : null });
     var mcells = [];
     var longNames = weekdayHeaders(new Intl.DateTimeFormat(DATE_LOCALE, { weekday: "long", timeZone: "UTC" }));
-    weekdayHeaders(weekdayNarrow).forEach(function (name, i) { mcells.push(el("div", { class: "wd", role: "columnheader", "aria-label": longNames[i], text: name })); });
+    longNames.forEach(function (name) { mcells.push(el("div", { class: "wd", role: "columnheader", "aria-label": name, text: name.slice(0, 2) })); });
     for (var b = leadingBlanks(month.days[0].date); b > 0; b--) mcells.push(el("div", { class: "mcell blank", "aria-hidden": "true" }));
     var focusable = state.inlineDay || (month.month_position === "current" ? month.today : month.days[0].date);
     month.days.forEach(function (day) {
-      var model = cellModel(day);
-      var classes = "mcell" + (day.day_kind === "future" ? " future" : "") + (day.day_kind === "today" ? " today" : "") + (model.state === "over" ? " over" : "");
-      // A date shows what was spent on it or what is scheduled for it; a date
-      // with neither has no amount (a flexible budget is on no date).
-      var raw = null;
-      if (day.day_kind !== "future" && cents(model.spent) > 0) raw = model.spent;
-      if (day.day_kind === "future" && cents(model.planned) > 0) raw = model.planned;
-      if (activeWindow(day.date)) classes += " win";
-      var amountSpan = el("span", { class: "ma num fit" }, raw === null ? null : amountValue(raw));
-      var cell = el("button", {
-        class: classes, type: "button", role: "gridcell", id: "mday-" + day.date, "data-date": day.date,
+      var marks = marksOn(day);
+      marks.forEach(function (name) { seen[name] = true; });
+      // the average layer, under the date: never part of it
+      var guide = guideFor(day);
+      mcells.push(el("button", {
+        class: "mcell" + (day.day_kind === "today" ? " today" : ""), type: "button", role: "gridcell", id: "mday-" + day.date, "data-date": day.date,
         "aria-selected": state.inlineDay === day.date ? "true" : "false",
         "aria-current": day.day_kind === "today" ? "date" : null,
+        "data-period-start": marks.indexOf("mper") !== -1 ? "true" : null,
         "aria-label": dayLabel(day), tabindex: day.date === focusable ? "0" : "-1",
         onclick: function () { pickInline(day.date); },
         onkeydown: function (event) { onMiniKey(event, day.date); }
-      }, [el("b", { "aria-hidden": "true", text: String(parseDate(day.date).getUTCDate()) }), amountSpan]);
-      // the average layer, under the amount: never part of it
-      var guide = guideFor(day);
-      if (guide) cell.appendChild(guidePill(guide));
-      if (model.begun && (model.state === "over" || model.state === "within")) {
-        cell.appendChild(el("i", null, el("s", { style: "width:" + (model.ratio * 100).toFixed(1) + "%" })));
-      }
-      var due = mostUrgent(billsOn(day.date));
-      if (due) cell.appendChild(el("u", { class: "mbill " + billState(due) }));
-      if (day.day_kind !== "past" && suggestedOn(day.date).length) cell.appendChild(el("u", { class: "msugg", "aria-hidden": "true" }));
-      mcells.push(cell);
+      }, [
+        el("b", { "aria-hidden": "true", text: String(parseDate(day.date).getUTCDate()) }),
+        el("span", { class: "mk", "aria-hidden": "true" }, marks.map(markNode)),
+        guide ? guidePill(guide) : null
+      ]));
     });
     for (var r = 0; r < mcells.length; r += 7) {
       var row = el("div", { role: "row", style: "display:contents" });
       mcells.slice(r, r + 7).forEach(function (c) { row.appendChild(c); });
       grid.appendChild(row);
     }
-    card.appendChild(grid);
-    if (guided) card.appendChild(el("p", { class: "fit-note", id: "mini-guide-note" }, [el("i", { class: "sw guidem", "aria-hidden": "true", text: "≈" }), " " + guideLegendText(month)]));
-    card.appendChild(el("p", { class: "vh", text: inlineSummaryText(month) }));
-    var picked = inlineDayBlock(month);
-    if (picked) card.appendChild(picked);
-    var notes = el("p", { class: "inote" });
-    var over = month.days.filter(function (d) { return d.state === "over"; }).length;
-    if (over) notes.appendChild(el("span", { class: "over" }, [icon("alert"), plural(over, "day", "days") + " over the everyday plan"]));
-    var bill = reminders ? null : nextBill(month);
-    if (bill) notes.appendChild(el("span", null, [icon("bill"), billName(bill) + " " + money(bill.amount, cur) + " due " + shortDate.format(parseDate(bill.date))]));
-    if (notes.childNodes.length) card.appendChild(notes);
+    return { grid: grid, seen: seen, guided: guided };
+  }
 
+  // The calendar opened for one budget: which one, what is left in it, and
+  // the way back to all of them.
+  function filterLine(month) {
+    var line = state.filter ? lineByKey(state.filter) : null;
+    if (!line) return null;
+    var cur = month.currency;
+    var words = line.category_label + " only";
+    if (line.group === "everyday" && cents(line.planned) > 0) {
+      words += " · " + (cents(line.remaining) < 0 ? moneyCents(-cents(line.remaining), cur) + " over " : money(line.remaining, cur) + " left of ") + money(line.planned, cur) + " this month";
+    }
+    return el("p", { class: "ifilter", id: "inline-filter" }, [
+      el("span", null, [catIcon(line.category), words]),
+      el("button", { class: "link", type: "button", id: "inline-show-all", onclick: function () { setFilter(null); } }, "Show all")
+    ]);
+  }
+
+  function inlineView() {
+    var month = state.payload.month;
+    // the card slides in once; picking a date must not make it jump
+    var card = el("div", { class: "inline" + (state.entered ? "" : " enter") });
+    state.entered = true;
+    card.appendChild(el("div", { class: "ihead" }, [el("h1", { class: "title", text: monthTitle(month) }), todayPill(month)]));
+    if (state.error) card.appendChild(el("p", { class: "error", role: "alert", text: state.error }));
+    card.appendChild(heroBlock(month));
+    append(card, shortageNote(month));
+    append(card, remindersBlock(month, urgentBills(month), "Bills to pay now", 0));
+    append(card, strip(month));
+    append(card, filterLine(month));
+
+    // the month: every date can be picked; its day shows right under it
+    var mini = miniGrid(month);
+    card.appendChild(mini.grid);
+    if (mini.guided) card.appendChild(el("p", { class: "fit-note", id: "mini-guide-note" }, [el("i", { class: "sw guidem", "aria-hidden": "true", text: "≈" }), " " + guideLegendText(month)]));
+    append(card, keysOf(mini.seen));
+    card.appendChild(el("p", { class: "vh", text: inlineSummaryText(month) }));
+    // the picked date, or what MITA suggests: one or the other
+    var picked = inlineDayBlock(month);
+    append(card, picked || [comingUp(month, 2), suggestBlock(month)]);
     if (month.plan_status !== "generated") card.appendChild(noPlanCallout(month));
 
-    var actions = el("div", { class: "actions" });
-    actions.appendChild(el("button", { class: "btn btn-primary", type: "button", id: "open-full", onclick: function () { requestMode("fullscreen"); } }, [icon("expand"), "Open calendar"]));
-    actions.appendChild(exportButton());
-    card.appendChild(actions);
+    card.appendChild(el("div", { class: "actions" }, [
+      el("button", { class: "btn btn-primary", type: "button", id: "open-full", onclick: function () { requestMode("fullscreen"); } }, [icon("expand"), "Open calendar"]),
+      exportButton()
+    ]));
     if (state.preview) card.appendChild(previewBlock());
-    if (state.error) card.appendChild(el("p", { class: "error", role: "alert", text: state.error }));
     return card;
   }
 
   // A date picked in the inline card: its day at once, under the grid —
-  // never a second calculation: MITA's suggestions, the date's recorded and
-  // scheduled amounts, its bills. "Open this day" shows it in the calendar.
+  // never a second calculation: the date's recorded and planned amounts, its
+  // bills, MITA's suggestions, the periods it is in. Picked again (or
+  // Escape), the suggestions are back.
   function pickInline(iso) {
-    state.inlineDay = state.inlineDay === iso ? null : iso;
+    if (state.inlineDay === iso) { closeInlineDay(); return; }
+    state.inlineDay = iso;
     state.selected = iso;
     render();
     saveWidgetState();
     pushContext();
     var panel = document.getElementById("inline-day");
-    if (panel && state.inlineDay) panel.scrollIntoView({ block: "nearest", behavior: prefersReducedMotion() ? "auto" : "smooth" });
+    if (panel) {
+      announce(longDate.format(parseDate(iso)) + ": its day is shown under the calendar.");
+      keepInView("inline-day");
+    }
+  }
+  function closeInlineDay() {
+    var iso = state.inlineDay;
+    state.inlineDay = null;
+    render();
+    saveWidgetState();
+    pushContext();
+    var cell = iso && document.getElementById("mday-" + iso);
+    if (cell) cell.focus({ preventScroll: true });
   }
   function onMiniKey(event, iso) {
+    if (event.key === "Escape" && state.inlineDay) { event.preventDefault(); closeInlineDay(); return; }
     var days = state.payload.month.days;
     var index = days.findIndex(function (d) { return d.date === iso; });
-    var moves = { ArrowLeft: -1, ArrowRight: 1, ArrowUp: -7, ArrowDown: 7 };
+    var weekday = (leadingBlanks(days[0].date) + index) % 7;
+    var moves = { ArrowLeft: -1, ArrowRight: 1, ArrowUp: -7, ArrowDown: 7, Home: -weekday, End: 6 - weekday };
     if (moves[event.key] === undefined) return;
     event.preventDefault();
     var target = Math.max(0, Math.min(days.length - 1, index + moves[event.key]));
@@ -1836,38 +2450,121 @@ button.mcell:focus-visible{outline:3px solid #6B73FF;outline-offset:1px}
       node.focus();
     }
   }
+
+  // The plan line of a bill (bill_lines goes with month.bills, in order).
+  function billKey(bill) {
+    return (state.payload.bill_lines || [])[state.payload.month.bills.indexOf(bill)] || null;
+  }
+  function spentOn(iso, key) {
+    var line = dayLines(iso).filter(function (l) { return l.key === key; })[0];
+    return line ? cents(line.spent) || 0 : 0;
+  }
+  // What was recorded on the date, by category (the month's data has no
+  // single expenses, and none is made up: they are listed in the calendar).
+  // A bill's payment is under Bills, once.
+  function recordedRows(month, day, bills) {
+    var cur = month.currency;
+    if (day.day_kind === "future") return [];
+    var rows = [];
+    dayLines(day.date).forEach(function (l) {
+      if (state.filter && l.key !== state.filter) return;
+      // only what paid a bill on this date: other spending on the line stays
+      var spent = (cents(l.spent) || 0) - paidOn(day.date, l.key, bills);
+      if (spent <= 0) return;
+      var line = lineByKey(l.key);
+      var sub = null;
+      if (cents(l.scheduled) > 0 && lineGroup(l.key) === "everyday") sub = "of " + money(l.scheduled, cur) + " planned";
+      else if (lineKind(l.key) === "flexible") sub = "from its monthly budget";
+      rows.push(srow(catTile(l.key), line ? line.category_label : l.key, sub, moneyCents(spent, cur)));
+    });
+    return rows;
+  }
+  // A purchase planned for the date, unless MITA's suggestion above is that
+  // same purchase, or it is recorded already: one figure per purchase.
+  function plannedRows(month, day, items) {
+    return (day.purchases || []).filter(function (p) {
+      return (!state.filter || p.category === state.filter) && !(cents(p.spent) > 0) && !items.some(function (item) { return item.category === p.category; });
+    }).map(function (p) {
+      var line = lineByKey(p.category);
+      return srow(catTile(p.category), line ? line.category_label : p.category, (p.proposed ? "a date MITA proposed" : "a date you named") + (day.day_kind === "future" ? "" : " · nothing recorded"), money(p.planned, month.currency));
+    });
+  }
+  function billRow(bill, iso, cur) {
+    var here = bill.date === iso;
+    var name = billName(bill) + (here ? "" : " · due " + periodDate.format(parseDate(bill.date)));
+    var paidHere = here ? 0 : spentOn(iso, billKey(bill));
+    return srow(tileOf("bill", billState(bill) === "paid" ? "teal" : null), name, [billChip(bill), " ", billFacts(bill, cur, here)], paidHere > 0 ? moneyCents(paidHere, cur) : money(bill.amount, cur));
+  }
+  // The periods a date is in, or that it is in none — never "no date yet":
+  // a budget in a period is a monthly limit shown in time. Up to two are
+  // listed; more are counted, with their dates behind the count.
+  function dayPeriods(month, day) {
+    if (month.plan_status !== "generated") return null;
+    var open = periodsOpenOn(day.date);
+    var past = day.day_kind === "past";
+    if (!open.length) {
+      var ended = periodItems(month).some(function (w) { return w.local_start <= day.date && day.date <= w.local_end; });
+      return el("p", { class: "note", id: "day-no-period", text: ended ? "The spending periods with this date have ended." : "No spending period " + (past ? "includes" : "is open on") + " this date." });
+    }
+    return [open.length <= 2 ? el("h4", { text: open.length === 1 ? "Spending period" : "Spending periods" }) : null, openPeriods(month, day)];
+  }
+  function openPeriods(month, day) {
+    var open = periodsOpenOn(day.date);
+    var rows = periodRows(open, month.currency, true, true);
+    if (open.length <= 2) return rows;
+    var ends = open.map(function (w) { return w.local_end; }).sort();
+    var same = ends[0] === ends[ends.length - 1];
+    var words = open.length + " periods " + (day.day_kind === "past" ? "include this date" : day.day_kind === "today" ? "are open" : "are open on this date") + ", " + (same ? "" : "the first ") + "through " + periodDate.format(parseDate(ends[0])).replace(" ", "\u00a0");
+    return fold("day-open-periods", words, rows, false);
+  }
+  // A date with nothing on it says so, and what that means.
+  function emptyDayText(month, day) {
+    var line = state.filter ? lineByKey(state.filter) : null;
+    var on = (line ? " for " + line.category_label : "") + " on this date.";
+    if (day.day_kind === "past") return "Nothing was recorded" + on;
+    var planned = cellModel(day).planned;
+    // a month saved before MITA asked how you spend keeps an amount on every date
+    var laidOut = cents(planned) > 0 && (line ? line.spending_type === "legacy" : month.categories.some(function (c) { return c.spending_type === "legacy"; }));
+    if (laidOut) return (day.day_kind === "today" ? "Nothing is recorded today yet. " : "") + "This month was laid out with an amount on every date: " + money(planned, month.currency) + " for this one.";
+    if (day.day_kind === "today") return "Nothing is recorded today yet, and no purchase or bill is planned.";
+    return line ? "Nothing is planned" + on : "No purchase or bill is planned for this date.";
+  }
   function inlineDayBlock(month) {
     var day = state.inlineDay ? dayOf(month, state.inlineDay) : null;
     if (!day) return null;
     var cur = month.currency;
-    var box = el("section", { class: "iday", id: "inline-day", "aria-live": "polite", "aria-labelledby": "inline-day-title" }, [
-      el("h2", { id: "inline-day-title" }, [day.day_kind === "today" ? "Today" : day.day_kind === "past" ? "Recorded" : "Ahead", el("span", { class: "dtitle", text: longDate.format(parseDate(day.date)) })])
+    var past = day.day_kind === "past";
+    var when = parseDate(day.date);
+    var spent = day.day_kind === "future" ? 0 : cents(cellModel(day).spent) || 0;
+    var facts = el("div", { id: "inline-day-facts" });
+    var section = function (title, rows) {
+      if (rows.length) append(facts, [el("h4", { text: title }), el("ul", { class: "srows" }, rows)]);
+    };
+    var bills = billsOn(day.date).concat(recordedHere(day.date));
+    var items = !past && suggestionsOf(month) ? suggestedOn(day.date) : [];
+    section("Recorded spending", recordedRows(month, day, bills));
+    section("Bills", bills.map(function (bill) { return billRow(bill, day.date, cur); }));
+    if (items.length) append(facts, [el("h4", { text: "MITA suggests for " + (day.day_kind === "today" ? "today" : "this date") }), suggestionRows(items, day, cur)]);
+    section("Planned for this date", plannedRows(month, day, items));
+    if (!facts.childNodes.length) facts.appendChild(el("p", { class: "note", id: "day-empty", text: emptyDayText(month, day) }));
+    append(facts, dayPeriods(month, day));
+    var back = suggestBlock(month) !== null;
+    return el("section", { class: "sect iday", id: "inline-day", "aria-labelledby": "inline-day-title" }, [
+      el("div", { class: "ghead" }, [
+        el("h2", { id: "inline-day-title" }, [el("span", { "aria-hidden": "true", text: dayShort.format(when) }), el("span", { class: "vh", text: longDate.format(when) + (day.day_kind === "today" ? ", today" : "") })]),
+        spent > 0 ? el("span", { class: "stat num", text: moneyCents(spent, cur) + " spent" }) : null
+      ]),
+      facts,
+      el("div", { class: "links" }, [
+        el("button", { class: "more", type: "button", id: "show-suggestions", onclick: closeInlineDay }, [back ? "Show suggestions" : "Close this day", icon("next")]),
+        el("button", { class: "more", type: "button", id: "open-day", onclick: function () {
+          state.selected = day.date;
+          state.reveal = true;
+          ensureTransactions();
+          requestMode("fullscreen");
+        } }, ["Open this day", icon("next")])
+      ])
     ]);
-    var items = day.day_kind !== "past" && suggestionsOf(month) ? suggestedOn(day.date) : [];
-    if (day.day_kind !== "past" && suggestionsOf(month)) {
-      box.appendChild(items.length ? suggestionRows(items, day, cur) : el("p", { class: "note", text: "Nothing suggested for this date." }));
-    }
-    var facts = [];
-    if (day.day_kind !== "future") facts.push("Spent " + money(day.spent, cur));
-    // a planned purchase already suggested above is that same money (its row
-    // says when it was re-paced): one figure per purchase, never two
-    (day.purchases || []).forEach(function (p) {
-      if (items.some(function (item) { return item.category === p.category; })) return;
-      var line = lineByKey(p.category);
-      facts.push((p.proposed ? "Proposed purchase: " : "Planned purchase: ") + (line ? line.category_label : p.category) + " " + money(p.planned, cur) + (cents(p.spent) > 0 ? ", " + money(p.spent, cur) + " spent" : ""));
-    });
-    billsOn(day.date).forEach(function (bill) { facts.push(billTitle(bill, cur)); });
-    if (!facts.length && !(day.purchases || []).length) facts.push("No purchase or bill is planned for this date.");
-    if (facts.length) box.appendChild(el("p", { class: "note", id: "inline-day-facts", text: facts.join(" · ") }));
-    box.appendChild(el("div", { class: "actions" }, [
-      el("button", { class: "btn btn-small", type: "button", id: "open-day", onclick: function () {
-        state.selected = day.date;
-        state.reveal = true;
-        ensureTransactions();
-        requestMode("fullscreen");
-      } }, [icon("expand"), "Open this day"])
-    ]));
-    return box;
   }
 
   function inlineSummaryText(month) {
@@ -1937,29 +2634,30 @@ button.mcell:focus-visible{outline:3px solid #6B73FF;outline-offset:1px}
     return el("button", {
       class: "btn" + (small ? " btn-small" : ""), type: "button", id: "export", disabled: state.exporting ? true : null,
       onclick: function () { exportPng(); }
-    }, [icon("image"), state.exporting ? "Preparing…" : "Save as PNG"]);
+    }, [icon("download"), state.exporting ? "Preparing…" : "Save as PNG"]);
   }
 
   // --- fullscreen: the calendar first on phones; summary beside it when wide ---
   function fullView() {
     var month = state.payload.month;
-    var wrap = el("div", { class: "full enter" });
+    var wrap = el("div", { class: "full" + (state.entered === "full" ? "" : " enter") });
+    state.entered = "full";
     wrap.appendChild(fullHeader(month));
     if (state.error) wrap.appendChild(el("p", { class: "error", role: "alert", text: state.error }));
     wrap.appendChild(summaryBlock(month, state.wide));
     if (month.plan_status !== "generated") wrap.appendChild(noPlanCallout(month));
-    var today = todayBlock(month);
-    if (today) wrap.appendChild(today);
-    var reminders = remindersBlock(month, 0);
-    if (reminders) wrap.appendChild(reminders);
+    append(wrap, shortageNote(month));
+    append(wrap, remindersBlock(month, urgentBills(month), "Bills to pay now", 0));
     wrap.appendChild(filterBar(month));
     if (state.filter) wrap.appendChild(filterBanner(month));
+    // a wide screen keeps the month's lists under the calendar, beside the
+    // picked date; a phone has the date's detail right after the calendar
+    var lists = [comingUp(month, 0), suggestBlock(month), periodsBlock(month), billsCard(month)];
     var main = el("div", { class: "main" });
-    main.appendChild(calendarBlock(month));
+    append(main, state.wide ? el("div", { class: "col" }, [calendarBlock(month), lists]) : calendarBlock(month));
     main.appendChild(detailBlock(month));
     wrap.appendChild(main);
-    var bills = billsCard(month);
-    if (bills) wrap.appendChild(bills);
+    if (!state.wide) append(wrap, lists);
     wrap.appendChild(breakdownBlock(month));
     if (!state.wide && month.plan_status === "generated") wrap.appendChild(planBlock(month));
     if (state.preview) wrap.appendChild(previewBlock());
@@ -1978,9 +2676,7 @@ button.mcell:focus-visible{outline:3px solid #6B73FF;outline-offset:1px}
     var maxYear = today.getUTCFullYear() + 1;
     var seg = el("div", { class: "seg", role: "group", "aria-label": "Change month" }, [
       el("button", { class: "btn btn-icon", type: "button", id: "prev-month", "aria-label": "Previous month", disabled: state.busy || prev.year < 2000 ? true : null, onclick: function () { loadMonth(prev.year, prev.month); } }, icon("prev")),
-      el("button", { class: "btn btn-small", type: "button", id: "this-month", disabled: state.busy || month.month_position === "current" ? true : null, onclick: function () {
-        loadMonth(today.getUTCFullYear(), today.getUTCMonth() + 1);
-      } }, "This month"),
+      el("button", { class: "btn btn-small", type: "button", id: "this-month", disabled: state.busy ? true : null, "aria-label": "Today, " + shortDate.format(today), onclick: goToday }, "Today"),
       el("button", { class: "btn btn-icon", type: "button", id: "next-month", "aria-label": "Next month", disabled: state.busy || next.year > maxYear ? true : null, onclick: function () { loadMonth(next.year, next.month); } }, icon("next"))
     ]);
     return el("div", { class: "fhead" }, [
@@ -1996,10 +2692,7 @@ button.mcell:focus-visible{outline:3px solid #6B73FF;outline-offset:1px}
     var s = month.summary;
     var cur = month.currency;
     var planned = month.plan_status === "generated";
-    var lead = el("div", { class: "lead" }, [
-      el("div", { class: "top" }, [el("p", { class: "eyebrow", text: planned && s.average_per_day !== null ? "Money available" : lastDay(month) ? "Left to spend today" : "This month" }), statusChip(month)]),
-      heroBlock(month)
-    ]);
+    var lead = el("div", { class: "lead" }, [heroBlock(month), strip(month)]);
     if (planned && (s.average_per_day !== null || lastDay(month))) {
       var toggle = el("button", { class: "disc", type: "button", id: "calc-toggle", "aria-expanded": state.showCalc ? "true" : "false", "aria-controls": "calc", onclick: function () {
         state.showCalc = !state.showCalc;
@@ -2029,43 +2722,14 @@ button.mcell:focus-visible{outline:3px solid #6B73FF;outline-offset:1px}
         lead.appendChild(el("p", { class: "note calc-method", id: "calc-method", text: methodText(month) }));
       }
     }
-    if (!wide) {
-      var kpis = el("dl", { class: "kpis" });
-      if (planned) {
-        if (month.month_position === "past") kpis.appendChild(kpi("Left", money(s.left_to_spend, cur)));
-        kpis.appendChild(kpi("Spent", money(s.total_spent, cur)));
-        if (month.month_position !== "past") kpis.appendChild(kpi("Held for bills", money(s.commitments_reserved, cur)));
-        kpis.appendChild(kpi("Savings kept", money(s.savings_set_aside, cur), "savings"));
-      } else {
-        kpis.appendChild(kpi("Spent", money(s.total_spent, cur)));
-        kpis.appendChild(kpi(month.month_position === "past" ? "Month" : "Days left", month.month_position === "past" ? "Ended" : String(s.days_remaining)));
-        kpis.appendChild(kpi("Plan", "Not saved"));
-      }
-      lead.appendChild(kpis);
-      return el("div", { class: "summary" }, [lead]);
-    }
-    var tiles = el("dl", { class: "tiles" });
-    if (planned) {
-      if (s.left_to_spend !== null && month.month_position === "past") tiles.appendChild(tile("Left to spend", money(s.left_to_spend, cur), "when the month ended"));
-      if (month.month_position !== "past") tiles.appendChild(tile("Held for bills", money(s.commitments_reserved, cur), "bills not paid yet"));
-      tiles.appendChild(tile("Spent", money(s.total_spent, cur), "of " + money(s.total_planned, cur) + " planned"));
-      tiles.appendChild(tile("Protected savings", money(s.savings_set_aside, cur), "never counted as spendable", "savings", "shield"));
-      if (wide) {
-        tiles.appendChild(tile("Bills & commitments", money(s.commitments_planned, cur), "recorded " + money(s.commitments_spent, cur)));
-        tiles.appendChild(tile("Everyday budget", money(s.everyday_planned, cur), "spent " + money(s.everyday_spent, cur)));
-        if (s.scheduled_after_today !== null) tiles.appendChild(aheadTile(month));
-      }
-    } else {
-      tiles.appendChild(tile("Spent", money(s.total_spent, cur), null));
+    if (!wide) return el("div", { class: "summary" }, [lead]);
+    // beside it: what the plan is made of — never the strip's totals again
+    var tiles = planned ? planTiles(month) : el("dl", { class: "tiles" });
+    if (!planned) {
       tiles.appendChild(tile(month.month_position === "past" ? "Month" : "Days left", month.month_position === "past" ? "Ended" : String(s.days_remaining), null));
       if (s.stated_monthly_income !== null) tiles.appendChild(tile("Income stated", money(s.stated_monthly_income, cur), "what you told MITA"));
     }
-    var right = el("div", null, [tiles]);
-    if (wide && planned) {
-      var callouts = calloutList(month);
-      if (callouts) right.appendChild(callouts);
-    }
-    return el("div", { class: "summary" }, [lead, right]);
+    return el("div", { class: "summary" }, [lead, el("div", null, [tiles, planned ? calloutList(month) : null])]);
   }
 
   // The plan's composition and its caveats, after the calendar on phones.
@@ -2073,15 +2737,23 @@ button.mcell:focus-visible{outline:3px solid #6B73FF;outline-offset:1px}
     var s = month.summary;
     var cur = month.currency;
     var box = el("section", { class: "breakdown", "aria-labelledby": "plan-title" }, el("h2", { id: "plan-title", text: "Your plan this month" }));
-    var tiles = el("dl", { class: "tiles", style: "margin-top:10px" });
-    tiles.appendChild(tile("Bills & commitments", money(s.commitments_planned, cur), "recorded " + money(s.commitments_spent, cur)));
-    tiles.appendChild(tile("Everyday budget", money(s.everyday_planned, cur), "spent " + money(s.everyday_spent, cur)));
-    if (s.scheduled_after_today !== null) tiles.appendChild(aheadTile(month));
+    var tiles = planTiles(month);
+    tiles.style.marginTop = "10px";
     if (s.stated_monthly_income !== null) tiles.appendChild(tile("Income stated", money(s.stated_monthly_income, cur), "what you told MITA"));
     box.appendChild(tiles);
     var callouts = calloutList(month);
     if (callouts) box.appendChild(callouts);
     return box;
+  }
+
+  function planTiles(month) {
+    var s = month.summary;
+    var cur = month.currency;
+    return el("dl", { class: "tiles" }, [
+      tile("Bills & commitments", money(s.commitments_planned, cur), "recorded " + money(s.commitments_spent, cur)),
+      tile("Everyday budget", money(s.everyday_planned, cur), "spent " + money(s.everyday_spent, cur)),
+      s.scheduled_after_today !== null ? aheadTile(month) : null
+    ]);
   }
 
   // What is scheduled on the dates ahead: planned purchases and bills. The
@@ -2165,8 +2837,10 @@ button.mcell:focus-visible{outline:3px solid #6B73FF;outline-offset:1px}
       // A flexible budget: its month, and its average left per day said to
       // be an average — exact here (MITA's left_per_day); a cell may round it.
       var hasDay = state.guide && line.left_per_day !== null && line.left_per_day !== undefined;
+      var openPeriod = month.month_position === "current" ? periodsOpenOn(month.today)[0] : null;
       text = "flexible budget · spent " + money(line.spent, cur) + " of " + money(line.planned, cur) + " this month · " + left +
         (hasDay ? " · ≈ " + money(line.left_per_day, cur) + " a day on average" : "") + " · no purchase dates" +
+        (openPeriod ? " · " + periodWho(openPeriod) + " " + money(openPeriod.remaining, cur) + " until " + periodDate.format(parseDate(openPeriod.local_end)) : "") +
         (hasDay && guideCapped(month) ? " · all flexible budgets together ≈ " + money(month.summary.flexible_per_day, cur) + " a day (the safe average)" : "");
     } else {
       text = "spent " + money(line.spent, cur) + " of " + money(line.planned, cur) + " planned · " + left;
@@ -2196,7 +2870,7 @@ button.mcell:focus-visible{outline:3px solid #6B73FF;outline-offset:1px}
     box.appendChild(grid);
     var flexNote = flexibleNote(month);
     if (flexNote) box.appendChild(flexNote);
-    box.appendChild(legend());
+    append(box, legend(month, seenOn(month)));
     return box;
   }
 
@@ -2255,14 +2929,16 @@ button.mcell:focus-visible{outline:3px solid #6B73FF;outline-offset:1px}
     if (day.day_kind === "today") classes.push("today");
     if (model.state === "over") classes.push("over");
     if (state.filter && model.empty) classes.push("dim");
-    if (activeWindow(day.date)) classes.push("win");
+    var periodStart = periodStarts(day.date).length > 0;
+    if (periodStart) classes.push("pstart");
     var selected = state.selected === day.date;
     var number = parseDate(day.date).getUTCDate();
     var suggests = day.day_kind !== "past" && suggestedOn(day.date).length > 0;
-    var head = el("span", { class: "d" }, [
-      el("span", { class: "dn" }, [String(number), suggests ? el("span", { class: "sdot", "aria-hidden": "true" }) : null]),
-      day.day_kind === "today" ? el("span", { class: "tday", text: "Today" }) : null
-    ]);
+    var head = el("span", { class: "d" }, el("span", { class: "dn" }, [
+      el("span", { class: "n", text: String(number) }),
+      periodStart ? markNode("mper") : null,
+      suggests ? el("span", { class: "sdot", "aria-hidden": "true" }) : null
+    ]));
     var amountNode;
     if (model.begun) {
       var shown = state.filter ? model.spent : day.spent;
@@ -2309,19 +2985,34 @@ button.mcell:focus-visible{outline:3px solid #6B73FF;outline-offset:1px}
     }, [head, amountNode, guideNode, meter, marks]);
   }
 
-  function legend() {
-    var month = state.payload.month;
+  // The legend names what is on the grid now and nothing else.
+  function legend(month, seen) {
     var scheduled = month.categories.some(function (c) { return c.spending_type !== "legacy"; });
-    return el("div", { class: "legend", "aria-label": "Legend" }, [
-      el("span", null, [el("i", { class: "sw" }), "Spent"]),
-      el("span", null, [el("i", { class: "sw plan" }), scheduled ? "Scheduled: planned purchases and bills, not a forecast" : "Dates ahead: MITA’s plan, not a forecast"]),
-      state.guide && guideOf(month) ? el("span", null, [el("i", { class: "sw guidem", text: "≈" }), "Average left per day: not a plan or a recommendation"]) : null,
-      el("span", null, [el("i", { class: "sw overm" }), "Over the everyday plan"]),
-      suggestionsOf(month) && suggestionsOf(month).days.length ? el("span", null, [el("i", { class: "sdot", "aria-hidden": "true" }), "Suggested: when MITA suggests spending from a budget"]) : null,
-      el("span", null, [icon("bill"), "Saved bill due"]),
-      el("span", null, [el("i", { class: "sw win" }), "Bill due within " + reminderDays(month) + " days"]),
-      el("span", null, [el("i", { class: "sw todaym" }), "Today"])
-    ]);
+    var items = [
+      seen.spent ? [el("i", { class: "sw" }), "Spent"] : null,
+      seen.scheduled ? [el("i", { class: "sw plan" }), scheduled ? "Planned purchases and bills" : "Dates ahead: MITA’s plan, not a forecast"] : null,
+      state.guide && guideOf(month) ? [el("i", { class: "sw guidem", text: "≈" }), "Average left per day: not a plan or a recommendation"] : null,
+      seen.over ? [el("i", { class: "sw overm" }), "Over the everyday plan"] : null,
+      seen.period ? [markNode("mper"), "Period start"] : null,
+      seen.suggested ? [el("i", { class: "sdot" }), "Suggested purchase"] : null,
+      seen.bill ? [icon("bill"), "Saved bill"] : null,
+      month.month_position === "current" ? [el("i", { class: "sw todaym" }), "Today"] : null
+    ].filter(Boolean);
+    if (!items.length) return null;
+    return el("ul", { class: "legend", "aria-label": "What the marks mean" }, items.map(function (item) { return el("li", null, item); }));
+  }
+  function seenOn(month) {
+    var seen = {};
+    month.days.forEach(function (day) {
+      var model = cellModel(day);
+      if (model.begun && cents(model.spent) > 0) seen.spent = true;
+      if (!model.begun && cents(model.planned) > 0) seen.scheduled = true;
+      if (model.state === "over") seen.over = true;
+      if (billsOn(day.date).length) seen.bill = true;
+      if (periodStarts(day.date).length) seen.period = true;
+      if (day.day_kind !== "past" && suggestedOn(day.date).length) seen.suggested = true;
+    });
+    return seen;
   }
 
   // A date's lines with money, largest first (MITA orders day_lines so),
@@ -2391,8 +3082,9 @@ button.mcell:focus-visible{outline:3px solid #6B73FF;outline-offset:1px}
     var kindText = day.day_kind === "today" ? "Today" : day.day_kind === "past" ? "Recorded" : "Planned";
     panel.appendChild(el("h2", { text: longDate.format(parseDate(day.date)) }));
     panel.appendChild(el("div", { class: "kind" }, el("span", { class: "chip" + (day.day_kind === "today" ? " chip-today" : ""), text: kindText })));
-    if (day.day_kind !== "past" && suggestionsOf(month)) panel.appendChild(suggestionSection(month, day));
-
+    var buys = day.purchases || [];
+    var bills = billsOn(day.date);
+    var suggested = day.day_kind !== "past" && suggestionsOf(month) ? suggestedOn(day.date) : [];
     var everyday = el("section");
     if (day.day_kind !== "future") {
       everyday.appendChild(el("h3", { text: "Everyday spending" }));
@@ -2404,7 +3096,7 @@ button.mcell:focus-visible{outline:3px solid #6B73FF;outline-offset:1px}
       var envelopeHere = cents(day.planned_flexible) > 0;
       everyday.appendChild(el("div", { class: "big num" }, [
         el("b", { text: money(day.spent_everyday, cur) }),
-        el("span", { class: "muted", text: scheduledHere > 0 ? "of " + money(day.planned_scheduled_everyday, cur) + " planned" : (hasFlexible(month) ? "nothing was scheduled for this date" : "no everyday plan for this date") })
+        el("span", { class: "muted", text: scheduledHere > 0 ? "of " + money(day.planned_scheduled_everyday, cur) + " planned" : day.state === "unplanned" ? "" : (hasFlexible(month) ? "nothing was scheduled for this date" : "no everyday plan for this date") })
       ]));
       if (day.state === "over") {
         everyday.appendChild(el("div", { style: "margin-top:8px" }, bar(1, true)));
@@ -2445,16 +3137,13 @@ button.mcell:focus-visible{outline:3px solid #6B73FF;outline-offset:1px}
       }
     }
     panel.appendChild(everyday);
-
-    if (cents(day.set_aside) > 0) {
-      panel.appendChild(el("section", null, [
-        el("p", { class: "state ok", style: "margin-top:0" }, [icon("shield"), money(day.set_aside, cur) + " set aside for savings on this date — not for spending"])
-      ]));
-    }
+    var paidHere = recordedHere(day.date);
+    var lines = linesOf(day, bills.concat(paidHere));
+    var single = day.day_kind === "future" ? null : expensesOf(month, day, lines, bills.concat(paidHere));
+    append(panel, dateLines(month, day, lines, single));
 
     // Mandatory payments for this date: bills due, bills recorded here for
     // another due date, bills whose reminder window holds this date.
-    var bills = billsOn(day.date);
     if (bills.length) {
       var dueTotal = bills.reduce(function (sum, b) { return sum + cents(b.amount); }, 0);
       var list = el("ul", { class: "billrows" });
@@ -2462,7 +3151,7 @@ button.mcell:focus-visible{outline:3px solid #6B73FF;outline-offset:1px}
         list.appendChild(el("li", null, [
           el("span", { class: "nm" }, [icon("bill"), el("span", { text: billName(bill) + " · " + (bill.recurrence || "one-time") })]),
           el("span", { class: "amtc num", text: money(bill.amount, cur) }),
-          el("span", { class: "sub" }, [billChip(bill), el("span", { text: billSub(bill, cur) })])
+          el("span", { class: "sub" }, [billChip(bill), el("span", { text: billSub(bill, cur) + paidTo(single, bill) })])
         ]));
       });
       var section = el("section", null, [el("h3", { text: "Bills due on this date" }), list]);
@@ -2475,79 +3164,55 @@ button.mcell:focus-visible{outline:3px solid #6B73FF;outline-offset:1px}
       }
       panel.appendChild(section);
     }
-    var paidHere = recordedHere(day.date);
     if (paidHere.length) {
       var paidList = el("ul", { class: "billrows" });
       paidHere.forEach(function (bill) {
         paidList.appendChild(el("li", null, [
           el("span", { class: "nm" }, [icon("check"), el("span", { text: billName(bill) + " · due " + dayShort.format(parseDate(bill.date)) })]),
           el("span", { class: "amtc num", text: money(bill.amount, cur) }),
-          el("span", { class: "sub" }, [billChip(bill), el("span", { text: billSub(bill, cur) })])
+          el("span", { class: "sub" }, [billChip(bill), el("span", { text: billSub(bill, cur) + paidTo(single, bill) })])
         ]));
       });
       panel.appendChild(el("section", null, [el("h3", { text: "Bills recorded on this date" }), paidList]));
+    }
+    // A purchase recorded already is above, with what was planned for it; one
+    // MITA suggests for this date is that same purchase, listed as such.
+    var open = buys.filter(function (p) {
+      return !(cents(p.spent) > 0) && !suggested.some(function (item) { return item.category === p.category; });
+    });
+    if (open.length) {
+      var buyList = el("ul", { class: "rows" });
+      open.forEach(function (p) {
+        var line = lineByKey(p.category);
+        buyList.appendChild(el("li", null, [
+          el("span", { class: "who" }, [catIcon(p.category), el("span", null, [
+            el("span", { text: line ? line.category_label : p.category }),
+            p.proposed ? el("span", { class: "chip-proposed", text: "proposed date" }) : null
+          ])]),
+          el("span", { class: "amtc num words", text: (day.day_kind === "past" ? "nothing recorded · " : "") + money(p.planned, cur) + " planned" })
+        ]));
+      });
+      panel.appendChild(el("section", null, [
+        el("h3", { text: "Planned purchases" }), buyList,
+        el("p", { class: "note", style: "margin-top:6px", text: "Money set out for a purchase, not a transaction." + (open.some(function (p) { return p.proposed; }) ? " A proposed date is MITA’s: you named how often, not the day." : "") })
+      ]));
+    }
+    if (day.day_kind !== "past" && suggestionsOf(month)) panel.appendChild(suggestionSection(month, day));
+    if (day.day_kind !== "past" && periodsOpenOn(day.date).length) {
+      panel.appendChild(el("section", { id: "day-periods" }, [el("h3", { text: "Periods this date is in" }), openPeriods(month, day)]));
     }
     var coming = windowBills(day.date);
     if (coming.length) {
       var comingList = el("ul", { class: "billrows" });
       coming.forEach(function (bill) {
         comingList.appendChild(el("li", null, [
-          el("span", { class: "nm" }, [icon("bill", "upcoming"), el("span", { text: billName(bill) + " in " + plural(daysBetween(day.date, bill.date), "day", "days") })]),
+          el("span", { class: "nm" }, [icon("bill"), el("span", { text: billName(bill) + " in " + plural(daysBetween(day.date, bill.date), "day", "days") })]),
           el("span", { class: "amtc num", text: money(bill.amount, cur) }),
           el("span", { class: "sub" }, [el("span", { text: "Due " + dayShort.format(parseDate(bill.date)) + ". Already held for it — no money is planned for it on this date." })])
         ]));
       });
       panel.appendChild(el("section", null, [el("h3", { text: "Coming up" }), comingList]));
     }
-
-    var buys = day.purchases || [];
-    if (buys.length) {
-      var buyList = el("ul", { class: "rows" });
-      buys.forEach(function (p) {
-        var line = lineByKey(p.category);
-        var label = line ? line.category_label : p.category;
-        var status = cents(p.spent) > 0
-          ? money(p.spent, cur) + " spent of " + money(p.planned, cur) + " planned"
-          : (day.day_kind === "past" ? "nothing recorded · " : "") + money(p.planned, cur) + " planned";
-        buyList.appendChild(el("li", null, [
-          el("span", { class: "who" }, [catIcon(p.category), el("span", null, [
-            el("span", { text: label }),
-            p.proposed ? el("span", { class: "chip-proposed", text: "proposed date" }) : null
-          ])]),
-          el("span", { class: "amtc num words", text: status })
-        ]));
-      });
-      panel.appendChild(el("section", null, [
-        el("h3", { text: "Planned purchases" }), buyList,
-        el("p", { class: "note", style: "margin-top:6px", text: "Money set out for a purchase, not a transaction." + (buys.some(function (p) { return p.proposed; }) ? " A proposed date is MITA’s: you named how often, not the day." : "") })
-      ]));
-    }
-    // What was spent on, or is scheduled for, this date, line by line. A
-    // flexible budget appears only where something was spent from it: it has
-    // nothing scheduled on any date.
-    var lines = dayLines(day.date);
-    if (lines.length) {
-      var rows = el("ul", { class: "rows" });
-      lines.forEach(function (l) {
-        var line = lineByKey(l.key);
-        var label = line ? line.category_label : l.key;
-        var setAside = lineGroup(l.key) === "set_aside";
-        var flexibleLine = lineKind(l.key) === "flexible";
-        // The amount column holds amounts only (it never wraps, so words
-        // there pushed a 320 px screen sideways); where the money came from
-        // is said under the line's name.
-        rows.appendChild(el("li", null, [
-          el("span", { class: "who" }, [setAside ? icon("shield", "shield") : catIcon(l.key), flexibleLine && !setAside
-            ? el("span", null, [el("span", { style: "display:block", text: label }), el("span", { class: "what", text: "from its monthly budget" })])
-            : el("span", { text: label })]),
-          el("span", { class: "amtc num" }, day.day_kind === "future" || setAside
-            ? (setAside ? "set aside " : "plan ") + money(l.scheduled, cur)
-            : money(l.spent, cur) + (!flexibleLine && cents(l.scheduled) > 0 ? " / " + money(l.scheduled, cur) : ""))
-        ]));
-      });
-      panel.appendChild(el("section", null, [el("h3", { text: day.day_kind === "future" ? "Scheduled by category" : "Spent / planned by category" }), rows]));
-    }
-
     // The average layer for this date (today and ahead): the daily average, in
     // a box of its own after everything the date has recorded or scheduled,
     // said to be guidance — never added to the date's amount. The same guide
@@ -2591,18 +3256,17 @@ button.mcell:focus-visible{outline:3px solid #6B73FF;outline-offset:1px}
             el("span", { class: "what", text: (over ? moneyCents(-cents(c.remaining), cur) + " over " : money(c.remaining, cur) + " left of ") + money(c.planned, cur) + " this month" }),
             c.pace_status === "faster_than_pace" ? el("span", { class: "what fast", text: "spending faster than its pace" }) : null
           ])]),
-          el("span", { class: "amtc num", text: averaged ? "≈ " + money(c.left_per_day, cur) + " a day" : (over ? moneyCents(-cents(c.remaining), cur) + " over" : money(c.remaining, cur) + " left") })
+          averaged ? el("span", { class: "amtc num", text: "≈ " + money(c.left_per_day, cur) + " a day" }) : null
         ]));
       });
-      panel.appendChild(el("section", { id: "flex-budgets" }, [
-        el("h3", { text: "Left in your budgets this month" }), leftList,
+      panel.appendChild(el("section", { id: "flex-budgets" }, fold("left-in-budgets", "Left in your budgets this month: " + plural(budgets.length, "budget", "budgets"), [
+        leftList,
         state.guide && budgets.some(function (c) { return c.spending_type === "flexible" && c.left_per_day; })
           ? el("p", { class: "note", style: "margin-top:6px", text: "Each “≈ … a day” is what is left ÷ " + plural(guideDays(month), "day", "days") + ", today included — an average, not a daily limit or a recommendation." })
           : null
-      ]));
+      ], state.guide || budgets.length <= 2)));
     }
 
-    if (day.day_kind !== "future") panel.appendChild(transactionsSection(month, day));
     return panel;
   }
 
@@ -2642,34 +3306,127 @@ button.mcell:focus-visible{outline:3px solid #6B73FF;outline-offset:1px}
         rows
       ]));
     }
+    var before = beforeStart(month);
+    if (before.length) {
+      var kept = before.reduce(function (sum, item) { return sum + cents(item.held.held); }, 0);
+      var list = el("ul", { class: "billrows" });
+      before.forEach(function (item) {
+        var one = item.days.length === 1;
+        list.appendChild(el("li", null, [
+          el("span", { class: "nm" }, [catIcon(item.held.category), el("span", { text: item.held.category_label })]),
+          el("span", { class: "amtc num", text: money(item.held.held, cur) }),
+          el("span", { class: "sub" }, [el("span", { text: beforeStartDays(item) + (item.later ? ", before it got its purchase dates: if " : ", before the plan began: if ") + (one ? "it was" : "they were") + " made, record " + (one ? "it" : "them") + "; if not, tell MITA which days are still ahead." })])
+        ]));
+      });
+      section.appendChild(el("details", { class: "before-start" }, [
+        el("summary", { text: (before.some(function (item) { return item.later; }) ? "Held for earlier purchase dates: " : "Held for dates before your plan began: ") + plural(before.length, "budget", "budgets") + ", " + moneyCents(kept, cur) }),
+        list
+      ]));
+    }
     return section;
   }
 
-  function transactionsSection(month, day) {
-    var section = el("section", null, el("h3", { text: "Expenses" }));
-    var entry = state.tx[monthKey(month)];
-    if (!entry || entry.status === "loading") {
-      section.appendChild(el("div", { class: "loading", "aria-busy": "true" }, [el("div", { class: "skel", style: "width:80%" }), el("div", { class: "skel", style: "width:60%" })]));
-      return section;
-    }
-    if (entry.status === "error") {
-      section.appendChild(el("p", { class: "note", text: "MITA could not list the expenses here. Ask ChatGPT: “What did I spend on " + shortDate.format(parseDate(day.date)) + "?”" }));
-      return section;
-    }
-    var items = entry.byDate[day.date] || [];
-    if (!items.length) {
-      section.appendChild(el("p", { class: "note", text: cents(day.spent) > 0 && entry.more ? "This month has more expenses than shown here; ask ChatGPT for this date." : "No expenses recorded." }));
-      return section;
-    }
-    var list = el("ul", { class: "rows" });
-    items.forEach(function (t) {
-      list.appendChild(el("li", null, [
-        el("span", { class: "who" }, [catIconOfCodes(t.category, [t.category]), el("span", null, [el("span", { style: "display:block", text: t.merchant || t.category_label }), t.merchant ? el("span", { class: "what", text: t.category_label }) : null])]),
-        el("span", { class: "amtc num", text: money(t.amount, t.currency || month.currency) })
-      ]));
+  // What was spent on, or is scheduled for, a date: one row per budget, each
+  // purchase once. A begun date names the expenses behind an amount; a bill's
+  // payment is under Bills; a bill or a purchase with nothing recorded is in
+  // its own list. A flexible budget appears only where something was spent
+  // from it: it has nothing scheduled on any date.
+  function linesOf(day, bills) {
+    var billKeys = bills.map(billKey);
+    var elsewhere = billKeys.concat((day.purchases || []).map(function (p) { return p.category; }));
+    return dayLines(day.date).filter(function (l) { return lineGroup(l.key) !== "set_aside"; }).map(function (l) {
+      return { key: l.key, plan: billKeys.indexOf(l.key) === -1 && cents(l.scheduled) > 0 ? l.scheduled : null, spent: Math.max(0, (cents(l.spent) || 0) - paidOn(day.date, l.key, bills)) };
+    }).filter(function (l) { return l.spent > 0 || elsewhere.indexOf(l.key) === -1; });
+  }
+  function dateLines(month, day, lines, single) {
+    var cur = month.currency;
+    var future = day.day_kind === "future";
+    var entry = future ? null : state.tx[monthKey(month)];
+    var legacy = false;
+    var rows = lines.map(function (l) {
+      var line = lineByKey(l.key), kind = lineKind(l.key);
+      var words = [];
+      if (kind === "legacy") legacy = true;
+      if (single && single[l.key]) words.push(expenseWords(single[l.key], cur));
+      if (!future && kind === "flexible") words.push("from its monthly budget");
+      else if (!future && kind !== "legacy" && l.plan) words.push("of " + money(l.plan, cur) + " planned");
+      words = words.filter(Boolean).join(" · ");
+      // the amount column holds amounts only; the words are under the name
+      return el("li", null, [
+        el("span", { class: "who" }, [catIcon(l.key), el("span", null, [
+          el("span", { style: "display:block", text: line ? line.category_label : l.key }),
+          words ? el("span", { class: "what", text: words }) : null
+        ])]),
+        el("span", { class: "amtc num" }, future ? "plan " + money(l.plan, cur) : moneyCents(l.spent, cur) + (kind === "legacy" && l.plan ? " / " + money(l.plan, cur) : ""))
+      ]);
     });
-    section.appendChild(list);
-    return section;
+    if (future) return rows.length ? el("section", null, [el("h3", { text: "Scheduled by category" }), el("ul", { class: "rows" }, rows)]) : null;
+    var all = entry && entry.status === "ready" ? entry.byDate[day.date] || [] : [];
+    var notes = [];
+    if (!(cents(day.spent) > 0)) notes.push(el("p", { class: "note", text: "No expenses recorded." }));
+    else if (entry && entry.status === "error") notes.push(el("p", { class: "note", text: "MITA could not list the expenses here. Ask ChatGPT: “What did I spend on " + shortDate.format(parseDate(day.date)) + "?”" }));
+    else if (entry && entry.more && !single) notes.push(el("p", { class: "note", text: "This month has more expenses than shown here; ask ChatGPT for this date." }));
+    else if (!single && all.length) {
+      // they do not add up line by line: both are said, the list folded
+      notes.push(fold("date-expenses", plural(all.length, "expense", "expenses") + " on this date", el("ul", { class: "rows" }, all.map(function (t) {
+        return el("li", null, [
+          el("span", { class: "who" }, [catIconOfCodes(t.category, [t.category]), el("span", null, [el("span", { style: "display:block", text: t.merchant || t.category_label }), t.merchant ? el("span", { class: "what", text: t.category_label }) : null])]),
+          el("span", { class: "amtc num", text: money(t.amount, t.currency || cur) })
+        ]);
+      })), false));
+    }
+    if (!rows.length && !notes.length) return null;
+    return el("section", { id: "recorded", "aria-busy": entry && entry.status === "loading" ? "true" : null }, [
+      rows.length ? el("h3", { text: legacy ? "Spent / planned by category" : "Recorded spending" }) : null,
+      rows.length ? el("ul", { class: "rows" }, rows) : null,
+      notes
+    ]);
+  }
+  // What of a line's spending on a date paid a bill: it is listed with it.
+  function paidOn(iso, key, bills) {
+    return bills.reduce(function (sum, bill) {
+      return sum + (billKey(bill) === key && (bill.paid_dates || []).indexOf(iso) !== -1 ? cents(bill.paid) || 0 : 0);
+    }, 0);
+  }
+  // The single expenses behind a date's amounts, by line — only when they add
+  // up to MITA's figures exactly. Otherwise null (more expenses than this chat
+  // loaded, another currency, one that fits no line): never a guess.
+  function expensesOf(month, day, lines, bills) {
+    var entry = state.tx[monthKey(month)];
+    if (!entry || entry.status !== "ready") return null;
+    var rest = (entry.byDate[day.date] || []).slice();
+    if (rest.some(function (t) { return t.currency && t.currency !== month.currency; })) return null;
+    var found = {};
+    var take = function (key, own, total) {
+      if (own.reduce(function (sum, t) { return sum + cents(t.amount); }, 0) !== total) return false;
+      found[key] = own;
+      rest = rest.filter(function (t) { return own.indexOf(t) === -1; });
+      return true;
+    };
+    var paid = bills.every(function (bill) {
+      var key = billKey(bill);
+      var total = Math.min(cents(spentOn(day.date, key)) || 0, paidOn(day.date, key, [bill]));
+      if (!(total > 0)) return true;
+      var own = rest.filter(function (t) { return t.category === bill.category || t.category === key; });
+      var exact = own.filter(function (t) { return cents(t.amount) === total; });
+      return exact.length < 2 && take(key + "@" + bill.date, exact.length ? exact : own, total);
+    });
+    var spent = paid && lines.every(function (l) {
+      if (!l.spent) return true;
+      var line = lineByKey(l.key);
+      return take(l.key, rest.filter(function (t) { return t.category === l.key || (line && t.category_label === line.category_label); }), l.spent);
+    });
+    return spent && !rest.length ? found : null;
+  }
+  // who a bill was paid to, when the expense names someone else than the bill
+  function paidTo(single, bill) {
+    var own = (single && single[billKey(bill) + "@" + bill.date]) || [];
+    var names = own.map(function (t) { return t.merchant; }).filter(function (name) { return name && name !== billName(bill); });
+    return names.length ? " · " + names.join(", ") : "";
+  }
+  function expenseWords(items, cur) {
+    if (items.length === 1) return items[0].merchant || "";
+    return items.map(function (t) { return (t.merchant ? t.merchant + " " : "") + money(t.amount, t.currency || cur); }).join(", ");
   }
 
   function breakdownBlock(month) {
@@ -2881,7 +3638,7 @@ button.mcell:focus-visible{outline:3px solid #6B73FF;outline-offset:1px}
     var cur = month.currency;
     var W = 1080, M = 60;
     var FONT = 'system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif';
-    var INK = "#0d0d0d", INK2 = "#55544f", INK3 = "#7e7d77", LINE = "#e6e5df", NAVY = "#193C57", YELLOW = "#FFD25F", TEAL = "#14B8A6", TEALINK = "#0B6E64", RED = "#d03b3b", CARD = "#f5f4f0";
+    var INK = "#0d0d0d", INK2 = "#55544f", INK3 = "#7e7d77", LINE = "#e6e5df", NAVY = "#193C57", YELLOW = "#FFD25F", TEAL = "#14B8A6", TEALINK = "#0B6E64", RED = "#d03b3b", CARD = "#f5f4f0", TINT_BG = "#E6EDF2", EDGE = "#dcdbd4";
     var GUIDE_INK = "#3D44B0", GUIDE_BG = "#E6E8FF";
     var FAM = { groceries: "#008300", dining: "#eb6834", transport: "#2a78d6", shopping: "#eda100", fun: "#e87ba4", health: "#1baf7a", home: "#6250d6", other: "#898781" };
     var planned = month.plan_status === "generated";
@@ -2952,10 +3709,10 @@ button.mcell:focus-visible{outline:3px solid #6B73FF;outline-offset:1px}
 
     // header
     var y = 24;
-    drawMark(c, M, y + 46, 0.5);
-    text("MITA", M + 48, y + 75, "800", 30, NAVY);
-    text("Financial calendar", M + 132, y + 75, "500", 25, INK2);
-    text("Generated " + generatedText(now, month.timezone), W - M, y + 75, "500", 20, INK3, "right");
+    // the lockup's baseline is the mark's bottom edge: the words sit on it
+    if (!drawLockup(c, M, y + 46, 0.5)) text("MITA", M, y + 81, "800", 34, NAVY);
+    text("Financial calendar", M + 146, y + 81, "500", 25, INK2);
+    text("Generated " + generatedText(now, month.timezone), W - M, y + 81, "500", 20, INK3, "right");
     text(monthTitle(month), M, y + 166, "800", 60, INK);
     text(planned ? "Plan and recorded spending · " + cur : "Recorded spending · no saved plan · " + cur, M, y + 206, "500", 24, INK2);
     y += headerH;
@@ -2965,7 +3722,7 @@ button.mcell:focus-visible{outline:3px solid #6B73FF;outline-offset:1px}
     tiles.forEach(function (tile, i) {
       var tx = M + (i % perRow) * (tileW + gap);
       var ty = y + Math.floor(i / perRow) * (tileH + gap);
-      c.fillStyle = tile[2] === "accent" ? YELLOW : CARD;
+      c.fillStyle = tile[2] === "accent" ? TINT_BG : CARD;
       rrect(tx, ty, tileW, tileH, 20);
       c.fill();
       text(tile[0], tx + 20, ty + 40, "600", 21, tile[2] === "accent" ? NAVY : INK2, "left", tileW - 40);
@@ -2986,10 +3743,10 @@ button.mcell:focus-visible{outline:3px solid #6B73FF;outline-offset:1px}
     var cols = 7;
     var cellW = (W - 2 * M - cellGap * (cols - 1)) / cols;
     weekdayHeaders(weekdayShort).forEach(function (name, i) {
-      text(name.toUpperCase(), M + i * (cellW + cellGap) + cellW / 2, y + 18, "700", 17, INK3, "center");
+      text(name, M + i * (cellW + cellGap) + cellW / 2, y + 18, "600", 18, INK2, "center");
     });
     var top = y + 34;
-    var BILL_DOT = { recorded: TEAL, overdue: RED, due_today: NAVY, upcoming: "#b07000", later: INK3 };
+    var BILL_DOT = { paid: TEAL, overdue: RED, due_today: NAVY, upcoming: INK2, later: INK3 };
     var billDates = {};
     month.bills.forEach(function (b) {
       var current = billDates[b.date];
@@ -3002,19 +3759,17 @@ button.mcell:focus-visible{outline:3px solid #6B73FF;outline-offset:1px}
       var future = day.day_kind === "future";
       var today = day.day_kind === "today";
       if (future) {
-        c.setLineDash([7, 6]);
-        c.strokeStyle = "#c9c8c1";
+        c.strokeStyle = EDGE;
         c.lineWidth = 2;
         rrect(cx + 1, cy + 1, cellW - 2, cellH - 2, 16);
         c.stroke();
-        c.setLineDash([]);
       } else {
         c.fillStyle = day.state === "over" ? "#fbeaea" : CARD;
         rrect(cx, cy, cellW, cellH, 16);
         c.fill();
       }
       if (today) {
-        c.strokeStyle = NAVY;
+        c.strokeStyle = YELLOW;
         c.lineWidth = 4;
         rrect(cx + 2, cy + 2, cellW - 4, cellH - 4, 15);
         c.stroke();
@@ -3032,9 +3787,11 @@ button.mcell:focus-visible{outline:3px solid #6B73FF;outline-offset:1px}
           c.fillStyle = "#e4e3dc";
           rrect(cx + 13, cy + cellH - 19, cellW - 26, 7, 3.5);
           c.fill();
-          c.fillStyle = day.state === "over" ? RED : TEAL;
-          rrect(cx + 13, cy + cellH - 19, Math.max(7, (cellW - 26) * ratio), 7, 3.5);
-          c.fill();
+          if (ratio > 0) {
+            c.fillStyle = day.state === "over" ? RED : TEAL;
+            rrect(cx + 13, cy + cellH - 19, Math.max(7, (cellW - 26) * ratio), 7, 3.5);
+            c.fill();
+          }
         }
         if (day.state === "over" && !today) {
           c.fillStyle = RED;
@@ -3076,7 +3833,7 @@ button.mcell:focus-visible{outline:3px solid #6B73FF;outline-offset:1px}
         var lx = M + (i % 2) * (colW + 40);
         var ly = y + 86 + Math.floor(i / 2) * 66;
         var setAside = line.group === "set_aside";
-        var color = setAside ? TEAL : FAM[familyOfCodes(line.category, line.category_codes)];
+        var color = setAside ? TEAL : FAM[familyOf(line.category)];
         c.fillStyle = color;
         c.beginPath();
         c.arc(lx + 8, ly - 7, 8, 0, Math.PI * 2);
@@ -3089,9 +3846,11 @@ button.mcell:focus-visible{outline:3px solid #6B73FF;outline-offset:1px}
           c.fillStyle = "#ebeae4";
           rrect(lx, ly + 13, colW, 8, 4);
           c.fill();
-          c.fillStyle = sp > p ? RED : color;
-          rrect(lx, ly + 13, Math.max(8, colW * r), 8, 4);
-          c.fill();
+          if (r > 0) {
+            c.fillStyle = sp > p ? RED : color;
+            rrect(lx, ly + 13, Math.max(8, colW * r), 8, 4);
+            c.fill();
+          }
         }
       });
       if (more > 0) text("+ " + plural(more, "more category", "more categories") + " in MITA", M, y + 86 + catRows * 66 + 4, "500", 19, INK3);
@@ -3104,12 +3863,10 @@ button.mcell:focus-visible{outline:3px solid #6B73FF;outline-offset:1px}
     rrect(M, ly2 - 18, 34, 22, 6);
     c.fill();
     text("Spent", M + 44, ly2, "500", 19, INK2);
-    c.setLineDash([6, 5]);
     c.strokeStyle = "#b3b2ab";
     c.lineWidth = 2;
     rrect(M + 128, ly2 - 17, 34, 20, 6);
     c.stroke();
-    c.setLineDash([]);
     text("Scheduled ahead", M + 172, ly2, "500", 19, INK2);
     c.fillStyle = RED;
     rrect(M + 372, ly2 - 14, 34, 14, 7);
@@ -3150,16 +3907,18 @@ button.mcell:focus-visible{outline:3px solid #6B73FF;outline-offset:1px}
     }
   }
 
-  // MITA's logomark (master vectors, Figma "Logo Variants" 2011:206), for the
-  // exported image only — never in the chat UI.
+  // MITA's logo (master vectors, Figma Brand Guidelines, "Logo Variants"
+  // 2011:206), for the exported image only — never in the chat UI.
   var MARK = [
     ["#6B73FF", "M53.8103 34.5945L58.6007 27.9983C61.2338 24.3741 59.9143 19.5591 55.6717 17.3092C51.4291 15.0593 45.7949 16.1862 43.1618 19.8104L38.3714 26.4066L53.8083 34.5925L53.8103 34.5945ZM55.6737 17.3112C59.9163 19.5611 65.5464 18.4401 68.1835 14.81L72.97 8.22177L57.5331 0.0359039L52.7426 6.63007C50.1095 10.2543 51.4331 15.0633 55.6757 17.3132L55.6737 17.3112Z"],
     ["#F44336", "M0 34.6284H8.67913C13.1077 34.6284 17.3583 30.7269 17.3583 25.9698C17.3583 30.7289 21.269 34.6284 26.0374 34.6284H34.7165V0H26.0374C21.267 0 17.3583 3.89945 17.3583 8.65859C17.3583 3.89945 13.4556 0 8.67913 0H0V34.6284ZM26.0314 17.3112C21.261 17.3112 17.3523 21.2126 17.3523 25.9698C17.3523 21.2106 13.4496 17.3112 8.67314 17.3112H26.0314Z"],
     ["#14B8A6", "M6.14731e-05 36.3637V53.6828H8.68319V71H26.0435V53.6828H8.68319C13.5296 53.6828 17.3663 49.7555 17.3663 44.9445C17.3663 49.7136 21.279 53.607 26.0495 53.607H34.7326V36.2799C23.1204 36.2799 11.6342 36.3617 0.00605949 36.3617H-0.00193787L6.14731e-05 36.3637Z"],
     ["#FFD25F", "M55.6837 62.2477V70.8903H72.9999V62.2477C72.9999 57.4985 69.1052 53.605 64.3368 53.605C69.0972 53.605 72.9999 49.7195 72.9999 44.9624V36.3278H47.0205C42.2601 36.3278 38.3574 40.2212 38.3574 44.9704V70.8883H47.0205C51.781 70.8883 55.6837 66.9948 55.6837 62.2457V62.2477ZM47.0205 53.605C51.781 53.605 55.6837 49.7195 55.6837 44.9624C55.6837 49.7116 59.5784 53.605 64.3468 53.605C59.5864 53.605 55.6837 57.4985 55.6837 62.2477C55.6837 57.4985 51.781 53.605 47.0205 53.605Z"]
   ];
-  function drawMark(c, x, y, scale) {
-    if (typeof Path2D !== "function") return;
+  var WORDMARK = "M6.33299e-07 56.595V1.155H9.394L27.72 37.961L46.046 1.155H55.44V56.595H45.661V23.485L29.568 56.595H25.872L9.779 23.485V56.595H6.33299e-07ZM65.4771 9.24V1.19209e-07H75.9491V9.24H65.4771ZM65.4771 56.595V15.015H75.9491V56.595H65.4771ZM110.899 56.595C108.025 57.134 105.201 57.365 102.429 57.288C99.6829 57.2367 97.2189 56.7618 95.0372 55.8635C92.8812 54.9395 91.2386 53.4637 90.1092 51.436C89.0826 49.5367 88.5436 47.6117 88.4922 45.661C88.4409 43.6847 88.4152 41.4517 88.4152 38.962V3.465H98.8872V38.346C98.8872 39.963 98.9001 41.426 98.9257 42.735C98.9771 44.0183 99.2466 45.045 99.7342 45.815C100.658 47.278 102.134 48.0737 104.162 48.202C106.189 48.3303 108.435 48.2277 110.899 47.894V56.595ZM81.3312 23.1V15.015H110.899V23.1H81.3312ZM130.175 57.75C127.198 57.75 124.67 57.1853 122.591 56.056C120.537 54.901 118.972 53.3738 117.894 51.4745C116.841 49.5495 116.315 47.432 116.315 45.122C116.315 43.197 116.61 41.4388 117.201 39.8475C117.791 38.2562 118.741 36.8573 120.05 35.651C121.384 34.419 123.168 33.3923 125.401 32.571C126.941 32.0063 128.776 31.5058 130.907 31.0695C133.037 30.6332 135.45 30.2225 138.145 29.8375C140.84 29.4268 143.804 28.9777 147.038 28.49L143.265 30.569C143.265 28.105 142.675 26.2955 141.494 25.1405C140.313 23.9855 138.337 23.408 135.565 23.408C134.025 23.408 132.421 23.7802 130.753 24.5245C129.084 25.2688 127.916 26.5907 127.249 28.49L117.778 25.487C118.83 22.0477 120.807 19.25 123.707 17.094C126.607 14.938 130.56 13.86 135.565 13.86C139.235 13.86 142.495 14.4247 145.344 15.554C148.193 16.6833 150.349 18.634 151.812 21.406C152.633 22.946 153.121 24.486 153.275 26.026C153.429 27.566 153.506 29.2857 153.506 31.185V56.595H144.343V48.048L145.652 49.819C143.624 52.6167 141.43 54.6443 139.069 55.902C136.733 57.134 133.768 57.75 130.175 57.75ZM132.408 49.511C134.333 49.511 135.95 49.1773 137.259 48.51C138.594 47.817 139.646 47.0342 140.416 46.1615C141.212 45.2888 141.751 44.5573 142.033 43.967C142.572 42.8377 142.88 41.5287 142.957 40.04C143.06 38.5257 143.111 37.268 143.111 36.267L146.191 37.037C143.085 37.5503 140.57 37.9867 138.645 38.346C136.72 38.6797 135.167 38.9877 133.987 39.27C132.806 39.5523 131.766 39.8603 130.868 40.194C129.841 40.6047 129.007 41.0538 128.366 41.5415C127.75 42.0035 127.288 42.5168 126.98 43.0815C126.697 43.6462 126.556 44.275 126.556 44.968C126.556 45.9177 126.787 46.739 127.249 47.432C127.737 48.0993 128.417 48.6127 129.29 48.972C130.162 49.3313 131.202 49.511 132.408 49.511Z";
+  // The lockup at the master's spacing: the word's glyphs at +92.39 / +14.4.
+  function drawLockup(c, x, y, scale) {
+    if (typeof Path2D !== "function") return false;
     c.save();
     c.translate(x, y);
     c.scale(scale, scale);
@@ -3167,7 +3926,11 @@ button.mcell:focus-visible{outline:3px solid #6B73FF;outline-offset:1px}
       c.fillStyle = part[0];
       c.fill(new Path2D(part[1]));
     });
+    c.translate(92.39, 14.4);
+    c.fillStyle = "#193C57";
+    c.fill(new Path2D(WORDMARK));
     c.restore();
+    return true;
   }
 
   // ---------------------------------------------------------------------

@@ -152,7 +152,8 @@ async def test_the_month_summary_is_exact_and_adds_up_to_the_plan(mcp, seed):
         "total_remaining": "685.00",
         "savings_set_aside": "300.00",
         "left_to_spend": "175.00",  # 685.00 - 300.00 - 210.00
-        "average_per_day": "14.58",  # 175.00 / 12
+        # an average a day only when asked (owner brief 2026-12-20, §1)
+        "average_per_day": None,
         "days_elapsed": 19,
         "days_remaining": 12,
         # utilities 120 + insurance 60 (planned, not recorded) + internet 30
@@ -169,6 +170,12 @@ async def test_the_month_summary_is_exact_and_adds_up_to_the_plan(mcp, seed):
         "flexible_per_day_rounded": None,
         "flexible_per_day_capped": None,
     }
+    asked = structured(
+        await mcp.at(NOW).call(
+            mcp.token(user), "get_calendar_month", {"include_averages": True}
+        )
+    )
+    assert asked["summary"]["average_per_day"] == "14.58"  # 175.00 / 12
     s = out["summary"]
     assert D(s["commitments_planned"]) + D(s["set_aside_planned"]) + D(
         s["everyday_planned"]
@@ -337,7 +344,17 @@ async def test_the_calendar_reports_the_same_figures_as_status_and_forecast(mcp,
     user = await seed_month(seed)
     token = mcp.token(user)
     at = mcp.at(NOW)
-    cal = structured(await at.call(token, "get_calendar_month"))
+    # the average a day is analytics, compared here on request (owner brief
+    # 2026-12-20, §1); the default read leaves it out
+    assert (
+        structured(await at.call(token, "get_calendar_month"))["summary"][
+            "average_per_day"
+        ]
+        is None
+    )
+    cal = structured(
+        await at.call(token, "get_calendar_month", {"include_averages": True})
+    )
     status = structured(await at.call(token, "get_budget_status"))
     forecast = structured(await at.call(token, "get_budget_forecast"))
     summary = cal["summary"]
@@ -402,7 +419,11 @@ async def test_past_and_future_months(mcp, seed):
     )
     token = mcp.token(user)
     nov = structured(
-        await mcp.at(NOW).call(token, "get_calendar_month", {"year": 2026, "month": 11})
+        await mcp.at(NOW).call(
+            token,
+            "get_calendar_month",
+            {"year": 2026, "month": 11, "include_averages": True},
+        )
     )
     assert nov["month_position"] == "future"
     assert all(d["day_kind"] == "future" and d["spent"] is None for d in nov["days"])
@@ -470,10 +491,17 @@ async def test_show_returns_a_short_view_for_the_model_and_the_month_for_the_com
     )
     view = structured(result)
     assert (view["year"], view["month"], view["category"]) == (2026, 10, "groceries")
-    assert view["summary"]["average_per_day"] == "14.58"
+    # no average a day for the model (owner brief 2026-12-20, §1)
+    assert view["summary"]["average_per_day"] is None
     text = result.content[0].text
     assert text == view["shown"]
-    assert text.startswith("MITA's calendar for October 2026 is on screen (EUR).")
+    # MITA cannot see whether the host drew it: never "on screen"
+    assert text.startswith(
+        "MITA sent its calendar for October 2026 (EUR) to the chat. If it does "
+        "not appear, show it again or read get_calendar_month; showing it never "
+        "saves anything."
+    )
+    assert "on screen" not in text
     assert (
         "Plan 1655.00, spent 970.00, left 685.00 (300.00 set aside for savings "
         "and 210.00 held for bills not paid yet)." in text
@@ -488,7 +516,12 @@ async def test_show_returns_a_short_view_for_the_model_and_the_month_for_the_com
     payload = result.meta["mita/calendar"]
     assert result.meta["mita/view"] == {"focus_date": None, "category": "groceries"}
     month = payload["month"]
-    assert month["summary"] == view["summary"]
+    # the component also gets the averages, for its Daily average switch
+    # (off by default); otherwise the model's summary
+    assert month["summary"]["average_per_day"] == "14.58"
+    assert {k: v for k, v in month["summary"].items() if "per_day" not in k} == {
+        k: v for k, v in view["summary"].items() if "per_day" not in k
+    }
     assert len(month["days"]) == 31
     assert payload["day_lines"]["2026-10-01"] == [
         ["rent", "850.00", "850.00"],
@@ -569,6 +602,38 @@ async def test_the_component_is_an_mcp_app_resource_that_loads_nothing(
     assert "Do not repeat every figure" in meta["openai/widgetDescription"]
 
 
+async def test_earlier_component_addresses_serve_the_current_component(
+    make_service, seed
+):
+    """A host that has not refreshed MITA's tool definitions still asks for
+    the template an earlier release named (v8 since 2026-12-21, v7, v5 before):
+    it gets the current component, which reads the payload every tool call
+    returns now. No tool points at an earlier address (owner brief
+    2026-12-19, §4; OpenAI: keep each published UI resource URI working)."""
+    from app.mcp.ui import LEGACY_CALENDAR_URIS
+
+    user = await seed.user()
+    service = make_service(make_settings())
+    async with started(service):
+        async with mcp_client(service, mint_token(service, user)) as client:
+            listed = {str(r.uri) for r in (await client.list_resources()).resources}
+            current = (await client.read_resource(CALENDAR_URI)).contents[0]
+            for uri in LEGACY_CALENDAR_URIS:
+                assert uri in listed, uri
+                (old,) = (await client.read_resource(uri)).contents
+                assert old.mime_type == "text/html;profile=mcp-app"
+                assert old.text == current.text == calendar_html()
+                assert old.meta == current.meta
+            tools = (await client.list_tools()).tools
+    assert set(LEGACY_CALENDAR_URIS) == {
+        "ui://mita/financial-calendar-v8.html",
+        "ui://mita/financial-calendar-v7.html",
+        "ui://mita/financial-calendar-v5.html",
+    }
+    pointed = {(t.meta or {}).get("ui", {}).get("resourceUri") for t in tools} - {None}
+    assert pointed == {CALENDAR_URI}
+
+
 async def test_a_dedicated_widget_origin_is_declared_when_configured(
     make_service, seed
 ):
@@ -624,7 +689,17 @@ def test_the_component_uses_outlined_category_icons_not_colour_dots():
     UI guidelines), no PLAN label repeated in the date cells."""
     html = calendar_html()
     assert "function dot(" not in html and "--fam-groceries" not in html
-    for name in ("cart", "cup", "car", "bag", "ticket", "heart", "home", "tag"):
+    for name in (
+        "basket",
+        "cup",
+        "car",
+        "pump",
+        "bag",
+        "ticket",
+        "heart",
+        "home",
+        "tag",
+    ):
         assert f'    {name}: "M' in html, name
     assert '"pl", text: "plan"' not in html and 'text("PLAN"' not in html
 
@@ -732,9 +807,11 @@ def test_every_line_has_one_group(category, group):
     assert line.group == group
 
 
-def test_the_exported_image_uses_the_master_logomark():
-    """The image carries MITA's mark; the paths are the Figma master vectors
-    the sign-in page uses, never a redraw (brand rule: master files only)."""
+def test_the_exported_image_uses_the_master_logo():
+    """The image carries MITA's logo — the mark and, since v9, the wordmark
+    beside it (it was the word MITA in the page's own font) — and the paths
+    are the Figma master vectors the sign-in page uses, never a redraw (brand
+    rule: master files only)."""
     import re as _re
 
     from app.mcp.auth import pages
@@ -743,8 +820,17 @@ def test_the_exported_image_uses_the_master_logomark():
         r'<path fill="(#[0-9A-F]{6})" d="([^"]+)"/>',
         pages._MARK_PATHS[0] + "".join(pages._MARK_PATHS[1:]),
     )
-    widget = _re.findall(r'\["(#[0-9A-F]{6})", "(M[^"]+)"\]', calendar_html())
+    html = calendar_html()
+    widget = _re.findall(r'\["(#[0-9A-F]{6})", "(M[^"]+)"\]', html)
     assert widget == master and len(master) == 4
+    (ink, word) = _re.fullmatch(
+        r'<path fill="(#[0-9A-F]{6})" d="([^"]+)"/>', pages._WORDMARK_PATH
+    ).groups()
+    assert _re.findall(r'var WORDMARK = "([^"]+)";', html) == [word]
+    # at the master lockup's spacing and in its own ink (pages.logo_lockup)
+    assert "translate(92.39 14.4)" in pages.logo_lockup()
+    assert "c.translate(92.39, 14.4);" in html
+    assert f'c.fillStyle = "{ink}";\n    c.fill(new Path2D(WORDMARK));' in html
 
 
 def test_a_payment_counts_from_its_first_date_never_the_month_before():

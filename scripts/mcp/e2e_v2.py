@@ -284,7 +284,8 @@ async def run(base: str, database_url: Optional[str]) -> None:
             before = await s.call("get_budget_status")
             check("the preview saved nothing", before["plan_status"] == "not_generated")
             saved = await s.call(
-                "save_monthly_budget", {"draft_token": preview["draft_token"]}
+                "save_monthly_budget",
+                {"draft_token": preview["draft_token"], "preliminary_confirmed": True},
             )
             check(
                 "reviewed plan saved",
@@ -310,7 +311,8 @@ async def run(base: str, database_url: Optional[str]) -> None:
                 set_lines.get("my:Cigarettes") == ("40.00", "set_by_you"),
             )
             kept = await s.call(
-                "save_monthly_budget", {"draft_token": mine["draft_token"]}
+                "save_monthly_budget",
+                {"draft_token": mine["draft_token"], "preliminary_confirmed": True},
             )
             check(
                 "own budget line saved",
@@ -413,7 +415,10 @@ async def run(base: str, database_url: Optional[str]) -> None:
             check("forged ref is refused", forged.is_error)
             tampered = await s.call(
                 "save_monthly_budget",
-                {"draft_token": preview["draft_token"][:-3] + "AAA"},
+                {
+                    "draft_token": preview["draft_token"][:-3] + "AAA",
+                    "preliminary_confirmed": True,
+                },
                 ok=False,
             )
             check("tampered draft is refused", tampered.is_error)

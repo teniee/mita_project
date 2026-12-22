@@ -12,12 +12,14 @@ from sqlalchemy import (
     Boolean,
     CheckConstraint,
     Column,
+    Date,
     DateTime,
     ForeignKey,
     Numeric,
     SmallInteger,
     String,
     Text,
+    UniqueConstraint,
 )
 from sqlalchemy.dialects.postgresql import JSONB, UUID
 
@@ -105,6 +107,96 @@ class McpUserProfile(Base):
     pay_frequency = Column(String(20), nullable=True)
     pay_days = Column(JSONB, nullable=False, default=list)
     minimum_monthly_income = Column(Numeric(12, 2), nullable=True)
+    # 0047 (owner brief 2026-12-18, §6): the US state the user lives and
+    # spends in (ISO 3166-2, DC included, never a territory, never guessed
+    # from a timezone or currency), and — optional, only for comparing with
+    # the state's Census income distribution — the WHOLE household's yearly
+    # income before tax in USD of ``household_gross_income_year``: one amount
+    # (max NULL) or a range. Never the budget's income (that is the net
+    # monthly income on ``users``).
+    us_state = Column(String(5), nullable=True)
+    household_gross_income_min = Column(Numeric(14, 2), nullable=True)
+    household_gross_income_max = Column(Numeric(14, 2), nullable=True)
+    household_gross_income_year = Column(SmallInteger, nullable=True)
+    created_at = Column(DateTime(timezone=True), nullable=False, default=_now)
+    updated_at = Column(
+        DateTime(timezone=True), nullable=False, default=_now, onupdate=_now
+    )
+
+
+class McpObligationReview(Base):
+    """What the user said about one saved payment (migration 0047): one row
+    per decision, never the conversation. ``action``: stated / confirmed /
+    corrected (wrong from the start, changed in place) / changed (from a
+    date: the row ends, ``successor_id`` starts) / not_mine (cancelled) /
+    stopped (``ends_on``) / undone (``undoes_id``; the undone row gets
+    ``undone_at``). ``before`` / ``after`` are the row's own columns, so an
+    undo restores them exactly. Reliability is derived from the latest row
+    that is not undone; no row = unconfirmed. Cascades with the user and
+    with the saved payment."""
+
+    __tablename__ = "mcp_obligation_reviews"
+    __table_args__ = (
+        CheckConstraint(
+            "action IN ('stated', 'confirmed', 'corrected', 'changed', "
+            "'not_mine', 'stopped', 'undone')",
+            name="ck_mcp_obligation_reviews_action",
+        ),
+    )
+
+    id = Column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    user_id = Column(
+        UUID(as_uuid=True), ForeignKey("users.id", ondelete="CASCADE"), nullable=False
+    )
+    scheduled_expense_id = Column(
+        UUID(as_uuid=True),
+        ForeignKey("scheduled_expenses.id", ondelete="CASCADE"),
+        nullable=False,
+    )
+    action = Column(String(16), nullable=False)
+    source = Column(String(32), nullable=False)
+    effective_from = Column(Date, nullable=True)
+    before = Column(JSONB, nullable=True)
+    after = Column(JSONB, nullable=True)
+    successor_id = Column(UUID(as_uuid=True), nullable=True)
+    undoes_id = Column(
+        UUID(as_uuid=True),
+        ForeignKey("mcp_obligation_reviews.id", ondelete="CASCADE"),
+        nullable=True,
+    )
+    undone_at = Column(DateTime(timezone=True), nullable=True)
+    created_at = Column(DateTime(timezone=True), nullable=False, default=_now)
+
+
+class McpWindowDecision(Base):
+    """The user's answer to MITA's proposed windows for one line of one month
+    (migration 0047): accepted / changed (``windows``: their own) / rejected
+    (never proposed again for that month) / limit_only ("no dates, only a
+    limit"). One row per user, month and line; a new answer replaces it."""
+
+    __tablename__ = "mcp_window_decisions"
+    __table_args__ = (
+        CheckConstraint(
+            "decision IN ('accepted', 'changed', 'rejected', 'limit_only')",
+            name="ck_mcp_window_decisions_decision",
+        ),
+        CheckConstraint(
+            "EXTRACT(DAY FROM month) = 1", name="ck_mcp_window_decisions_month"
+        ),
+        UniqueConstraint(
+            "user_id", "month", "line", name="uq_mcp_window_decisions_line"
+        ),
+    )
+
+    id = Column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    user_id = Column(
+        UUID(as_uuid=True), ForeignKey("users.id", ondelete="CASCADE"), nullable=False
+    )
+    month = Column(Date, nullable=False)
+    line = Column(String(140), nullable=False)
+    decision = Column(String(16), nullable=False)
+    windows = Column(JSONB, nullable=False, default=list)
+    plan_revision = Column(String(64), nullable=True)
     created_at = Column(DateTime(timezone=True), nullable=False, default=_now)
     updated_at = Column(
         DateTime(timezone=True), nullable=False, default=_now, onupdate=_now

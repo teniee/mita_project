@@ -1,0 +1,3945 @@
+{
+  "schema": "MITA_US_reference_qa_v1",
+  "as_of": "2026-12-18",
+  "period": 2025,
+  "scope": "US 50 states and DC. Annual USD unless otherwise labelled. QA and ingestion cross-check, not user data. Check primary releases, uncertainty and reuse terms before production. No observed state-by-quintile spending or payment dates are claimed.",
+  "sources": {
+    "annual_mean_wage_may2025": {
+      "series": "BLS OEWS May 2025, all occupations, workplace. Not household income or take-home pay.",
+      "access": "https://comparethedata.com/rankings/average-salary-by-state/",
+      "official": "https://www.bls.gov/oes/current/oessrcst.htm"
+    },
+    "hh_median_2025": {
+      "series": "ACS 2025 1-year, Appendix, p.8. hh_median_moe90 is the 90% margin of error in dollars. Median checked against DP03 extract in all 51 areas.",
+      "access": "https://www2.census.gov/library/publications/2026/demo/acsbr-028.pdf"
+    },
+    "hh_mean_and_share": {
+      "series": "ACS 1-year DP03 households, pre-tax money income. DP03_0062E median, DP03_0063E mean. Shares may not sum to exactly 100 due to rounding.",
+      "access": "https://quadranac.com/tables/us-household-income-distribution/",
+      "official": "https://api.census.gov/data/2025/acs/acs1/profile/groups/DP03.html"
+    },
+    "hh_quintile_upper_limits_2025": {
+      "series": "ACS 1-year B19080_001E through _004E, inclusive upper bounds P20 P40 P60 P80. Separate from national CE. MOEs for cutoffs not in this reference.",
+      "access": "https://quadranac.com/tables/us-income-quintiles/",
+      "official": "https://api.census.gov/data/2025/acs/acs1/groups/B19080.html"
+    },
+    "pce_per_capita_2025": {
+      "series": "BEA SAPCE2 per resident, current USD. Includes third party expenditures. Components overlap totals and are not an exhaustive partition.",
+      "access": "https://quadranac.com/tables/us-consumer-spending/",
+      "official": "https://www.bea.gov/data/consumer-spending/state"
+    },
+    "rpp_2025": {
+      "series": "BEA SARPP via FRED, US all-items=100. Series by state postal abbreviation plus suffix. Compare like series.",
+      "access": "https://fred.stlouisfed.org/series/{state}{suffix}",
+      "suffix": [
+        "RPPALL",
+        "RPPGOOD",
+        "RPPSERVERENT"
+      ],
+      "official": "https://www.bea.gov/news/2026/real-personal-consumption-expenditures-state-and-real-personal-income-state-2025"
+    },
+    "ce": {
+      "series": "BLS Consumer Expenditure Surveys 2025, national annual means by pre-tax consumer-unit income quintile Q1..Q5, including non-buyers. Components overlap aggregates. 2025 weights adjusted for missed collection in Oct-Nov. Do not equate state household quintiles to national CE groups.",
+      "access": "https://fred.stlouisfed.org/series/CXU{item}LB010{n}M",
+      "n_for_Q1_to_Q5": [
+        2,
+        3,
+        4,
+        5,
+        6
+      ],
+      "official": "https://www.bls.gov/cex/tables/calendar-year/mean-item-share-average-standard-error.htm",
+      "totals": "https://www.bls.gov/news.release/cesan.nr0.htm",
+      "item_codebook": "https://download.bls.gov/pub/time.series/cx/cx.item",
+      "missing": "GASFUEL monthly planning requires latest direct CE item, not retired GASOIL or TRANS. National all-unit mean GASFUEL 2503 USD per year. No quintile figures supplied for this item."
+    }
+  },
+  "fields": {
+    "hh_share_pct_2025": "10 bins by inclusive lower bound in USD, first bin also contains negative incomes",
+    "hh_share_lower_bounds": [
+      null,
+      10000,
+      15000,
+      25000,
+      35000,
+      50000,
+      75000,
+      100000,
+      150000,
+      200000
+    ],
+    "pce_per_capita_2025": [
+      "total",
+      "goods",
+      "services",
+      "housing_utilities",
+      "health_care",
+      "food_beverages_off_premises",
+      "food_services_accommodation",
+      "gasoline_other_energy_goods"
+    ],
+    "rpp_2025": [
+      "all",
+      "goods",
+      "housing_rents"
+    ],
+    "hh_quintile_upper_limits_2025": [
+      "P20",
+      "P40",
+      "P60",
+      "P80"
+    ],
+    "ce_items": {
+      "500110": "vehicle insurance",
+      "FOODHOME": "food at home",
+      "FOODAWAY": "food away from home",
+      "HOUSING": "housing",
+      "RNTDWELL": "rented dwellings",
+      "UTILS": "utilities, fuels, public services",
+      "APPAREL": "apparel and services",
+      "TRANS": "transportation",
+      "PUBTRANS": "public and other transportation",
+      "CAREPAIR": "vehicle maintenance and repairs",
+      "HEALTH": "healthcare",
+      "HLTHINSR": "health insurance",
+      "ENTRTAIN": "entertainment",
+      "PERSCARE": "personal care products and services",
+      "EDUCATN": "education"
+    }
+  },
+  "national": {
+    "hh_mean_2025": 118739,
+    "hh_median_2025": 84780,
+    "hh_median_moe90": 215,
+    "hh_quintile_upper_limits_2025": [
+      35046,
+      66788,
+      105373,
+      169893
+    ],
+    "pce_per_capita_2025": [
+      61062,
+      18986,
+      42076,
+      11159,
+      10442,
+      4459,
+      4377,
+      1225
+    ],
+    "ce_mean_pretax_income_by_q": [
+      18125,
+      46080,
+      78584,
+      126349,
+      286188
+    ],
+    "ce_mean_expenses_by_q": [
+      37935,
+      51405,
+      68983,
+      92250,
+      159512
+    ],
+    "ce_annual_mean_by_q": {
+      "500110": [
+        1011,
+        1758,
+        2199,
+        2661,
+        3147
+      ],
+      "FOODHOME": [
+        3600,
+        5079,
+        6002,
+        7504,
+        10308
+      ],
+      "FOODAWAY": [
+        1556,
+        2389,
+        3699,
+        4999,
+        8108
+      ],
+      "HOUSING": [
+        16184,
+        20232,
+        24487,
+        29815,
+        48373
+      ],
+      "RNTDWELL": [
+        6306,
+        6707,
+        7290,
+        6039,
+        5008
+      ],
+      "UTILS": [
+        3134,
+        4308,
+        4797,
+        5630,
+        6807
+      ],
+      "APPAREL": [
+        825,
+        1153,
+        1541,
+        2289,
+        4262
+      ],
+      "TRANS": [
+        5802,
+        8073,
+        12265,
+        16203,
+        25206
+      ],
+      "PUBTRANS": [
+        485,
+        553,
+        770,
+        1130,
+        3067
+      ],
+      "CAREPAIR": [
+        565,
+        868,
+        1118,
+        1426,
+        2237
+      ],
+      "HEALTH": [
+        3949,
+        4994,
+        6099,
+        7429,
+        9910
+      ],
+      "HLTHINSR": [
+        2600,
+        3466,
+        4177,
+        5027,
+        6301
+      ],
+      "ENTRTAIN": [
+        1635,
+        2121,
+        2743,
+        4677,
+        9282
+      ],
+      "PERSCARE": [
+        414,
+        604,
+        810,
+        1136,
+        1978
+      ],
+      "EDUCATN": [
+        812,
+        518,
+        930,
+        857,
+        4803
+      ]
+    },
+    "ce_all_units_annual_means_selected": {
+      "FOODHOME": 6491,
+      "FOODAWAY": 4142,
+      "HOUSING": 27790,
+      "RNTDWELL": 6272,
+      "UTILS": 4931,
+      "APPAREL": 2010,
+      "TRANS": 13492,
+      "PUBTRANS": 1199,
+      "HEALTH": 6470,
+      "HLTHINSR": 4310,
+      "ENTRTAIN": 4084,
+      "PERSCARE": 986,
+      "EDUCATN": 1583,
+      "GASFUEL": 2503
+    }
+  },
+  "areas": [
+    {
+      "state": "AL",
+      "fips": "01",
+      "name": "Alabama",
+      "annual_mean_wage_may2025": 57500,
+      "hh_median_2025": 67663,
+      "hh_median_moe90": 1147,
+      "hh_mean_2025": 93680,
+      "hh_quintile_upper_limits_2025": [
+        26304,
+        52971,
+        85619,
+        137380
+      ],
+      "pce_per_capita_2025": [
+        48725,
+        17368,
+        31357,
+        8697,
+        8408,
+        4019,
+        3486,
+        1371
+      ],
+      "rpp_2025": [
+        89.875,
+        95.991,
+        61.889
+      ],
+      "hh_share_pct_2025": [
+        6.7,
+        4.2,
+        8,
+        7.6,
+        11.2,
+        16.3,
+        13,
+        16,
+        8,
+        9
+      ]
+    },
+    {
+      "state": "AK",
+      "fips": "02",
+      "name": "Alaska",
+      "annual_mean_wage_may2025": 74720,
+      "hh_median_2025": 95220,
+      "hh_median_moe90": 4301,
+      "hh_mean_2025": 123513,
+      "hh_quintile_upper_limits_2025": [
+        41472,
+        75389,
+        116404,
+        178985
+      ],
+      "pce_per_capita_2025": [
+        70227,
+        19186,
+        51041,
+        10211,
+        15425,
+        4944,
+        5553,
+        956
+      ],
+      "rpp_2025": [
+        104.044,
+        111.862,
+        94.272
+      ],
+      "hh_share_pct_2025": [
+        3.6,
+        2,
+        4.9,
+        6.3,
+        8.4,
+        14.7,
+        12.2,
+        19.2,
+        12.3,
+        16.5
+      ]
+    },
+    {
+      "state": "AZ",
+      "fips": "04",
+      "name": "Arizona",
+      "annual_mean_wage_may2025": 67620,
+      "hh_median_2025": 82940,
+      "hh_median_moe90": 1117,
+      "hh_mean_2025": 112418,
+      "hh_quintile_upper_limits_2025": [
+        36269,
+        66348,
+        101889,
+        158237
+      ],
+      "pce_per_capita_2025": [
+        58361,
+        18829,
+        39532,
+        12041,
+        9228,
+        4012,
+        4420,
+        1195
+      ],
+      "rpp_2025": [
+        101.328,
+        95.672,
+        106.739
+      ],
+      "hh_share_pct_2025": [
+        5.3,
+        2.5,
+        5.5,
+        5.8,
+        9.4,
+        16.6,
+        13.5,
+        19,
+        9.7,
+        12.6
+      ]
+    },
+    {
+      "state": "AR",
+      "fips": "05",
+      "name": "Arkansas",
+      "annual_mean_wage_may2025": 54890,
+      "hh_median_2025": 65588,
+      "hh_median_moe90": 976,
+      "hh_mean_2025": 91494,
+      "hh_quintile_upper_limits_2025": [
+        26850,
+        51722,
+        81452,
+        128710
+      ],
+      "pce_per_capita_2025": [
+        48180,
+        16401,
+        31780,
+        7813,
+        9022,
+        3780,
+        3099,
+        1530
+      ],
+      "rpp_2025": [
+        86.075,
+        91.77,
+        58.213
+      ],
+      "hh_share_pct_2025": [
+        6.3,
+        3.9,
+        8,
+        8.7,
+        11.6,
+        17.6,
+        13.2,
+        15.4,
+        7,
+        8.1
+      ]
+    },
+    {
+      "state": "CA",
+      "fips": "06",
+      "name": "California",
+      "annual_mean_wage_may2025": 80690,
+      "hh_median_2025": 102159,
+      "hh_median_moe90": 390,
+      "hh_mean_2025": 145074,
+      "hh_quintile_upper_limits_2025": [
+        40559,
+        80662,
+        128661,
+        208169
+      ],
+      "pce_per_capita_2025": [
+        70076,
+        19577,
+        50499,
+        13333,
+        11681,
+        4961,
+        5623,
+        1139
+      ],
+      "rpp_2025": [
+        111.341,
+        104.619,
+        153.761
+      ],
+      "hh_share_pct_2025": [
+        4.9,
+        2.8,
+        4.8,
+        4.7,
+        7.5,
+        12.7,
+        11.3,
+        17.9,
+        11.8,
+        21.7
+      ]
+    },
+    {
+      "state": "CO",
+      "fips": "08",
+      "name": "Colorado",
+      "annual_mean_wage_may2025": 77190,
+      "hh_median_2025": 99729,
+      "hh_median_moe90": 1273,
+      "hh_mean_2025": 133853,
+      "hh_quintile_upper_limits_2025": [
+        42714,
+        79823,
+        122777,
+        193702
+      ],
+      "pce_per_capita_2025": [
+        68438,
+        21384,
+        47054,
+        13993,
+        9528,
+        4967,
+        5567,
+        1277
+      ],
+      "rpp_2025": [
+        103.554,
+        100.787,
+        127.38
+      ],
+      "hh_share_pct_2025": [
+        4.5,
+        2.4,
+        4.1,
+        4.6,
+        7.9,
+        13.9,
+        12.7,
+        18.9,
+        12.2,
+        18.8
+      ]
+    },
+    {
+      "state": "CT",
+      "fips": "09",
+      "name": "Connecticut",
+      "annual_mean_wage_may2025": 77420,
+      "hh_median_2025": 100056,
+      "hh_median_moe90": 1570,
+      "hh_mean_2025": 144426,
+      "hh_quintile_upper_limits_2025": [
+        41083,
+        78219,
+        125616,
+        202149
+      ],
+      "pce_per_capita_2025": [
+        70377,
+        19924,
+        50452,
+        12893,
+        11448,
+        4529,
+        4384,
+        966
+      ],
+      "rpp_2025": [
+        104.062,
+        100.401,
+        117.515
+      ],
+      "hh_share_pct_2025": [
+        4.4,
+        2.5,
+        4.8,
+        5.3,
+        8,
+        13.6,
+        11.5,
+        18,
+        11.5,
+        20.5
+      ]
+    },
+    {
+      "state": "DE",
+      "fips": "10",
+      "name": "Delaware",
+      "annual_mean_wage_may2025": 69880,
+      "hh_median_2025": 92520,
+      "hh_median_moe90": 3776,
+      "hh_mean_2025": 119079,
+      "hh_quintile_upper_limits_2025": [
+        40026,
+        72294,
+        114594,
+        174092
+      ],
+      "pce_per_capita_2025": [
+        63664,
+        18837,
+        44827,
+        12029,
+        13006,
+        4310,
+        4521,
+        1458
+      ],
+      "rpp_2025": [
+        98.269,
+        96.617,
+        101.945
+      ],
+      "hh_share_pct_2025": [
+        4,
+        2.8,
+        5.1,
+        5.3,
+        8.7,
+        15.6,
+        11.8,
+        19.1,
+        12.8,
+        14.7
+      ]
+    },
+    {
+      "state": "DC",
+      "fips": "11",
+      "name": "District of Columbia",
+      "annual_mean_wage_may2025": 111010,
+      "hh_median_2025": 109505,
+      "hh_median_moe90": 7573,
+      "hh_mean_2025": 157639,
+      "hh_quintile_upper_limits_2025": [
+        33615,
+        82901,
+        141901,
+        238802
+      ],
+      "pce_per_capita_2025": [
+        98784,
+        27069,
+        71714,
+        16522,
+        15044,
+        7644,
+        6040,
+        1341
+      ],
+      "rpp_2025": [
+        108.621,
+        106.909,
+        155.695
+      ],
+      "hh_share_pct_2025": [
+        8.2,
+        3.8,
+        4.8,
+        3.7,
+        5.3,
+        10.9,
+        9.7,
+        16.3,
+        11.1,
+        26.2
+      ]
+    },
+    {
+      "state": "FL",
+      "fips": "12",
+      "name": "Florida",
+      "annual_mean_wage_may2025": 64670,
+      "hh_median_2025": 80846,
+      "hh_median_moe90": 521,
+      "hh_mean_2025": 114129,
+      "hh_quintile_upper_limits_2025": [
+        34875,
+        64061,
+        100289,
+        157780
+      ],
+      "pce_per_capita_2025": [
+        66061,
+        19874,
+        46186,
+        14278,
+        10574,
+        4924,
+        5212,
+        1045
+      ],
+      "rpp_2025": [
+        102.074,
+        97.736,
+        122
+      ],
+      "hh_share_pct_2025": [
+        5.2,
+        3,
+        5.7,
+        6.2,
+        10.1,
+        16.5,
+        13.2,
+        18.1,
+        9.3,
+        12.9
+      ]
+    },
+    {
+      "state": "GA",
+      "fips": "13",
+      "name": "Georgia",
+      "annual_mean_wage_may2025": 65920,
+      "hh_median_2025": 81847,
+      "hh_median_moe90": 761,
+      "hh_mean_2025": 112445,
+      "hh_quintile_upper_limits_2025": [
+        34368,
+        65355,
+        101175,
+        161567
+      ],
+      "pce_per_capita_2025": [
+        55158,
+        18718,
+        36439,
+        10332,
+        9367,
+        4534,
+        4099,
+        1363
+      ],
+      "rpp_2025": [
+        95.414,
+        96.478,
+        88.871
+      ],
+      "hh_share_pct_2025": [
+        5.2,
+        3,
+        5.7,
+        6.4,
+        9.5,
+        16.2,
+        13.1,
+        18.1,
+        9.7,
+        13
+      ]
+    },
+    {
+      "state": "HI",
+      "fips": "15",
+      "name": "Hawaii",
+      "annual_mean_wage_may2025": 70270,
+      "hh_median_2025": 105013,
+      "hh_median_moe90": 3065,
+      "hh_mean_2025": 139184,
+      "hh_quintile_upper_limits_2025": [
+        46511,
+        84717,
+        128953,
+        200322
+      ],
+      "pce_per_capita_2025": [
+        63695,
+        18225,
+        45470,
+        12121,
+        10636,
+        5844,
+        5835,
+        684
+      ],
+      "rpp_2025": [
+        109.812,
+        113.685,
+        124.976
+      ],
+      "hh_share_pct_2025": [
+        3.9,
+        2.3,
+        3.8,
+        4.5,
+        7,
+        13.9,
+        11.2,
+        20.6,
+        12.7,
+        20.1
+      ]
+    },
+    {
+      "state": "ID",
+      "fips": "16",
+      "name": "Idaho",
+      "annual_mean_wage_may2025": 61170,
+      "hh_median_2025": 84234,
+      "hh_median_moe90": 1941,
+      "hh_mean_2025": 108887,
+      "hh_quintile_upper_limits_2025": [
+        37248,
+        67860,
+        102064,
+        151987
+      ],
+      "pce_per_capita_2025": [
+        49627,
+        17022,
+        32605,
+        10206,
+        8600,
+        3884,
+        3162,
+        1522
+      ],
+      "rpp_2025": [
+        97.433,
+        99.405,
+        90.431
+      ],
+      "hh_share_pct_2025": [
+        4,
+        2.6,
+        5.7,
+        6.1,
+        9.7,
+        15.7,
+        14.7,
+        20.8,
+        9.5,
+        11.2
+      ]
+    },
+    {
+      "state": "IL",
+      "fips": "17",
+      "name": "Illinois",
+      "annual_mean_wage_may2025": 71130,
+      "hh_median_2025": 86676,
+      "hh_median_moe90": 814,
+      "hh_mean_2025": 119164,
+      "hh_quintile_upper_limits_2025": [
+        35213,
+        68176,
+        107556,
+        171828
+      ],
+      "pce_per_capita_2025": [
+        63730,
+        19332,
+        44398,
+        10323,
+        10681,
+        4268,
+        4445,
+        1143
+      ],
+      "rpp_2025": [
+        99.726,
+        104.672,
+        93.861
+      ],
+      "hh_share_pct_2025": [
+        5.6,
+        3.1,
+        5.4,
+        5.7,
+        9,
+        14.7,
+        12.7,
+        18.4,
+        10.3,
+        15.1
+      ]
+    },
+    {
+      "state": "IN",
+      "fips": "18",
+      "name": "Indiana",
+      "annual_mean_wage_may2025": 60840,
+      "hh_median_2025": 74516,
+      "hh_median_moe90": 875,
+      "hh_mean_2025": 98691,
+      "hh_quintile_upper_limits_2025": [
+        32999,
+        59880,
+        91461,
+        141664
+      ],
+      "pce_per_capita_2025": [
+        54273,
+        17931,
+        36342,
+        8839,
+        11817,
+        4154,
+        3535,
+        1423
+      ],
+      "rpp_2025": [
+        92.487,
+        96.241,
+        74.171
+      ],
+      "hh_share_pct_2025": [
+        4.8,
+        3.1,
+        6.1,
+        7.3,
+        11.3,
+        17.6,
+        14.2,
+        17.9,
+        8.5,
+        9.2
+      ]
+    },
+    {
+      "state": "IA",
+      "fips": "19",
+      "name": "Iowa",
+      "annual_mean_wage_may2025": 59830,
+      "hh_median_2025": 76483,
+      "hh_median_moe90": 958,
+      "hh_mean_2025": 101011,
+      "hh_quintile_upper_limits_2025": [
+        33597,
+        61271,
+        93596,
+        143369
+      ],
+      "pce_per_capita_2025": [
+        51254,
+        17959,
+        33295,
+        8069,
+        9252,
+        4213,
+        3207,
+        1750
+      ],
+      "rpp_2025": [
+        89.613,
+        93.345,
+        65.491
+      ],
+      "hh_share_pct_2025": [
+        4.6,
+        3,
+        6.6,
+        6.7,
+        11.1,
+        17,
+        14,
+        18.7,
+        8.8,
+        9.5
+      ]
+    },
+    {
+      "state": "KS",
+      "fips": "20",
+      "name": "Kansas",
+      "annual_mean_wage_may2025": 60640,
+      "hh_median_2025": 77824,
+      "hh_median_moe90": 1333,
+      "hh_mean_2025": 105003,
+      "hh_quintile_upper_limits_2025": [
+        35906,
+        62239,
+        95484,
+        147109
+      ],
+      "pce_per_capita_2025": [
+        53553,
+        17148,
+        36404,
+        8758,
+        9658,
+        4617,
+        3497,
+        1233
+      ],
+      "rpp_2025": [
+        91.446,
+        93.635,
+        71.327
+      ],
+      "hh_share_pct_2025": [
+        4.1,
+        2.6,
+        6.1,
+        6.4,
+        11.5,
+        17.2,
+        14,
+        18.6,
+        8.2,
+        11.1
+      ]
+    },
+    {
+      "state": "KY",
+      "fips": "21",
+      "name": "Kentucky",
+      "annual_mean_wage_may2025": 58990,
+      "hh_median_2025": 66447,
+      "hh_median_moe90": 962,
+      "hh_mean_2025": 91477,
+      "hh_quintile_upper_limits_2025": [
+        26201,
+        52445,
+        82836,
+        133402
+      ],
+      "pce_per_capita_2025": [
+        51641,
+        17537,
+        34105,
+        8086,
+        10804,
+        4487,
+        3479,
+        1424
+      ],
+      "rpp_2025": [
+        90.787,
+        96.02,
+        64.471
+      ],
+      "hh_share_pct_2025": [
+        6.4,
+        4.5,
+        8.1,
+        7.6,
+        11.4,
+        17.4,
+        12.8,
+        15.8,
+        7.7,
+        8.2
+      ]
+    },
+    {
+      "state": "LA",
+      "fips": "22",
+      "name": "Louisiana",
+      "annual_mean_wage_may2025": 56600,
+      "hh_median_2025": 65139,
+      "hh_median_moe90": 1183,
+      "hh_mean_2025": 91008,
+      "hh_quintile_upper_limits_2025": [
+        23729,
+        50309,
+        81906,
+        136841
+      ],
+      "pce_per_capita_2025": [
+        52584,
+        17583,
+        35001,
+        8298,
+        10861,
+        4193,
+        4028,
+        1340
+      ],
+      "rpp_2025": [
+        87.763,
+        92.326,
+        63.302
+      ],
+      "hh_share_pct_2025": [
+        7.3,
+        5.3,
+        8.5,
+        7.9,
+        10.7,
+        16.2,
+        11.9,
+        15.3,
+        8.2,
+        8.7
+      ]
+    },
+    {
+      "state": "ME",
+      "fips": "23",
+      "name": "Maine",
+      "annual_mean_wage_may2025": 65780,
+      "hh_median_2025": 81760,
+      "hh_median_moe90": 1561,
+      "hh_mean_2025": 109174,
+      "hh_quintile_upper_limits_2025": [
+        35394,
+        65485,
+        100826,
+        156001
+      ],
+      "pce_per_capita_2025": [
+        65444,
+        20848,
+        44596,
+        11298,
+        11631,
+        5420,
+        4835,
+        1767
+      ],
+      "rpp_2025": [
+        97.113,
+        98.863,
+        78.517
+      ],
+      "hh_share_pct_2025": [
+        4.5,
+        3.3,
+        6.1,
+        5.9,
+        9.8,
+        16.3,
+        13.6,
+        19,
+        10,
+        11.6
+      ]
+    },
+    {
+      "state": "MD",
+      "fips": "24",
+      "name": "Maryland",
+      "annual_mean_wage_may2025": 77580,
+      "hh_median_2025": 107700,
+      "hh_median_moe90": 1661,
+      "hh_mean_2025": 142125,
+      "hh_quintile_upper_limits_2025": [
+        43426,
+        85179,
+        134206,
+        210695
+      ],
+      "pce_per_capita_2025": [
+        60794,
+        18328,
+        42466,
+        12067,
+        10109,
+        3998,
+        4210,
+        1090
+      ],
+      "rpp_2025": [
+        103.986,
+        102.624,
+        120.816
+      ],
+      "hh_share_pct_2025": [
+        5.1,
+        2.6,
+        4.2,
+        3.9,
+        6.9,
+        12.5,
+        11.5,
+        18,
+        12.9,
+        22.4
+      ]
+    },
+    {
+      "state": "MA",
+      "fips": "25",
+      "name": "Massachusetts",
+      "annual_mean_wage_may2025": 85610,
+      "hh_median_2025": 106539,
+      "hh_median_moe90": 1459,
+      "hh_mean_2025": 149695,
+      "hh_quintile_upper_limits_2025": [
+        40529,
+        83357,
+        135672,
+        219901
+      ],
+      "pce_per_capita_2025": [
+        74900,
+        20267,
+        54633,
+        13393,
+        12751,
+        4867,
+        5127,
+        880
+      ],
+      "rpp_2025": [
+        106.732,
+        101.684,
+        128.033
+      ],
+      "hh_share_pct_2025": [
+        4.6,
+        3,
+        5.2,
+        4.5,
+        6.5,
+        11.9,
+        11,
+        17.6,
+        11.8,
+        23.8
+      ]
+    },
+    {
+      "state": "MI",
+      "fips": "26",
+      "name": "Michigan",
+      "annual_mean_wage_may2025": 64920,
+      "hh_median_2025": 75832,
+      "hh_median_moe90": 691,
+      "hh_mean_2025": 103423,
+      "hh_quintile_upper_limits_2025": [
+        31786,
+        60488,
+        93545,
+        149881
+      ],
+      "pce_per_capita_2025": [
+        57346,
+        17781,
+        39565,
+        10007,
+        9725,
+        4271,
+        3503,
+        1320
+      ],
+      "rpp_2025": [
+        95.062,
+        96.367,
+        82.316
+      ],
+      "hh_share_pct_2025": [
+        5.4,
+        3.5,
+        6.3,
+        6.8,
+        10.6,
+        16.8,
+        13.3,
+        17.3,
+        9.1,
+        10.9
+      ]
+    },
+    {
+      "state": "MN",
+      "fips": "27",
+      "name": "Minnesota",
+      "annual_mean_wage_may2025": 71160,
+      "hh_median_2025": 92297,
+      "hh_median_moe90": 1085,
+      "hh_mean_2025": 121941,
+      "hh_quintile_upper_limits_2025": [
+        41105,
+        73844,
+        114043,
+        173090
+      ],
+      "pce_per_capita_2025": [
+        61104,
+        18480,
+        42625,
+        10550,
+        11400,
+        3883,
+        3619,
+        1383
+      ],
+      "rpp_2025": [
+        99.611,
+        103.618,
+        91.83
+      ],
+      "hh_share_pct_2025": [
+        4,
+        2.4,
+        4.8,
+        5.1,
+        9.1,
+        15.1,
+        12.9,
+        20,
+        11.7,
+        14.8
+      ]
+    },
+    {
+      "state": "MS",
+      "fips": "28",
+      "name": "Mississippi",
+      "annual_mean_wage_may2025": 50810,
+      "hh_median_2025": 59346,
+      "hh_median_moe90": 1510,
+      "hh_mean_2025": 81575,
+      "hh_quintile_upper_limits_2025": [
+        23478,
+        45717,
+        74900,
+        120796
+      ],
+      "pce_per_capita_2025": [
+        45855,
+        16386,
+        29469,
+        8048,
+        8537,
+        4202,
+        3416,
+        1408
+      ],
+      "rpp_2025": [
+        88,
+        95.954,
+        56.861
+      ],
+      "hh_share_pct_2025": [
+        7.1,
+        5.2,
+        9.1,
+        9.3,
+        12.4,
+        16.9,
+        12.1,
+        15.3,
+        6.4,
+        6.2
+      ]
+    },
+    {
+      "state": "MO",
+      "fips": "29",
+      "name": "Missouri",
+      "annual_mean_wage_may2025": 62160,
+      "hh_median_2025": 75485,
+      "hh_median_moe90": 937,
+      "hh_mean_2025": 102500,
+      "hh_quintile_upper_limits_2025": [
+        32596,
+        60056,
+        92501,
+        146253
+      ],
+      "pce_per_capita_2025": [
+        57032,
+        18411,
+        38621,
+        8926,
+        10742,
+        4050,
+        3867,
+        1775
+      ],
+      "rpp_2025": [
+        91.116,
+        96.783,
+        69.794
+      ],
+      "hh_share_pct_2025": [
+        5.1,
+        3.3,
+        6.3,
+        6.8,
+        11.2,
+        17,
+        13.7,
+        17.5,
+        8.8,
+        10.3
+      ]
+    },
+    {
+      "state": "MT",
+      "fips": "30",
+      "name": "Montana",
+      "annual_mean_wage_may2025": 60880,
+      "hh_median_2025": 77099,
+      "hh_median_moe90": 2479,
+      "hh_mean_2025": 103537,
+      "hh_quintile_upper_limits_2025": [
+        32499,
+        61644,
+        96942,
+        149698
+      ],
+      "pce_per_capita_2025": [
+        61349,
+        20071,
+        41278,
+        11008,
+        10540,
+        5173,
+        4304,
+        1545
+      ],
+      "rpp_2025": [
+        96.811,
+        98.587,
+        85.086
+      ],
+      "hh_share_pct_2025": [
+        4.1,
+        3.7,
+        7.1,
+        6.7,
+        10.4,
+        16.5,
+        12.6,
+        18.9,
+        9.8,
+        10.1
+      ]
+    },
+    {
+      "state": "NE",
+      "fips": "31",
+      "name": "Nebraska",
+      "annual_mean_wage_may2025": 62400,
+      "hh_median_2025": 81614,
+      "hh_median_moe90": 1319,
+      "hh_mean_2025": 109020,
+      "hh_quintile_upper_limits_2025": [
+        36506,
+        65590,
+        100281,
+        155288
+      ],
+      "pce_per_capita_2025": [
+        56840,
+        18358,
+        38482,
+        8694,
+        10912,
+        3981,
+        3654,
+        1782
+      ],
+      "rpp_2025": [
+        92.196,
+        94.041,
+        75.623
+      ],
+      "hh_share_pct_2025": [
+        4.2,
+        2.4,
+        6.1,
+        6.2,
+        10.4,
+        16.7,
+        13.7,
+        19,
+        9.7,
+        11.5
+      ]
+    },
+    {
+      "state": "NV",
+      "fips": "32",
+      "name": "Nevada",
+      "annual_mean_wage_may2025": 62050,
+      "hh_median_2025": 85198,
+      "hh_median_moe90": 1837,
+      "hh_mean_2025": 115691,
+      "hh_quintile_upper_limits_2025": [
+        36606,
+        67223,
+        105263,
+        162990
+      ],
+      "pce_per_capita_2025": [
+        58443,
+        19344,
+        39098,
+        11803,
+        8145,
+        4685,
+        4359,
+        1150
+      ],
+      "rpp_2025": [
+        101.482,
+        98.202,
+        114.166
+      ],
+      "hh_share_pct_2025": [
+        5,
+        2.7,
+        5,
+        6.2,
+        9.6,
+        15.8,
+        12.8,
+        19.2,
+        10.3,
+        13.4
+      ]
+    },
+    {
+      "state": "NH",
+      "fips": "33",
+      "name": "New Hampshire",
+      "annual_mean_wage_may2025": 71360,
+      "hh_median_2025": 106759,
+      "hh_median_moe90": 2502,
+      "hh_mean_2025": 138479,
+      "hh_quintile_upper_limits_2025": [
+        46726,
+        85562,
+        130896,
+        200288
+      ],
+      "pce_per_capita_2025": [
+        72282,
+        22252,
+        50030,
+        12893,
+        11555,
+        5626,
+        4488,
+        1514
+      ],
+      "rpp_2025": [
+        104.388,
+        100.665,
+        114.951
+      ],
+      "hh_share_pct_2025": [
+        3.2,
+        1.9,
+        4.7,
+        4.3,
+        7.2,
+        13.2,
+        12.2,
+        19.9,
+        13.2,
+        20.1
+      ]
+    },
+    {
+      "state": "NJ",
+      "fips": "34",
+      "name": "New Jersey",
+      "annual_mean_wage_may2025": 78040,
+      "hh_median_2025": 107797,
+      "hh_median_moe90": 1374,
+      "hh_mean_2025": 149627,
+      "hh_quintile_upper_limits_2025": [
+        44460,
+        85197,
+        134523,
+        214529
+      ],
+      "pce_per_capita_2025": [
+        68561,
+        20133,
+        48428,
+        12464,
+        11278,
+        4433,
+        4356,
+        1081
+      ],
+      "rpp_2025": [
+        109.91,
+        108.463,
+        134.301
+      ],
+      "hh_share_pct_2025": [
+        4,
+        2.5,
+        4.3,
+        4.5,
+        7.6,
+        12.4,
+        11.2,
+        18.1,
+        12.5,
+        23
+      ]
+    },
+    {
+      "state": "NM",
+      "fips": "35",
+      "name": "New Mexico",
+      "annual_mean_wage_may2025": 62330,
+      "hh_median_2025": 70342,
+      "hh_median_moe90": 1508,
+      "hh_mean_2025": 97064,
+      "hh_quintile_upper_limits_2025": [
+        28072,
+        54758,
+        86996,
+        143730
+      ],
+      "pce_per_capita_2025": [
+        50932,
+        16541,
+        34391,
+        9341,
+        9233,
+        4263,
+        4213,
+        1436
+      ],
+      "rpp_2025": [
+        93.618,
+        97.486,
+        73.919
+      ],
+      "hh_share_pct_2025": [
+        6.5,
+        4.3,
+        7.2,
+        7.2,
+        11.4,
+        16.5,
+        12.4,
+        16,
+        8.3,
+        10.2
+      ]
+    },
+    {
+      "state": "NY",
+      "fips": "36",
+      "name": "New York",
+      "annual_mean_wage_may2025": 82460,
+      "hh_median_2025": 89210,
+      "hh_median_moe90": 934,
+      "hh_mean_2025": 133301,
+      "hh_quintile_upper_limits_2025": [
+        32285,
+        68463,
+        113687,
+        190771
+      ],
+      "pce_per_capita_2025": [
+        69658,
+        18993,
+        50665,
+        12214,
+        13091,
+        4389,
+        5005,
+        786
+      ],
+      "rpp_2025": [
+        108.843,
+        108.142,
+        121.834
+      ],
+      "hh_share_pct_2025": [
+        6.4,
+        3.7,
+        5.6,
+        5.7,
+        8.6,
+        13.4,
+        11,
+        16.6,
+        10.3,
+        18.6
+      ]
+    },
+    {
+      "state": "NC",
+      "fips": "37",
+      "name": "North Carolina",
+      "annual_mean_wage_may2025": 64290,
+      "hh_median_2025": 77638,
+      "hh_median_moe90": 876,
+      "hh_mean_2025": 106922,
+      "hh_quintile_upper_limits_2025": [
+        33246,
+        61487,
+        97073,
+        154502
+      ],
+      "pce_per_capita_2025": [
+        55700,
+        19389,
+        36311,
+        10351,
+        9310,
+        4343,
+        3988,
+        1267
+      ],
+      "rpp_2025": [
+        92.248,
+        94.84,
+        81.477
+      ],
+      "hh_share_pct_2025": [
+        5.1,
+        3,
+        6.3,
+        6.7,
+        10.8,
+        16.4,
+        12.9,
+        17.4,
+        9.4,
+        12
+      ]
+    },
+    {
+      "state": "ND",
+      "fips": "38",
+      "name": "North Dakota",
+      "annual_mean_wage_may2025": 64050,
+      "hh_median_2025": 81545,
+      "hh_median_moe90": 2073,
+      "hh_mean_2025": 106387,
+      "hh_quintile_upper_limits_2025": [
+        38087,
+        65764,
+        99450,
+        151337
+      ],
+      "pce_per_capita_2025": [
+        61192,
+        18675,
+        42516,
+        9153,
+        12437,
+        3893,
+        4077,
+        945
+      ],
+      "rpp_2025": [
+        91.278,
+        95.146,
+        71.353
+      ],
+      "hh_share_pct_2025": [
+        5,
+        2.6,
+        5.3,
+        5.2,
+        9.6,
+        18.5,
+        14,
+        19.3,
+        9.6,
+        10.8
+      ]
+    },
+    {
+      "state": "OH",
+      "fips": "39",
+      "name": "Ohio",
+      "annual_mean_wage_may2025": 64390,
+      "hh_median_2025": 74804,
+      "hh_median_moe90": 615,
+      "hh_mean_2025": 100854,
+      "hh_quintile_upper_limits_2025": [
+        31568,
+        59517,
+        92443,
+        145586
+      ],
+      "pce_per_capita_2025": [
+        55295,
+        17833,
+        37462,
+        8937,
+        10900,
+        4257,
+        3550,
+        1228
+      ],
+      "rpp_2025": [
+        92.082,
+        95.108,
+        73.071
+      ],
+      "hh_share_pct_2025": [
+        5.3,
+        3.4,
+        6.5,
+        7.1,
+        10.7,
+        17,
+        13.3,
+        17.7,
+        9,
+        9.9
+      ]
+    },
+    {
+      "state": "OK",
+      "fips": "40",
+      "name": "Oklahoma",
+      "annual_mean_wage_may2025": 56950,
+      "hh_median_2025": 68441,
+      "hh_median_moe90": 911,
+      "hh_mean_2025": 93819,
+      "hh_quintile_upper_limits_2025": [
+        28967,
+        54067,
+        85668,
+        134395
+      ],
+      "pce_per_capita_2025": [
+        47797,
+        16498,
+        31299,
+        7922,
+        9737,
+        3368,
+        3750,
+        1509
+      ],
+      "rpp_2025": [
+        87.234,
+        91.807,
+        62.737
+      ],
+      "hh_share_pct_2025": [
+        5.5,
+        3.7,
+        7.8,
+        7.7,
+        12,
+        17.4,
+        12.8,
+        16.9,
+        7.9,
+        8.3
+      ]
+    },
+    {
+      "state": "OR",
+      "fips": "41",
+      "name": "Oregon",
+      "annual_mean_wage_may2025": 72460,
+      "hh_median_2025": 86953,
+      "hh_median_moe90": 1920,
+      "hh_mean_2025": 114255,
+      "hh_quintile_upper_limits_2025": [
+        35193,
+        68022,
+        106841,
+        166754
+      ],
+      "pce_per_capita_2025": [
+        60667,
+        19693,
+        40974,
+        11444,
+        10758,
+        5125,
+        4389,
+        1100
+      ],
+      "rpp_2025": [
+        105.292,
+        105.966,
+        108.698
+      ],
+      "hh_share_pct_2025": [
+        5.1,
+        3.1,
+        5.7,
+        5.9,
+        9.3,
+        14.6,
+        12.8,
+        18.8,
+        10.7,
+        13.9
+      ]
+    },
+    {
+      "state": "PA",
+      "fips": "42",
+      "name": "Pennsylvania",
+      "annual_mean_wage_may2025": 65730,
+      "hh_median_2025": 81473,
+      "hh_median_moe90": 603,
+      "hh_mean_2025": 111755,
+      "hh_quintile_upper_limits_2025": [
+        33401,
+        64227,
+        101685,
+        161580
+      ],
+      "pce_per_capita_2025": [
+        62438,
+        19452,
+        42986,
+        10235,
+        10919,
+        4378,
+        3669,
+        1323
+      ],
+      "rpp_2025": [
+        97.714,
+        100.656,
+        85.246
+      ],
+      "hh_share_pct_2025": [
+        5.1,
+        3.2,
+        6.3,
+        6.4,
+        9.6,
+        16,
+        12.6,
+        18.1,
+        9.7,
+        13.2
+      ]
+    },
+    {
+      "state": "RI",
+      "fips": "44",
+      "name": "Rhode Island",
+      "annual_mean_wage_may2025": 71900,
+      "hh_median_2025": 91039,
+      "hh_median_moe90": 2617,
+      "hh_mean_2025": 123238,
+      "hh_quintile_upper_limits_2025": [
+        36790,
+        71407,
+        112922,
+        177192
+      ],
+      "pce_per_capita_2025": [
+        60999,
+        17135,
+        43864,
+        10891,
+        10553,
+        4569,
+        5199,
+        846
+      ],
+      "rpp_2025": [
+        101.965,
+        100.16,
+        104.796
+      ],
+      "hh_share_pct_2025": [
+        4.8,
+        3.2,
+        6.6,
+        4.7,
+        7.4,
+        15.4,
+        12.6,
+        17.6,
+        12.5,
+        15.2
+      ]
+    },
+    {
+      "state": "SC",
+      "fips": "45",
+      "name": "South Carolina",
+      "annual_mean_wage_may2025": 59280,
+      "hh_median_2025": 73672,
+      "hh_median_moe90": 1216,
+      "hh_mean_2025": 101300,
+      "hh_quintile_upper_limits_2025": [
+        30824,
+        58559,
+        91770,
+        144822
+      ],
+      "pce_per_capita_2025": [
+        53665,
+        18412,
+        35253,
+        11014,
+        8217,
+        4382,
+        4111,
+        1605
+      ],
+      "rpp_2025": [
+        91.97,
+        94.403,
+        80.927
+      ],
+      "hh_share_pct_2025": [
+        5.8,
+        3.3,
+        6.8,
+        7.1,
+        10.6,
+        17.2,
+        12.8,
+        17.8,
+        8.4,
+        10.4
+      ]
+    },
+    {
+      "state": "SD",
+      "fips": "46",
+      "name": "South Dakota",
+      "annual_mean_wage_may2025": 57610,
+      "hh_median_2025": 80506,
+      "hh_median_moe90": 1946,
+      "hh_mean_2025": 104057,
+      "hh_quintile_upper_limits_2025": [
+        36213,
+        63297,
+        98573,
+        145009
+      ],
+      "pce_per_capita_2025": [
+        56774,
+        15972,
+        40802,
+        8734,
+        13224,
+        3655,
+        3923,
+        1118
+      ],
+      "rpp_2025": [
+        91.047,
+        94.067,
+        68.114
+      ],
+      "hh_share_pct_2025": [
+        4.4,
+        2.8,
+        5.8,
+        6,
+        11.4,
+        16.5,
+        13.9,
+        20.3,
+        9.9,
+        8.9
+      ]
+    },
+    {
+      "state": "TN",
+      "fips": "47",
+      "name": "Tennessee",
+      "annual_mean_wage_may2025": 60800,
+      "hh_median_2025": 75875,
+      "hh_median_moe90": 816,
+      "hh_mean_2025": 105029,
+      "hh_quintile_upper_limits_2025": [
+        32106,
+        60315,
+        94137,
+        147260
+      ],
+      "pce_per_capita_2025": [
+        53530,
+        17602,
+        35928,
+        9794,
+        9356,
+        3645,
+        4193,
+        1242
+      ],
+      "rpp_2025": [
+        93.134,
+        95.742,
+        79.129
+      ],
+      "hh_share_pct_2025": [
+        5,
+        3.4,
+        6.5,
+        7,
+        11.2,
+        16.3,
+        13.3,
+        17.8,
+        8.5,
+        10.9
+      ]
+    },
+    {
+      "state": "TX",
+      "fips": "48",
+      "name": "Texas",
+      "annual_mean_wage_may2025": 65750,
+      "hh_median_2025": 82625,
+      "hh_median_moe90": 670,
+      "hh_mean_2025": 115785,
+      "hh_quintile_upper_limits_2025": [
+        35313,
+        65865,
+        102834,
+        164894
+      ],
+      "pce_per_capita_2025": [
+        55875,
+        19122,
+        36753,
+        10353,
+        8294,
+        4379,
+        4199,
+        1265
+      ],
+      "rpp_2025": [
+        96.748,
+        96.197,
+        96.836
+      ],
+      "hh_share_pct_2025": [
+        5.1,
+        2.9,
+        5.6,
+        6.1,
+        9.8,
+        16,
+        12.7,
+        17.8,
+        10.1,
+        13.9
+      ]
+    },
+    {
+      "state": "UT",
+      "fips": "49",
+      "name": "Utah",
+      "annual_mean_wage_may2025": 66290,
+      "hh_median_2025": 99311,
+      "hh_median_moe90": 2056,
+      "hh_mean_2025": 126612,
+      "hh_quintile_upper_limits_2025": [
+        44842,
+        80710,
+        120205,
+        180888
+      ],
+      "pce_per_capita_2025": [
+        54512,
+        20378,
+        34134,
+        10447,
+        7570,
+        3942,
+        3433,
+        1258
+      ],
+      "rpp_2025": [
+        101.746,
+        101.335,
+        107.759
+      ],
+      "hh_share_pct_2025": [
+        3.9,
+        1.8,
+        4.3,
+        4.6,
+        7.7,
+        14.7,
+        13.1,
+        21.7,
+        11.9,
+        16.1
+      ]
+    },
+    {
+      "state": "VT",
+      "fips": "50",
+      "name": "Vermont",
+      "annual_mean_wage_may2025": 69050,
+      "hh_median_2025": 86018,
+      "hh_median_moe90": 2458,
+      "hh_mean_2025": 114015,
+      "hh_quintile_upper_limits_2025": [
+        36746,
+        69012,
+        106410,
+        161634
+      ],
+      "pce_per_capita_2025": [
+        65694,
+        19595,
+        46099,
+        11510,
+        12343,
+        5345,
+        4425,
+        1507
+      ],
+      "rpp_2025": [
+        97.998,
+        98.659,
+        87.074
+      ],
+      "hh_share_pct_2025": [
+        4.7,
+        3.2,
+        4.9,
+        6.1,
+        8.9,
+        15.7,
+        13.2,
+        20,
+        10.2,
+        13
+      ]
+    },
+    {
+      "state": "VA",
+      "fips": "51",
+      "name": "Virginia",
+      "annual_mean_wage_may2025": 74040,
+      "hh_median_2025": 99322,
+      "hh_median_moe90": 1105,
+      "hh_mean_2025": 135142,
+      "hh_quintile_upper_limits_2025": [
+        41317,
+        77628,
+        123583,
+        199042
+      ],
+      "pce_per_capita_2025": [
+        60615,
+        19148,
+        41467,
+        11316,
+        9830,
+        4523,
+        4289,
+        1201
+      ],
+      "rpp_2025": [
+        99.307,
+        99.319,
+        106.571
+      ],
+      "hh_share_pct_2025": [
+        4.6,
+        2.4,
+        4.8,
+        5,
+        7.8,
+        13.9,
+        11.8,
+        18.5,
+        11.5,
+        19.8
+      ]
+    },
+    {
+      "state": "WA",
+      "fips": "53",
+      "name": "Washington",
+      "annual_mean_wage_may2025": 83330,
+      "hh_median_2025": 101946,
+      "hh_median_moe90": 719,
+      "hh_mean_2025": 140696,
+      "hh_quintile_upper_limits_2025": [
+        43513,
+        80890,
+        125919,
+        202046
+      ],
+      "pce_per_capita_2025": [
+        65667,
+        19069,
+        46599,
+        12956,
+        10437,
+        4670,
+        4337,
+        1008
+      ],
+      "rpp_2025": [
+        108.423,
+        106.279,
+        125.524
+      ],
+      "hh_share_pct_2025": [
+        4.4,
+        2.2,
+        4.2,
+        4.5,
+        7.7,
+        13.7,
+        12,
+        19,
+        11.7,
+        20.4
+      ]
+    },
+    {
+      "state": "WV",
+      "fips": "54",
+      "name": "West Virginia",
+      "annual_mean_wage_may2025": 56470,
+      "hh_median_2025": 61340,
+      "hh_median_moe90": 1301,
+      "hh_mean_2025": 83302,
+      "hh_quintile_upper_limits_2025": [
+        24078,
+        48276,
+        75915,
+        120654
+      ],
+      "pce_per_capita_2025": [
+        52770,
+        16550,
+        36220,
+        7933,
+        13033,
+        4501,
+        3186,
+        1370
+      ],
+      "rpp_2025": [
+        87.371,
+        94.786,
+        54.408
+      ],
+      "hh_share_pct_2025": [
+        6.7,
+        4.8,
+        9.3,
+        8.6,
+        11.6,
+        18.5,
+        12.7,
+        14.5,
+        6.9,
+        6.3
+      ]
+    },
+    {
+      "state": "WI",
+      "fips": "55",
+      "name": "Wisconsin",
+      "annual_mean_wage_may2025": 64270,
+      "hh_median_2025": 80213,
+      "hh_median_moe90": 703,
+      "hh_mean_2025": 105581,
+      "hh_quintile_upper_limits_2025": [
+        36041,
+        64703,
+        98548,
+        150189
+      ],
+      "pce_per_capita_2025": [
+        57246,
+        18691,
+        38556,
+        9704,
+        10920,
+        4071,
+        3639,
+        1664
+      ],
+      "rpp_2025": [
+        93.525,
+        96.003,
+        79.384
+      ],
+      "hh_share_pct_2025": [
+        4.6,
+        2.6,
+        5.7,
+        6.4,
+        10.4,
+        17.2,
+        13.8,
+        19.3,
+        9.4,
+        10.7
+      ]
+    },
+    {
+      "state": "WY",
+      "fips": "56",
+      "name": "Wyoming",
+      "annual_mean_wage_may2025": 61560,
+      "hh_median_2025": 80894,
+      "hh_median_moe90": 3128,
+      "hh_mean_2025": 110538,
+      "hh_quintile_upper_limits_2025": [
+        36478,
+        66245,
+        99276,
+        148295
+      ],
+      "pce_per_capita_2025": [
+        62488,
+        19078,
+        43411,
+        11386,
+        10060,
+        5099,
+        4161,
+        1554
+      ],
+      "rpp_2025": [
+        93.812,
+        97.109,
+        71.346
+      ],
+      "hh_share_pct_2025": [
+        3.4,
+        3.4,
+        6.4,
+        5.9,
+        9.7,
+        18,
+        13.8,
+        19.9,
+        8.3,
+        11.2
+      ]
+    }
+  ],
+  "classification_test_vectors": [
+    {
+      "state": "AL",
+      "expected_state_quintile": 1,
+      "test_annual_household_gross_usd": 1,
+      "upper_inclusive_usd": 26304
+    },
+    {
+      "state": "AL",
+      "expected_state_quintile": 2,
+      "test_annual_household_gross_usd": 26305,
+      "upper_inclusive_usd": 52971
+    },
+    {
+      "state": "AL",
+      "expected_state_quintile": 3,
+      "test_annual_household_gross_usd": 52972,
+      "upper_inclusive_usd": 85619
+    },
+    {
+      "state": "AL",
+      "expected_state_quintile": 4,
+      "test_annual_household_gross_usd": 85620,
+      "upper_inclusive_usd": 137380
+    },
+    {
+      "state": "AL",
+      "expected_state_quintile": 5,
+      "test_annual_household_gross_usd": 137381,
+      "upper_inclusive_usd": null
+    },
+    {
+      "state": "AK",
+      "expected_state_quintile": 1,
+      "test_annual_household_gross_usd": 1,
+      "upper_inclusive_usd": 41472
+    },
+    {
+      "state": "AK",
+      "expected_state_quintile": 2,
+      "test_annual_household_gross_usd": 41473,
+      "upper_inclusive_usd": 75389
+    },
+    {
+      "state": "AK",
+      "expected_state_quintile": 3,
+      "test_annual_household_gross_usd": 75390,
+      "upper_inclusive_usd": 116404
+    },
+    {
+      "state": "AK",
+      "expected_state_quintile": 4,
+      "test_annual_household_gross_usd": 116405,
+      "upper_inclusive_usd": 178985
+    },
+    {
+      "state": "AK",
+      "expected_state_quintile": 5,
+      "test_annual_household_gross_usd": 178986,
+      "upper_inclusive_usd": null
+    },
+    {
+      "state": "AZ",
+      "expected_state_quintile": 1,
+      "test_annual_household_gross_usd": 1,
+      "upper_inclusive_usd": 36269
+    },
+    {
+      "state": "AZ",
+      "expected_state_quintile": 2,
+      "test_annual_household_gross_usd": 36270,
+      "upper_inclusive_usd": 66348
+    },
+    {
+      "state": "AZ",
+      "expected_state_quintile": 3,
+      "test_annual_household_gross_usd": 66349,
+      "upper_inclusive_usd": 101889
+    },
+    {
+      "state": "AZ",
+      "expected_state_quintile": 4,
+      "test_annual_household_gross_usd": 101890,
+      "upper_inclusive_usd": 158237
+    },
+    {
+      "state": "AZ",
+      "expected_state_quintile": 5,
+      "test_annual_household_gross_usd": 158238,
+      "upper_inclusive_usd": null
+    },
+    {
+      "state": "AR",
+      "expected_state_quintile": 1,
+      "test_annual_household_gross_usd": 1,
+      "upper_inclusive_usd": 26850
+    },
+    {
+      "state": "AR",
+      "expected_state_quintile": 2,
+      "test_annual_household_gross_usd": 26851,
+      "upper_inclusive_usd": 51722
+    },
+    {
+      "state": "AR",
+      "expected_state_quintile": 3,
+      "test_annual_household_gross_usd": 51723,
+      "upper_inclusive_usd": 81452
+    },
+    {
+      "state": "AR",
+      "expected_state_quintile": 4,
+      "test_annual_household_gross_usd": 81453,
+      "upper_inclusive_usd": 128710
+    },
+    {
+      "state": "AR",
+      "expected_state_quintile": 5,
+      "test_annual_household_gross_usd": 128711,
+      "upper_inclusive_usd": null
+    },
+    {
+      "state": "CA",
+      "expected_state_quintile": 1,
+      "test_annual_household_gross_usd": 1,
+      "upper_inclusive_usd": 40559
+    },
+    {
+      "state": "CA",
+      "expected_state_quintile": 2,
+      "test_annual_household_gross_usd": 40560,
+      "upper_inclusive_usd": 80662
+    },
+    {
+      "state": "CA",
+      "expected_state_quintile": 3,
+      "test_annual_household_gross_usd": 80663,
+      "upper_inclusive_usd": 128661
+    },
+    {
+      "state": "CA",
+      "expected_state_quintile": 4,
+      "test_annual_household_gross_usd": 128662,
+      "upper_inclusive_usd": 208169
+    },
+    {
+      "state": "CA",
+      "expected_state_quintile": 5,
+      "test_annual_household_gross_usd": 208170,
+      "upper_inclusive_usd": null
+    },
+    {
+      "state": "CO",
+      "expected_state_quintile": 1,
+      "test_annual_household_gross_usd": 1,
+      "upper_inclusive_usd": 42714
+    },
+    {
+      "state": "CO",
+      "expected_state_quintile": 2,
+      "test_annual_household_gross_usd": 42715,
+      "upper_inclusive_usd": 79823
+    },
+    {
+      "state": "CO",
+      "expected_state_quintile": 3,
+      "test_annual_household_gross_usd": 79824,
+      "upper_inclusive_usd": 122777
+    },
+    {
+      "state": "CO",
+      "expected_state_quintile": 4,
+      "test_annual_household_gross_usd": 122778,
+      "upper_inclusive_usd": 193702
+    },
+    {
+      "state": "CO",
+      "expected_state_quintile": 5,
+      "test_annual_household_gross_usd": 193703,
+      "upper_inclusive_usd": null
+    },
+    {
+      "state": "CT",
+      "expected_state_quintile": 1,
+      "test_annual_household_gross_usd": 1,
+      "upper_inclusive_usd": 41083
+    },
+    {
+      "state": "CT",
+      "expected_state_quintile": 2,
+      "test_annual_household_gross_usd": 41084,
+      "upper_inclusive_usd": 78219
+    },
+    {
+      "state": "CT",
+      "expected_state_quintile": 3,
+      "test_annual_household_gross_usd": 78220,
+      "upper_inclusive_usd": 125616
+    },
+    {
+      "state": "CT",
+      "expected_state_quintile": 4,
+      "test_annual_household_gross_usd": 125617,
+      "upper_inclusive_usd": 202149
+    },
+    {
+      "state": "CT",
+      "expected_state_quintile": 5,
+      "test_annual_household_gross_usd": 202150,
+      "upper_inclusive_usd": null
+    },
+    {
+      "state": "DE",
+      "expected_state_quintile": 1,
+      "test_annual_household_gross_usd": 1,
+      "upper_inclusive_usd": 40026
+    },
+    {
+      "state": "DE",
+      "expected_state_quintile": 2,
+      "test_annual_household_gross_usd": 40027,
+      "upper_inclusive_usd": 72294
+    },
+    {
+      "state": "DE",
+      "expected_state_quintile": 3,
+      "test_annual_household_gross_usd": 72295,
+      "upper_inclusive_usd": 114594
+    },
+    {
+      "state": "DE",
+      "expected_state_quintile": 4,
+      "test_annual_household_gross_usd": 114595,
+      "upper_inclusive_usd": 174092
+    },
+    {
+      "state": "DE",
+      "expected_state_quintile": 5,
+      "test_annual_household_gross_usd": 174093,
+      "upper_inclusive_usd": null
+    },
+    {
+      "state": "DC",
+      "expected_state_quintile": 1,
+      "test_annual_household_gross_usd": 1,
+      "upper_inclusive_usd": 33615
+    },
+    {
+      "state": "DC",
+      "expected_state_quintile": 2,
+      "test_annual_household_gross_usd": 33616,
+      "upper_inclusive_usd": 82901
+    },
+    {
+      "state": "DC",
+      "expected_state_quintile": 3,
+      "test_annual_household_gross_usd": 82902,
+      "upper_inclusive_usd": 141901
+    },
+    {
+      "state": "DC",
+      "expected_state_quintile": 4,
+      "test_annual_household_gross_usd": 141902,
+      "upper_inclusive_usd": 238802
+    },
+    {
+      "state": "DC",
+      "expected_state_quintile": 5,
+      "test_annual_household_gross_usd": 238803,
+      "upper_inclusive_usd": null
+    },
+    {
+      "state": "FL",
+      "expected_state_quintile": 1,
+      "test_annual_household_gross_usd": 1,
+      "upper_inclusive_usd": 34875
+    },
+    {
+      "state": "FL",
+      "expected_state_quintile": 2,
+      "test_annual_household_gross_usd": 34876,
+      "upper_inclusive_usd": 64061
+    },
+    {
+      "state": "FL",
+      "expected_state_quintile": 3,
+      "test_annual_household_gross_usd": 64062,
+      "upper_inclusive_usd": 100289
+    },
+    {
+      "state": "FL",
+      "expected_state_quintile": 4,
+      "test_annual_household_gross_usd": 100290,
+      "upper_inclusive_usd": 157780
+    },
+    {
+      "state": "FL",
+      "expected_state_quintile": 5,
+      "test_annual_household_gross_usd": 157781,
+      "upper_inclusive_usd": null
+    },
+    {
+      "state": "GA",
+      "expected_state_quintile": 1,
+      "test_annual_household_gross_usd": 1,
+      "upper_inclusive_usd": 34368
+    },
+    {
+      "state": "GA",
+      "expected_state_quintile": 2,
+      "test_annual_household_gross_usd": 34369,
+      "upper_inclusive_usd": 65355
+    },
+    {
+      "state": "GA",
+      "expected_state_quintile": 3,
+      "test_annual_household_gross_usd": 65356,
+      "upper_inclusive_usd": 101175
+    },
+    {
+      "state": "GA",
+      "expected_state_quintile": 4,
+      "test_annual_household_gross_usd": 101176,
+      "upper_inclusive_usd": 161567
+    },
+    {
+      "state": "GA",
+      "expected_state_quintile": 5,
+      "test_annual_household_gross_usd": 161568,
+      "upper_inclusive_usd": null
+    },
+    {
+      "state": "HI",
+      "expected_state_quintile": 1,
+      "test_annual_household_gross_usd": 1,
+      "upper_inclusive_usd": 46511
+    },
+    {
+      "state": "HI",
+      "expected_state_quintile": 2,
+      "test_annual_household_gross_usd": 46512,
+      "upper_inclusive_usd": 84717
+    },
+    {
+      "state": "HI",
+      "expected_state_quintile": 3,
+      "test_annual_household_gross_usd": 84718,
+      "upper_inclusive_usd": 128953
+    },
+    {
+      "state": "HI",
+      "expected_state_quintile": 4,
+      "test_annual_household_gross_usd": 128954,
+      "upper_inclusive_usd": 200322
+    },
+    {
+      "state": "HI",
+      "expected_state_quintile": 5,
+      "test_annual_household_gross_usd": 200323,
+      "upper_inclusive_usd": null
+    },
+    {
+      "state": "ID",
+      "expected_state_quintile": 1,
+      "test_annual_household_gross_usd": 1,
+      "upper_inclusive_usd": 37248
+    },
+    {
+      "state": "ID",
+      "expected_state_quintile": 2,
+      "test_annual_household_gross_usd": 37249,
+      "upper_inclusive_usd": 67860
+    },
+    {
+      "state": "ID",
+      "expected_state_quintile": 3,
+      "test_annual_household_gross_usd": 67861,
+      "upper_inclusive_usd": 102064
+    },
+    {
+      "state": "ID",
+      "expected_state_quintile": 4,
+      "test_annual_household_gross_usd": 102065,
+      "upper_inclusive_usd": 151987
+    },
+    {
+      "state": "ID",
+      "expected_state_quintile": 5,
+      "test_annual_household_gross_usd": 151988,
+      "upper_inclusive_usd": null
+    },
+    {
+      "state": "IL",
+      "expected_state_quintile": 1,
+      "test_annual_household_gross_usd": 1,
+      "upper_inclusive_usd": 35213
+    },
+    {
+      "state": "IL",
+      "expected_state_quintile": 2,
+      "test_annual_household_gross_usd": 35214,
+      "upper_inclusive_usd": 68176
+    },
+    {
+      "state": "IL",
+      "expected_state_quintile": 3,
+      "test_annual_household_gross_usd": 68177,
+      "upper_inclusive_usd": 107556
+    },
+    {
+      "state": "IL",
+      "expected_state_quintile": 4,
+      "test_annual_household_gross_usd": 107557,
+      "upper_inclusive_usd": 171828
+    },
+    {
+      "state": "IL",
+      "expected_state_quintile": 5,
+      "test_annual_household_gross_usd": 171829,
+      "upper_inclusive_usd": null
+    },
+    {
+      "state": "IN",
+      "expected_state_quintile": 1,
+      "test_annual_household_gross_usd": 1,
+      "upper_inclusive_usd": 32999
+    },
+    {
+      "state": "IN",
+      "expected_state_quintile": 2,
+      "test_annual_household_gross_usd": 33000,
+      "upper_inclusive_usd": 59880
+    },
+    {
+      "state": "IN",
+      "expected_state_quintile": 3,
+      "test_annual_household_gross_usd": 59881,
+      "upper_inclusive_usd": 91461
+    },
+    {
+      "state": "IN",
+      "expected_state_quintile": 4,
+      "test_annual_household_gross_usd": 91462,
+      "upper_inclusive_usd": 141664
+    },
+    {
+      "state": "IN",
+      "expected_state_quintile": 5,
+      "test_annual_household_gross_usd": 141665,
+      "upper_inclusive_usd": null
+    },
+    {
+      "state": "IA",
+      "expected_state_quintile": 1,
+      "test_annual_household_gross_usd": 1,
+      "upper_inclusive_usd": 33597
+    },
+    {
+      "state": "IA",
+      "expected_state_quintile": 2,
+      "test_annual_household_gross_usd": 33598,
+      "upper_inclusive_usd": 61271
+    },
+    {
+      "state": "IA",
+      "expected_state_quintile": 3,
+      "test_annual_household_gross_usd": 61272,
+      "upper_inclusive_usd": 93596
+    },
+    {
+      "state": "IA",
+      "expected_state_quintile": 4,
+      "test_annual_household_gross_usd": 93597,
+      "upper_inclusive_usd": 143369
+    },
+    {
+      "state": "IA",
+      "expected_state_quintile": 5,
+      "test_annual_household_gross_usd": 143370,
+      "upper_inclusive_usd": null
+    },
+    {
+      "state": "KS",
+      "expected_state_quintile": 1,
+      "test_annual_household_gross_usd": 1,
+      "upper_inclusive_usd": 35906
+    },
+    {
+      "state": "KS",
+      "expected_state_quintile": 2,
+      "test_annual_household_gross_usd": 35907,
+      "upper_inclusive_usd": 62239
+    },
+    {
+      "state": "KS",
+      "expected_state_quintile": 3,
+      "test_annual_household_gross_usd": 62240,
+      "upper_inclusive_usd": 95484
+    },
+    {
+      "state": "KS",
+      "expected_state_quintile": 4,
+      "test_annual_household_gross_usd": 95485,
+      "upper_inclusive_usd": 147109
+    },
+    {
+      "state": "KS",
+      "expected_state_quintile": 5,
+      "test_annual_household_gross_usd": 147110,
+      "upper_inclusive_usd": null
+    },
+    {
+      "state": "KY",
+      "expected_state_quintile": 1,
+      "test_annual_household_gross_usd": 1,
+      "upper_inclusive_usd": 26201
+    },
+    {
+      "state": "KY",
+      "expected_state_quintile": 2,
+      "test_annual_household_gross_usd": 26202,
+      "upper_inclusive_usd": 52445
+    },
+    {
+      "state": "KY",
+      "expected_state_quintile": 3,
+      "test_annual_household_gross_usd": 52446,
+      "upper_inclusive_usd": 82836
+    },
+    {
+      "state": "KY",
+      "expected_state_quintile": 4,
+      "test_annual_household_gross_usd": 82837,
+      "upper_inclusive_usd": 133402
+    },
+    {
+      "state": "KY",
+      "expected_state_quintile": 5,
+      "test_annual_household_gross_usd": 133403,
+      "upper_inclusive_usd": null
+    },
+    {
+      "state": "LA",
+      "expected_state_quintile": 1,
+      "test_annual_household_gross_usd": 1,
+      "upper_inclusive_usd": 23729
+    },
+    {
+      "state": "LA",
+      "expected_state_quintile": 2,
+      "test_annual_household_gross_usd": 23730,
+      "upper_inclusive_usd": 50309
+    },
+    {
+      "state": "LA",
+      "expected_state_quintile": 3,
+      "test_annual_household_gross_usd": 50310,
+      "upper_inclusive_usd": 81906
+    },
+    {
+      "state": "LA",
+      "expected_state_quintile": 4,
+      "test_annual_household_gross_usd": 81907,
+      "upper_inclusive_usd": 136841
+    },
+    {
+      "state": "LA",
+      "expected_state_quintile": 5,
+      "test_annual_household_gross_usd": 136842,
+      "upper_inclusive_usd": null
+    },
+    {
+      "state": "ME",
+      "expected_state_quintile": 1,
+      "test_annual_household_gross_usd": 1,
+      "upper_inclusive_usd": 35394
+    },
+    {
+      "state": "ME",
+      "expected_state_quintile": 2,
+      "test_annual_household_gross_usd": 35395,
+      "upper_inclusive_usd": 65485
+    },
+    {
+      "state": "ME",
+      "expected_state_quintile": 3,
+      "test_annual_household_gross_usd": 65486,
+      "upper_inclusive_usd": 100826
+    },
+    {
+      "state": "ME",
+      "expected_state_quintile": 4,
+      "test_annual_household_gross_usd": 100827,
+      "upper_inclusive_usd": 156001
+    },
+    {
+      "state": "ME",
+      "expected_state_quintile": 5,
+      "test_annual_household_gross_usd": 156002,
+      "upper_inclusive_usd": null
+    },
+    {
+      "state": "MD",
+      "expected_state_quintile": 1,
+      "test_annual_household_gross_usd": 1,
+      "upper_inclusive_usd": 43426
+    },
+    {
+      "state": "MD",
+      "expected_state_quintile": 2,
+      "test_annual_household_gross_usd": 43427,
+      "upper_inclusive_usd": 85179
+    },
+    {
+      "state": "MD",
+      "expected_state_quintile": 3,
+      "test_annual_household_gross_usd": 85180,
+      "upper_inclusive_usd": 134206
+    },
+    {
+      "state": "MD",
+      "expected_state_quintile": 4,
+      "test_annual_household_gross_usd": 134207,
+      "upper_inclusive_usd": 210695
+    },
+    {
+      "state": "MD",
+      "expected_state_quintile": 5,
+      "test_annual_household_gross_usd": 210696,
+      "upper_inclusive_usd": null
+    },
+    {
+      "state": "MA",
+      "expected_state_quintile": 1,
+      "test_annual_household_gross_usd": 1,
+      "upper_inclusive_usd": 40529
+    },
+    {
+      "state": "MA",
+      "expected_state_quintile": 2,
+      "test_annual_household_gross_usd": 40530,
+      "upper_inclusive_usd": 83357
+    },
+    {
+      "state": "MA",
+      "expected_state_quintile": 3,
+      "test_annual_household_gross_usd": 83358,
+      "upper_inclusive_usd": 135672
+    },
+    {
+      "state": "MA",
+      "expected_state_quintile": 4,
+      "test_annual_household_gross_usd": 135673,
+      "upper_inclusive_usd": 219901
+    },
+    {
+      "state": "MA",
+      "expected_state_quintile": 5,
+      "test_annual_household_gross_usd": 219902,
+      "upper_inclusive_usd": null
+    },
+    {
+      "state": "MI",
+      "expected_state_quintile": 1,
+      "test_annual_household_gross_usd": 1,
+      "upper_inclusive_usd": 31786
+    },
+    {
+      "state": "MI",
+      "expected_state_quintile": 2,
+      "test_annual_household_gross_usd": 31787,
+      "upper_inclusive_usd": 60488
+    },
+    {
+      "state": "MI",
+      "expected_state_quintile": 3,
+      "test_annual_household_gross_usd": 60489,
+      "upper_inclusive_usd": 93545
+    },
+    {
+      "state": "MI",
+      "expected_state_quintile": 4,
+      "test_annual_household_gross_usd": 93546,
+      "upper_inclusive_usd": 149881
+    },
+    {
+      "state": "MI",
+      "expected_state_quintile": 5,
+      "test_annual_household_gross_usd": 149882,
+      "upper_inclusive_usd": null
+    },
+    {
+      "state": "MN",
+      "expected_state_quintile": 1,
+      "test_annual_household_gross_usd": 1,
+      "upper_inclusive_usd": 41105
+    },
+    {
+      "state": "MN",
+      "expected_state_quintile": 2,
+      "test_annual_household_gross_usd": 41106,
+      "upper_inclusive_usd": 73844
+    },
+    {
+      "state": "MN",
+      "expected_state_quintile": 3,
+      "test_annual_household_gross_usd": 73845,
+      "upper_inclusive_usd": 114043
+    },
+    {
+      "state": "MN",
+      "expected_state_quintile": 4,
+      "test_annual_household_gross_usd": 114044,
+      "upper_inclusive_usd": 173090
+    },
+    {
+      "state": "MN",
+      "expected_state_quintile": 5,
+      "test_annual_household_gross_usd": 173091,
+      "upper_inclusive_usd": null
+    },
+    {
+      "state": "MS",
+      "expected_state_quintile": 1,
+      "test_annual_household_gross_usd": 1,
+      "upper_inclusive_usd": 23478
+    },
+    {
+      "state": "MS",
+      "expected_state_quintile": 2,
+      "test_annual_household_gross_usd": 23479,
+      "upper_inclusive_usd": 45717
+    },
+    {
+      "state": "MS",
+      "expected_state_quintile": 3,
+      "test_annual_household_gross_usd": 45718,
+      "upper_inclusive_usd": 74900
+    },
+    {
+      "state": "MS",
+      "expected_state_quintile": 4,
+      "test_annual_household_gross_usd": 74901,
+      "upper_inclusive_usd": 120796
+    },
+    {
+      "state": "MS",
+      "expected_state_quintile": 5,
+      "test_annual_household_gross_usd": 120797,
+      "upper_inclusive_usd": null
+    },
+    {
+      "state": "MO",
+      "expected_state_quintile": 1,
+      "test_annual_household_gross_usd": 1,
+      "upper_inclusive_usd": 32596
+    },
+    {
+      "state": "MO",
+      "expected_state_quintile": 2,
+      "test_annual_household_gross_usd": 32597,
+      "upper_inclusive_usd": 60056
+    },
+    {
+      "state": "MO",
+      "expected_state_quintile": 3,
+      "test_annual_household_gross_usd": 60057,
+      "upper_inclusive_usd": 92501
+    },
+    {
+      "state": "MO",
+      "expected_state_quintile": 4,
+      "test_annual_household_gross_usd": 92502,
+      "upper_inclusive_usd": 146253
+    },
+    {
+      "state": "MO",
+      "expected_state_quintile": 5,
+      "test_annual_household_gross_usd": 146254,
+      "upper_inclusive_usd": null
+    },
+    {
+      "state": "MT",
+      "expected_state_quintile": 1,
+      "test_annual_household_gross_usd": 1,
+      "upper_inclusive_usd": 32499
+    },
+    {
+      "state": "MT",
+      "expected_state_quintile": 2,
+      "test_annual_household_gross_usd": 32500,
+      "upper_inclusive_usd": 61644
+    },
+    {
+      "state": "MT",
+      "expected_state_quintile": 3,
+      "test_annual_household_gross_usd": 61645,
+      "upper_inclusive_usd": 96942
+    },
+    {
+      "state": "MT",
+      "expected_state_quintile": 4,
+      "test_annual_household_gross_usd": 96943,
+      "upper_inclusive_usd": 149698
+    },
+    {
+      "state": "MT",
+      "expected_state_quintile": 5,
+      "test_annual_household_gross_usd": 149699,
+      "upper_inclusive_usd": null
+    },
+    {
+      "state": "NE",
+      "expected_state_quintile": 1,
+      "test_annual_household_gross_usd": 1,
+      "upper_inclusive_usd": 36506
+    },
+    {
+      "state": "NE",
+      "expected_state_quintile": 2,
+      "test_annual_household_gross_usd": 36507,
+      "upper_inclusive_usd": 65590
+    },
+    {
+      "state": "NE",
+      "expected_state_quintile": 3,
+      "test_annual_household_gross_usd": 65591,
+      "upper_inclusive_usd": 100281
+    },
+    {
+      "state": "NE",
+      "expected_state_quintile": 4,
+      "test_annual_household_gross_usd": 100282,
+      "upper_inclusive_usd": 155288
+    },
+    {
+      "state": "NE",
+      "expected_state_quintile": 5,
+      "test_annual_household_gross_usd": 155289,
+      "upper_inclusive_usd": null
+    },
+    {
+      "state": "NV",
+      "expected_state_quintile": 1,
+      "test_annual_household_gross_usd": 1,
+      "upper_inclusive_usd": 36606
+    },
+    {
+      "state": "NV",
+      "expected_state_quintile": 2,
+      "test_annual_household_gross_usd": 36607,
+      "upper_inclusive_usd": 67223
+    },
+    {
+      "state": "NV",
+      "expected_state_quintile": 3,
+      "test_annual_household_gross_usd": 67224,
+      "upper_inclusive_usd": 105263
+    },
+    {
+      "state": "NV",
+      "expected_state_quintile": 4,
+      "test_annual_household_gross_usd": 105264,
+      "upper_inclusive_usd": 162990
+    },
+    {
+      "state": "NV",
+      "expected_state_quintile": 5,
+      "test_annual_household_gross_usd": 162991,
+      "upper_inclusive_usd": null
+    },
+    {
+      "state": "NH",
+      "expected_state_quintile": 1,
+      "test_annual_household_gross_usd": 1,
+      "upper_inclusive_usd": 46726
+    },
+    {
+      "state": "NH",
+      "expected_state_quintile": 2,
+      "test_annual_household_gross_usd": 46727,
+      "upper_inclusive_usd": 85562
+    },
+    {
+      "state": "NH",
+      "expected_state_quintile": 3,
+      "test_annual_household_gross_usd": 85563,
+      "upper_inclusive_usd": 130896
+    },
+    {
+      "state": "NH",
+      "expected_state_quintile": 4,
+      "test_annual_household_gross_usd": 130897,
+      "upper_inclusive_usd": 200288
+    },
+    {
+      "state": "NH",
+      "expected_state_quintile": 5,
+      "test_annual_household_gross_usd": 200289,
+      "upper_inclusive_usd": null
+    },
+    {
+      "state": "NJ",
+      "expected_state_quintile": 1,
+      "test_annual_household_gross_usd": 1,
+      "upper_inclusive_usd": 44460
+    },
+    {
+      "state": "NJ",
+      "expected_state_quintile": 2,
+      "test_annual_household_gross_usd": 44461,
+      "upper_inclusive_usd": 85197
+    },
+    {
+      "state": "NJ",
+      "expected_state_quintile": 3,
+      "test_annual_household_gross_usd": 85198,
+      "upper_inclusive_usd": 134523
+    },
+    {
+      "state": "NJ",
+      "expected_state_quintile": 4,
+      "test_annual_household_gross_usd": 134524,
+      "upper_inclusive_usd": 214529
+    },
+    {
+      "state": "NJ",
+      "expected_state_quintile": 5,
+      "test_annual_household_gross_usd": 214530,
+      "upper_inclusive_usd": null
+    },
+    {
+      "state": "NM",
+      "expected_state_quintile": 1,
+      "test_annual_household_gross_usd": 1,
+      "upper_inclusive_usd": 28072
+    },
+    {
+      "state": "NM",
+      "expected_state_quintile": 2,
+      "test_annual_household_gross_usd": 28073,
+      "upper_inclusive_usd": 54758
+    },
+    {
+      "state": "NM",
+      "expected_state_quintile": 3,
+      "test_annual_household_gross_usd": 54759,
+      "upper_inclusive_usd": 86996
+    },
+    {
+      "state": "NM",
+      "expected_state_quintile": 4,
+      "test_annual_household_gross_usd": 86997,
+      "upper_inclusive_usd": 143730
+    },
+    {
+      "state": "NM",
+      "expected_state_quintile": 5,
+      "test_annual_household_gross_usd": 143731,
+      "upper_inclusive_usd": null
+    },
+    {
+      "state": "NY",
+      "expected_state_quintile": 1,
+      "test_annual_household_gross_usd": 1,
+      "upper_inclusive_usd": 32285
+    },
+    {
+      "state": "NY",
+      "expected_state_quintile": 2,
+      "test_annual_household_gross_usd": 32286,
+      "upper_inclusive_usd": 68463
+    },
+    {
+      "state": "NY",
+      "expected_state_quintile": 3,
+      "test_annual_household_gross_usd": 68464,
+      "upper_inclusive_usd": 113687
+    },
+    {
+      "state": "NY",
+      "expected_state_quintile": 4,
+      "test_annual_household_gross_usd": 113688,
+      "upper_inclusive_usd": 190771
+    },
+    {
+      "state": "NY",
+      "expected_state_quintile": 5,
+      "test_annual_household_gross_usd": 190772,
+      "upper_inclusive_usd": null
+    },
+    {
+      "state": "NC",
+      "expected_state_quintile": 1,
+      "test_annual_household_gross_usd": 1,
+      "upper_inclusive_usd": 33246
+    },
+    {
+      "state": "NC",
+      "expected_state_quintile": 2,
+      "test_annual_household_gross_usd": 33247,
+      "upper_inclusive_usd": 61487
+    },
+    {
+      "state": "NC",
+      "expected_state_quintile": 3,
+      "test_annual_household_gross_usd": 61488,
+      "upper_inclusive_usd": 97073
+    },
+    {
+      "state": "NC",
+      "expected_state_quintile": 4,
+      "test_annual_household_gross_usd": 97074,
+      "upper_inclusive_usd": 154502
+    },
+    {
+      "state": "NC",
+      "expected_state_quintile": 5,
+      "test_annual_household_gross_usd": 154503,
+      "upper_inclusive_usd": null
+    },
+    {
+      "state": "ND",
+      "expected_state_quintile": 1,
+      "test_annual_household_gross_usd": 1,
+      "upper_inclusive_usd": 38087
+    },
+    {
+      "state": "ND",
+      "expected_state_quintile": 2,
+      "test_annual_household_gross_usd": 38088,
+      "upper_inclusive_usd": 65764
+    },
+    {
+      "state": "ND",
+      "expected_state_quintile": 3,
+      "test_annual_household_gross_usd": 65765,
+      "upper_inclusive_usd": 99450
+    },
+    {
+      "state": "ND",
+      "expected_state_quintile": 4,
+      "test_annual_household_gross_usd": 99451,
+      "upper_inclusive_usd": 151337
+    },
+    {
+      "state": "ND",
+      "expected_state_quintile": 5,
+      "test_annual_household_gross_usd": 151338,
+      "upper_inclusive_usd": null
+    },
+    {
+      "state": "OH",
+      "expected_state_quintile": 1,
+      "test_annual_household_gross_usd": 1,
+      "upper_inclusive_usd": 31568
+    },
+    {
+      "state": "OH",
+      "expected_state_quintile": 2,
+      "test_annual_household_gross_usd": 31569,
+      "upper_inclusive_usd": 59517
+    },
+    {
+      "state": "OH",
+      "expected_state_quintile": 3,
+      "test_annual_household_gross_usd": 59518,
+      "upper_inclusive_usd": 92443
+    },
+    {
+      "state": "OH",
+      "expected_state_quintile": 4,
+      "test_annual_household_gross_usd": 92444,
+      "upper_inclusive_usd": 145586
+    },
+    {
+      "state": "OH",
+      "expected_state_quintile": 5,
+      "test_annual_household_gross_usd": 145587,
+      "upper_inclusive_usd": null
+    },
+    {
+      "state": "OK",
+      "expected_state_quintile": 1,
+      "test_annual_household_gross_usd": 1,
+      "upper_inclusive_usd": 28967
+    },
+    {
+      "state": "OK",
+      "expected_state_quintile": 2,
+      "test_annual_household_gross_usd": 28968,
+      "upper_inclusive_usd": 54067
+    },
+    {
+      "state": "OK",
+      "expected_state_quintile": 3,
+      "test_annual_household_gross_usd": 54068,
+      "upper_inclusive_usd": 85668
+    },
+    {
+      "state": "OK",
+      "expected_state_quintile": 4,
+      "test_annual_household_gross_usd": 85669,
+      "upper_inclusive_usd": 134395
+    },
+    {
+      "state": "OK",
+      "expected_state_quintile": 5,
+      "test_annual_household_gross_usd": 134396,
+      "upper_inclusive_usd": null
+    },
+    {
+      "state": "OR",
+      "expected_state_quintile": 1,
+      "test_annual_household_gross_usd": 1,
+      "upper_inclusive_usd": 35193
+    },
+    {
+      "state": "OR",
+      "expected_state_quintile": 2,
+      "test_annual_household_gross_usd": 35194,
+      "upper_inclusive_usd": 68022
+    },
+    {
+      "state": "OR",
+      "expected_state_quintile": 3,
+      "test_annual_household_gross_usd": 68023,
+      "upper_inclusive_usd": 106841
+    },
+    {
+      "state": "OR",
+      "expected_state_quintile": 4,
+      "test_annual_household_gross_usd": 106842,
+      "upper_inclusive_usd": 166754
+    },
+    {
+      "state": "OR",
+      "expected_state_quintile": 5,
+      "test_annual_household_gross_usd": 166755,
+      "upper_inclusive_usd": null
+    },
+    {
+      "state": "PA",
+      "expected_state_quintile": 1,
+      "test_annual_household_gross_usd": 1,
+      "upper_inclusive_usd": 33401
+    },
+    {
+      "state": "PA",
+      "expected_state_quintile": 2,
+      "test_annual_household_gross_usd": 33402,
+      "upper_inclusive_usd": 64227
+    },
+    {
+      "state": "PA",
+      "expected_state_quintile": 3,
+      "test_annual_household_gross_usd": 64228,
+      "upper_inclusive_usd": 101685
+    },
+    {
+      "state": "PA",
+      "expected_state_quintile": 4,
+      "test_annual_household_gross_usd": 101686,
+      "upper_inclusive_usd": 161580
+    },
+    {
+      "state": "PA",
+      "expected_state_quintile": 5,
+      "test_annual_household_gross_usd": 161581,
+      "upper_inclusive_usd": null
+    },
+    {
+      "state": "RI",
+      "expected_state_quintile": 1,
+      "test_annual_household_gross_usd": 1,
+      "upper_inclusive_usd": 36790
+    },
+    {
+      "state": "RI",
+      "expected_state_quintile": 2,
+      "test_annual_household_gross_usd": 36791,
+      "upper_inclusive_usd": 71407
+    },
+    {
+      "state": "RI",
+      "expected_state_quintile": 3,
+      "test_annual_household_gross_usd": 71408,
+      "upper_inclusive_usd": 112922
+    },
+    {
+      "state": "RI",
+      "expected_state_quintile": 4,
+      "test_annual_household_gross_usd": 112923,
+      "upper_inclusive_usd": 177192
+    },
+    {
+      "state": "RI",
+      "expected_state_quintile": 5,
+      "test_annual_household_gross_usd": 177193,
+      "upper_inclusive_usd": null
+    },
+    {
+      "state": "SC",
+      "expected_state_quintile": 1,
+      "test_annual_household_gross_usd": 1,
+      "upper_inclusive_usd": 30824
+    },
+    {
+      "state": "SC",
+      "expected_state_quintile": 2,
+      "test_annual_household_gross_usd": 30825,
+      "upper_inclusive_usd": 58559
+    },
+    {
+      "state": "SC",
+      "expected_state_quintile": 3,
+      "test_annual_household_gross_usd": 58560,
+      "upper_inclusive_usd": 91770
+    },
+    {
+      "state": "SC",
+      "expected_state_quintile": 4,
+      "test_annual_household_gross_usd": 91771,
+      "upper_inclusive_usd": 144822
+    },
+    {
+      "state": "SC",
+      "expected_state_quintile": 5,
+      "test_annual_household_gross_usd": 144823,
+      "upper_inclusive_usd": null
+    },
+    {
+      "state": "SD",
+      "expected_state_quintile": 1,
+      "test_annual_household_gross_usd": 1,
+      "upper_inclusive_usd": 36213
+    },
+    {
+      "state": "SD",
+      "expected_state_quintile": 2,
+      "test_annual_household_gross_usd": 36214,
+      "upper_inclusive_usd": 63297
+    },
+    {
+      "state": "SD",
+      "expected_state_quintile": 3,
+      "test_annual_household_gross_usd": 63298,
+      "upper_inclusive_usd": 98573
+    },
+    {
+      "state": "SD",
+      "expected_state_quintile": 4,
+      "test_annual_household_gross_usd": 98574,
+      "upper_inclusive_usd": 145009
+    },
+    {
+      "state": "SD",
+      "expected_state_quintile": 5,
+      "test_annual_household_gross_usd": 145010,
+      "upper_inclusive_usd": null
+    },
+    {
+      "state": "TN",
+      "expected_state_quintile": 1,
+      "test_annual_household_gross_usd": 1,
+      "upper_inclusive_usd": 32106
+    },
+    {
+      "state": "TN",
+      "expected_state_quintile": 2,
+      "test_annual_household_gross_usd": 32107,
+      "upper_inclusive_usd": 60315
+    },
+    {
+      "state": "TN",
+      "expected_state_quintile": 3,
+      "test_annual_household_gross_usd": 60316,
+      "upper_inclusive_usd": 94137
+    },
+    {
+      "state": "TN",
+      "expected_state_quintile": 4,
+      "test_annual_household_gross_usd": 94138,
+      "upper_inclusive_usd": 147260
+    },
+    {
+      "state": "TN",
+      "expected_state_quintile": 5,
+      "test_annual_household_gross_usd": 147261,
+      "upper_inclusive_usd": null
+    },
+    {
+      "state": "TX",
+      "expected_state_quintile": 1,
+      "test_annual_household_gross_usd": 1,
+      "upper_inclusive_usd": 35313
+    },
+    {
+      "state": "TX",
+      "expected_state_quintile": 2,
+      "test_annual_household_gross_usd": 35314,
+      "upper_inclusive_usd": 65865
+    },
+    {
+      "state": "TX",
+      "expected_state_quintile": 3,
+      "test_annual_household_gross_usd": 65866,
+      "upper_inclusive_usd": 102834
+    },
+    {
+      "state": "TX",
+      "expected_state_quintile": 4,
+      "test_annual_household_gross_usd": 102835,
+      "upper_inclusive_usd": 164894
+    },
+    {
+      "state": "TX",
+      "expected_state_quintile": 5,
+      "test_annual_household_gross_usd": 164895,
+      "upper_inclusive_usd": null
+    },
+    {
+      "state": "UT",
+      "expected_state_quintile": 1,
+      "test_annual_household_gross_usd": 1,
+      "upper_inclusive_usd": 44842
+    },
+    {
+      "state": "UT",
+      "expected_state_quintile": 2,
+      "test_annual_household_gross_usd": 44843,
+      "upper_inclusive_usd": 80710
+    },
+    {
+      "state": "UT",
+      "expected_state_quintile": 3,
+      "test_annual_household_gross_usd": 80711,
+      "upper_inclusive_usd": 120205
+    },
+    {
+      "state": "UT",
+      "expected_state_quintile": 4,
+      "test_annual_household_gross_usd": 120206,
+      "upper_inclusive_usd": 180888
+    },
+    {
+      "state": "UT",
+      "expected_state_quintile": 5,
+      "test_annual_household_gross_usd": 180889,
+      "upper_inclusive_usd": null
+    },
+    {
+      "state": "VT",
+      "expected_state_quintile": 1,
+      "test_annual_household_gross_usd": 1,
+      "upper_inclusive_usd": 36746
+    },
+    {
+      "state": "VT",
+      "expected_state_quintile": 2,
+      "test_annual_household_gross_usd": 36747,
+      "upper_inclusive_usd": 69012
+    },
+    {
+      "state": "VT",
+      "expected_state_quintile": 3,
+      "test_annual_household_gross_usd": 69013,
+      "upper_inclusive_usd": 106410
+    },
+    {
+      "state": "VT",
+      "expected_state_quintile": 4,
+      "test_annual_household_gross_usd": 106411,
+      "upper_inclusive_usd": 161634
+    },
+    {
+      "state": "VT",
+      "expected_state_quintile": 5,
+      "test_annual_household_gross_usd": 161635,
+      "upper_inclusive_usd": null
+    },
+    {
+      "state": "VA",
+      "expected_state_quintile": 1,
+      "test_annual_household_gross_usd": 1,
+      "upper_inclusive_usd": 41317
+    },
+    {
+      "state": "VA",
+      "expected_state_quintile": 2,
+      "test_annual_household_gross_usd": 41318,
+      "upper_inclusive_usd": 77628
+    },
+    {
+      "state": "VA",
+      "expected_state_quintile": 3,
+      "test_annual_household_gross_usd": 77629,
+      "upper_inclusive_usd": 123583
+    },
+    {
+      "state": "VA",
+      "expected_state_quintile": 4,
+      "test_annual_household_gross_usd": 123584,
+      "upper_inclusive_usd": 199042
+    },
+    {
+      "state": "VA",
+      "expected_state_quintile": 5,
+      "test_annual_household_gross_usd": 199043,
+      "upper_inclusive_usd": null
+    },
+    {
+      "state": "WA",
+      "expected_state_quintile": 1,
+      "test_annual_household_gross_usd": 1,
+      "upper_inclusive_usd": 43513
+    },
+    {
+      "state": "WA",
+      "expected_state_quintile": 2,
+      "test_annual_household_gross_usd": 43514,
+      "upper_inclusive_usd": 80890
+    },
+    {
+      "state": "WA",
+      "expected_state_quintile": 3,
+      "test_annual_household_gross_usd": 80891,
+      "upper_inclusive_usd": 125919
+    },
+    {
+      "state": "WA",
+      "expected_state_quintile": 4,
+      "test_annual_household_gross_usd": 125920,
+      "upper_inclusive_usd": 202046
+    },
+    {
+      "state": "WA",
+      "expected_state_quintile": 5,
+      "test_annual_household_gross_usd": 202047,
+      "upper_inclusive_usd": null
+    },
+    {
+      "state": "WV",
+      "expected_state_quintile": 1,
+      "test_annual_household_gross_usd": 1,
+      "upper_inclusive_usd": 24078
+    },
+    {
+      "state": "WV",
+      "expected_state_quintile": 2,
+      "test_annual_household_gross_usd": 24079,
+      "upper_inclusive_usd": 48276
+    },
+    {
+      "state": "WV",
+      "expected_state_quintile": 3,
+      "test_annual_household_gross_usd": 48277,
+      "upper_inclusive_usd": 75915
+    },
+    {
+      "state": "WV",
+      "expected_state_quintile": 4,
+      "test_annual_household_gross_usd": 75916,
+      "upper_inclusive_usd": 120654
+    },
+    {
+      "state": "WV",
+      "expected_state_quintile": 5,
+      "test_annual_household_gross_usd": 120655,
+      "upper_inclusive_usd": null
+    },
+    {
+      "state": "WI",
+      "expected_state_quintile": 1,
+      "test_annual_household_gross_usd": 1,
+      "upper_inclusive_usd": 36041
+    },
+    {
+      "state": "WI",
+      "expected_state_quintile": 2,
+      "test_annual_household_gross_usd": 36042,
+      "upper_inclusive_usd": 64703
+    },
+    {
+      "state": "WI",
+      "expected_state_quintile": 3,
+      "test_annual_household_gross_usd": 64704,
+      "upper_inclusive_usd": 98548
+    },
+    {
+      "state": "WI",
+      "expected_state_quintile": 4,
+      "test_annual_household_gross_usd": 98549,
+      "upper_inclusive_usd": 150189
+    },
+    {
+      "state": "WI",
+      "expected_state_quintile": 5,
+      "test_annual_household_gross_usd": 150190,
+      "upper_inclusive_usd": null
+    },
+    {
+      "state": "WY",
+      "expected_state_quintile": 1,
+      "test_annual_household_gross_usd": 1,
+      "upper_inclusive_usd": 36478
+    },
+    {
+      "state": "WY",
+      "expected_state_quintile": 2,
+      "test_annual_household_gross_usd": 36479,
+      "upper_inclusive_usd": 66245
+    },
+    {
+      "state": "WY",
+      "expected_state_quintile": 3,
+      "test_annual_household_gross_usd": 66246,
+      "upper_inclusive_usd": 99276
+    },
+    {
+      "state": "WY",
+      "expected_state_quintile": 4,
+      "test_annual_household_gross_usd": 99277,
+      "upper_inclusive_usd": 148295
+    },
+    {
+      "state": "WY",
+      "expected_state_quintile": 5,
+      "test_annual_household_gross_usd": 148296,
+      "upper_inclusive_usd": null
+    }
+  ],
+  "test_notes": "Synthetic lower-edge probes for state quintiles, 51 x 5. Q1 input 1 is only a positive test value. For each non-null upper bound also test equality. Income tied to ACS 2025 USD, no net conversion."
+}

@@ -11,7 +11,7 @@ country, how their income arrives — and their answers to setup questions
 from __future__ import annotations
 
 from decimal import Decimal
-from typing import Annotated, Dict, List, Literal, Optional
+from typing import Annotated, Dict, List, Literal, Optional, Sequence
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from mcp.server.mcpserver import Context, MCPServer
@@ -25,6 +25,7 @@ from app.mcp.auth.scopes import FINANCE_WRITE, PROFILE_READ
 from app.mcp.categories import label as category_label
 from app.mcp.countries import country_code, country_name
 from app.mcp.errors import ValidationError
+from app.mcp.queries import obligation_reviews as review_queries
 from app.mcp.queries import setup as setup_queries
 from app.mcp.queries.periods import load_user_context
 from app.mcp.queries.spending import spending_profile
@@ -35,11 +36,15 @@ from app.mcp.schemas import (
     OnboardingOut,
     ProfileUpdateOut,
     RegionOut,
+    SetupConflictOut,
+    SetupQuestionOut,
+    SetupStateOut,
     SetupStatusOut,
     SetupTopicOut,
     SpendingLineOut,
     SpendingProfileOut,
 )
+from app.mcp.serializers import money as money_text
 from app.mcp.serializers import optional_money
 from app.mcp.tools.common import (
     NO_MONEY_MOVEMENT,
@@ -49,7 +54,8 @@ from app.mcp.tools.common import (
     write_annotations,
 )
 from app.mcp.tools.inputs import money
-from app.services.core.engine.spending_schedule import KIND_NOT_APPLICABLE, describe
+from app.regional import us_reference
+from app.services.core.engine.spending_schedule import KIND_NOT_APPLICABLE
 from app.services.core.engine.user_budget_lines import is_user_line
 
 STATUS_DESCRIPTION = (
@@ -72,16 +78,27 @@ UPDATE_DESCRIPTION = (
     "Save facts the user states about their finances to their MITA profile: monthly "
     "net income, currency (ISO code such as EUR), timezone (IANA name such as "
     "Europe/Sofia), household size, and how much they want to save each month. "
-    "Example: 'I earn €2,500 net, there are two of us and I want to save €400' → "
-    "monthly_net_income 2500, household_size 2, monthly_savings_target 400 (and "
-    "currency EUR if not yet set). Optional, only when the user says so: the "
+    "Example phrasing (never values to save): 'I earn <income> net, there are two "
+    "of us and I want to save <amount>' → monthly_net_income <income>, "
+    "household_size 2, monthly_savings_target <amount> (and currency if not yet "
+    "set). Optional, only when the user says so: the "
     "country where they usually live and spend money (ISO code, after they "
     "confirm it — ChatGPT's approximate location alone is not enough), whether "
     "their income is regular or varies, how often and on which days of the "
     "month it arrives, the least they receive in a month when it varies, "
     "how many of the household are children under 14 (children_under_14: "
     "MITA places the household's income in its country's official "
-    "distribution with it), whether MITA may show regional statistics, and "
+    "distribution with it), whether MITA may show regional statistics, for "
+    "the United States the state they live in (us_state, e.g. 'US-CA'; DC is "
+    "'US-DC'; never guessed from a timezone, currency or location) and — only "
+    "if they want to compare, never needed for a budget — the household's "
+    "gross annual income before tax in USD (household_gross_annual_income, "
+    "or a range up to household_gross_annual_income_to): MITA places it among "
+    "the state's household income fifths (Census ACS), never from the net "
+    "monthly income; the user can ask MITA to forget the state "
+    "(forget_us_state true) or that income "
+    "(forget_household_gross_annual_income true): only what they name goes, "
+    "and it is never sent again unless they state it again; and "
     "setup_answers: "
     "regular_payments none ('I have no regular payments'), everyday_spending "
     "described (the user has said what they regularly spend on — MITA then "
@@ -99,7 +116,7 @@ UPDATE_DESCRIPTION = (
 DESCRIBE_SPENDING = (
     "Before the first budget, ask once, in one short message, what the user "
     "spends on each month and how often they buy (their own amounts, e.g. fuel "
-    "€200 a month, groceries every Wednesday, coffee whenever). The user can "
+    "$200 a month, groceries every Wednesday, coffee whenever). The user can "
     "simply say it, by voice too. Save the patterns with save_spending_patterns "
     "and the amounts with preview_monthly_budget budget_lines. Optional: if they "
     "prefer to skip, MITA plans every line as a flexible budget."
@@ -127,6 +144,8 @@ FIELD_MINIMUM = "minimum_monthly_income"
 FIELD_REGIONAL = "regional_comparisons"
 FIELD_ANSWERS = "setup_answers"
 FIELD_CHILDREN = "children_under_14"
+FIELD_US_STATE = "us_state"
+FIELD_GROSS = "household_gross_annual_income"
 UPDATED_ORDER = PROFILE_FIELDS + (
     FIELD_COUNTRY,
     FIELD_REGULARITY,
@@ -136,6 +155,8 @@ UPDATED_ORDER = PROFILE_FIELDS + (
     FIELD_REGIONAL,
     FIELD_ANSWERS,
     FIELD_CHILDREN,
+    FIELD_US_STATE,
+    FIELD_GROSS,
 )
 
 # Pay days make sense only for these frequencies (how many days each takes).
@@ -191,7 +212,8 @@ class SetupAnswerIn(BaseModel):
             description=(
                 "none: the user said they have none (regular_payments, "
                 "irregular_expenses). described: the user has told you what they "
-                "regularly spend on and said that is it (everyday_spending), or "
+                "regularly spend on and said that is it (everyday_spending), said "
+                "the regular payments saved are all of them (regular_payments), or "
                 "described their irregular expenses (irregular_expenses) — save "
                 "what they described with the other tools first. skipped: the "
                 "user prefers not to answer; MITA will not ask again and the "
@@ -218,6 +240,14 @@ def known_profile(ctx) -> KnownProfileOut:
         pay_frequency=ctx.pay_frequency,
         pay_days=list(ctx.pay_days),
         minimum_monthly_income=optional_money(ctx.minimum_monthly_income),
+        us_state=ctx.us_state,
+        household_gross_annual_income=optional_money(ctx.household_gross_income_min),
+        household_gross_annual_income_to=(
+            optional_money(ctx.household_gross_income_max)
+            if ctx.household_gross_income_max is not None
+            and ctx.household_gross_income_max != ctx.household_gross_income_min
+            else None
+        ),
     )
 
 
@@ -259,6 +289,149 @@ def onboarding_out(state: setup_queries.SetupState) -> OnboardingOut:
     )
 
 
+# One short question per topic, in the order the conversation asks (owner
+# brief 2026-12-18, §5: two or three short steps, at most three related
+# questions at a time). ChatGPT asks them in the user's language.
+TOPIC_QUESTIONS: Dict[str, str] = {
+    setup_queries.TOPIC_PROFILE: (
+        "How much do you receive a month after tax, in which currency, and how "
+        "many people does this budget cover?"
+    ),
+    setup_queries.TOPIC_REGION: (
+        "Where do you usually live and spend money — the country (for the US, "
+        "the state)?"
+    ),
+    setup_queries.TOPIC_INCOME_SCHEDULE: (
+        "How often does your income arrive, on which days, and is it the same "
+        "every month?"
+    ),
+    setup_queries.TOPIC_REGULAR_PAYMENTS: (
+        "Which regular payments do you have — rent, utilities, loans, "
+        "subscriptions — with amounts and due days? Or none?"
+    ),
+    setup_queries.TOPIC_EVERYDAY_SPENDING: (
+        "What do you spend on in a normal month — groceries, getting around, "
+        "eating out, anything else — roughly how much, and is that everything?"
+    ),
+    setup_queries.TOPIC_IRREGULAR_EXPENSES: (
+        "Any irregular costs ahead — yearly bills, repairs, gifts, travel?"
+    ),
+}
+# A topic partly known is asked as a follow-up, never the first question
+# again (owner brief 2026-12-19, §4: do not repeat what was answered).
+PARTIAL_QUESTIONS: Dict[str, str] = {
+    setup_queries.TOPIC_REGULAR_PAYMENTS: (
+        "Besides the regular payments already saved, are there any others — "
+        "rent, utilities, loans, subscriptions? Or is that all?"
+    ),
+    setup_queries.TOPIC_EVERYDAY_SPENDING: (
+        "Besides what you already told me, is there anything else you spend on "
+        "in a normal month — or is that everything?"
+    ),
+}
+MAX_QUESTIONS = 3
+MAX_CONFLICTS = 5
+
+
+def setup_conflicts(session, user_ctx, keys) -> List[SetupConflictOut]:
+    """Saved payments still running that nobody confirmed (0047): asked about
+    once, never assumed right or wrong — "MITA has a saved rent payment of
+    700 €. Is it still current?" (owner brief 2026-12-18, §4)."""
+    found = []
+    for row in review_queries.unconfirmed_pending(session, user_ctx)[:MAX_CONFLICTS]:
+        terms = review_queries.terms_of(row)
+        label = terms.name or category_label(terms.category)
+        if terms.recurrence == "monthly":
+            rule = f"every month on day {terms.day_of_month or terms.first_date.day}"
+        elif terms.recurrence == "weekly":
+            rule = f"every {terms.first_date:%A}"
+        else:
+            rule = f"once, on {terms.first_date.isoformat()}"
+        amount = money_text(terms.amount)
+        found.append(
+            SetupConflictOut(
+                kind="unconfirmed_obligation",
+                obligation_ref=keys.obligation_ref(user_ctx.user_id, row.id),
+                name=label,
+                category_label=category_label(terms.category),
+                amount=amount,
+                currency=user_ctx.currency,
+                question=(
+                    f"MITA has a saved payment '{label}' of {amount} "
+                    f"{user_ctx.currency} ({rule}). Is it still current? (Yes / "
+                    "Change it / Not mine)"
+                ),
+            )
+        )
+    return found
+
+
+def next_step(
+    state: setup_queries.SetupState, conflicts: Sequence[SetupConflictOut] = ()
+) -> str:
+    """The one next action, everywhere it is reported: an unconfirmed saved
+    payment is asked about before a budget is built on it."""
+    step = state.suggested_next_step
+    if conflicts and step in (
+        "ask_about_obligations",
+        "build_budget",
+        "describe_spending",
+        "refine_plan",
+    ):
+        # first whether a saved payment nobody confirmed is real, then
+        # whether there are others (2.12: partly known payments are asked)
+        return "review_obligations"
+    return step
+
+
+def setup_state_out(
+    state: setup_queries.SetupState, conflicts: Sequence[SetupConflictOut] = ()
+) -> SetupStateOut:
+    """The one setup answer (owner brief 2026-12-18, §5): plan, profile,
+    readiness, what is answered, conflicts, the next action and at most three
+    questions — derived from what is stored on every call."""
+    next_questions, _optional = state.open_topics()
+    answered, unknown = [], []
+    for topic in setup_queries.QUESTION_ORDER:
+        if state.topic_state(topic) in (
+            setup_queries.STATE_UNKNOWN,
+            setup_queries.STATE_PARTIAL,
+        ):
+            unknown.append(topic)
+        else:
+            answered.append(topic)
+    next_action = next_step(state, conflicts)
+    stop_reason = None
+    if not state.profile_complete:
+        stop_reason = "profile_incomplete"
+    elif conflicts:
+        stop_reason = "obligations_to_confirm"
+    elif not state.monthly_plan_exists and state.needs_answers:
+        stop_reason = "needs_answers"
+    questions = [
+        SetupQuestionOut(
+            topic=topic,
+            question=(
+                PARTIAL_QUESTIONS.get(topic, TOPIC_QUESTIONS[topic])
+                if state.topic_state(topic) == setup_queries.STATE_PARTIAL
+                else TOPIC_QUESTIONS[topic]
+            ),
+        )
+        for topic in next_questions
+    ][:MAX_QUESTIONS]
+    return SetupStateOut(
+        plan=state.plan_state,
+        profile="complete" if state.profile_complete else "incomplete",
+        readiness=state.budget_readiness,
+        answered_topics=answered,
+        unknown_topics=unknown,
+        conflicts=list(conflicts),
+        next_action=next_action,
+        questions=questions,
+        stop_reason=stop_reason,
+    )
+
+
 def spending_out(profile) -> SpendingProfileOut:
     return SpendingProfileOut(
         lines=[
@@ -282,7 +455,8 @@ def spending_out(profile) -> SpendingProfileOut:
                     if line.pattern is not None and line.pattern.kind == "planned"
                     else "flexible"
                 ),
-                pattern=describe(line.pattern),
+                pattern=line.words,
+                only_this_month=line.only_this_month,
             )
             for line in profile.lines
         ],
@@ -292,7 +466,10 @@ def spending_out(profile) -> SpendingProfileOut:
 
 
 def setup_status_out(
-    state: setup_queries.SetupState, ctx, profile=None
+    state: setup_queries.SetupState,
+    ctx,
+    profile=None,
+    conflicts: Sequence[SetupConflictOut] = (),
 ) -> SetupStatusOut:
     notes: List[str] = []
     if state.transaction_count == 0:
@@ -301,6 +478,13 @@ def setup_status_out(
         notes.append("No budget plan is saved for the current month yet.")
     if state.suggested_next_step == "ask_about_obligations":
         notes.append(OBLIGATIONS_FIRST)
+    if conflicts:
+        notes.append(
+            f"{len(conflicts)} saved payment(s) were never confirmed by the user "
+            "(state.conflicts). Ask each question once, in the user's words, with "
+            "three answers — yes / change it / not mine — and answer it with "
+            "review_recurring_expense. Never call an unpaid date a debt."
+        )
     if state.suggested_next_step == "describe_spending":
         notes.append(DESCRIBE_SPENDING)
     if profile is not None and profile.plan_exists and profile.missing:
@@ -320,9 +504,22 @@ def setup_status_out(
             "and save only their answer (country), or setup_answers region skipped."
         )
     if state.stage == setup_queries.STAGE_ESTABLISHED:
+        if state.suggested_next_step == "refine_plan":
+            notes.append(
+                "A returning user whose plan for this month was built on MITA's "
+                "suggestions: do not repeat setup. Offer once to refine the plan, "
+                "asking only state.questions; never block anything on it."
+            )
+        else:
+            notes.append(
+                "A returning user: do not repeat setup. optional_questions are "
+                "only for when the user wants to update how MITA plans."
+            )
+    elif state.plan_state == setup_queries.PLAN_PAST_ONLY:
         notes.append(
-            "A returning user: do not repeat setup. optional_questions are only "
-            "for when the user wants to update how MITA plans."
+            "An earlier month has a saved plan, this month has none: an old plan "
+            "is no finished setup — ask only state.questions (never what 'known' "
+            "holds), then preview this month."
         )
     return SetupStatusOut(
         profile_complete=state.profile_complete,
@@ -338,7 +535,7 @@ def setup_status_out(
         savings_goal_count=state.savings_goal_count,
         months_of_history=state.months_of_history,
         missing_fields=state.missing_fields,
-        suggested_next_step=state.suggested_next_step,
+        suggested_next_step=next_step(state, conflicts),
         known=known_profile(ctx),
         spending=(
             spending_out(profile)
@@ -348,6 +545,7 @@ def setup_status_out(
             )
         ),
         onboarding=onboarding_out(state),
+        state=setup_state_out(state, conflicts),
         region=region,
         notes=notes,
     )
@@ -368,6 +566,37 @@ def _valid_timezone(name: str) -> str:
         raise ValidationError(
             "timezone must be an IANA timezone name such as 'Europe/Sofia'."
         ) from None
+
+
+def _valid_us_state(code: str) -> str:
+    found = us_reference.state(code)
+    if found is None:
+        raise ValidationError(
+            f"'{code.strip()[:8]}' is not one of the 50 US states or DC (use "
+            "ISO 3166-2, e.g. US-CA; DC is US-DC)."
+        )
+    return found.code
+
+
+def _gross_range(low, high):
+    """(lower, upper) of the stated gross annual income, or None when not
+    sent; a single amount is (amount, None)."""
+    if low is None:
+        if high is not None:
+            raise ValidationError(
+                "household_gross_annual_income_to is the upper end of a range: send "
+                "household_gross_annual_income with it."
+            )
+        return None
+    low = Decimal(low).quantize(Decimal("0.01"))
+    if high is None:
+        return (low, None)
+    high = Decimal(high).quantize(Decimal("0.01"))
+    if high < low:
+        raise ValidationError(
+            "The range's upper end is below its lower end: check both with the user."
+        )
+    return (low, None if high == low else high)
 
 
 def _valid_country(value: str) -> str:
@@ -416,7 +645,10 @@ def register(server: MCPServer, runtime: McpRuntime) -> None:
             if not state.setup_complete:
                 analytics.emit("onboarding_started")
             return setup_status_out(
-                state, user_ctx, spending_profile(session, user_ctx)
+                state,
+                user_ctx,
+                spending_profile(session, user_ctx),
+                conflicts=setup_conflicts(session, user_ctx, runtime.data_keys),
             )
 
         return await runtime.execute(
@@ -528,8 +760,84 @@ def register(server: MCPServer, runtime: McpRuntime) -> None:
                 ),
             ),
         ] = None,
+        us_state: Annotated[
+            Optional[str],
+            Field(
+                description=(
+                    "United States only: the state the user says they live in, as "
+                    "ISO 3166-2 'US-XX' (DC is 'US-DC'). Never guessed. After "
+                    "the user asked MITA to forget it, only if they name a "
+                    "state again."
+                ),
+                pattern=r"^[Uu][Ss]-[A-Za-z]{2}$",
+            ),
+        ] = None,
+        household_gross_annual_income: Annotated[
+            Optional[Decimal],
+            Field(
+                gt=0,
+                le=100_000_000,
+                max_digits=12,
+                decimal_places=2,
+                description=(
+                    "United States only, optional: the whole household's income "
+                    "before tax for a year, in USD, as the user stated it (the "
+                    "lower end of a range). Only for comparing with the state's "
+                    "income fifths; a budget never needs it."
+                ),
+            ),
+        ] = None,
+        household_gross_annual_income_to: Annotated[
+            Optional[Decimal],
+            Field(
+                gt=0,
+                le=100_000_000,
+                max_digits=12,
+                decimal_places=2,
+                description="The upper end when the user gave a range.",
+            ),
+        ] = None,
+        forget_us_state: Annotated[
+            Optional[bool],
+            Field(
+                description=(
+                    "true only when the user asks MITA to forget which US state "
+                    "they live in: MITA removes the state and nothing else. The "
+                    "country, the incomes, the savings target, the expenses, the "
+                    "spending patterns and every saved budget stay; MITA then "
+                    "uses no state's prices and places the household in no "
+                    "income fifth. Never together with us_state."
+                )
+            ),
+        ] = None,
+        forget_household_gross_annual_income: Annotated[
+            Optional[bool],
+            Field(
+                description=(
+                    "true only when the user asks MITA to forget the household's "
+                    "gross annual income: MITA removes it, and with it the "
+                    "state income fifth it was placed in. The account, the "
+                    "country, the state, the monthly net income and every "
+                    "budget stay."
+                )
+            ),
+        ] = None,
     ) -> Annotated[CallToolResult, ProfileUpdateOut]:
         async def body(session, user_ctx, call):
+            forget_state = forget_us_state is True
+            if forget_state and us_state is not None:
+                raise ValidationError(
+                    "Send either us_state or forget_us_state, not both."
+                )
+            forget_gross = forget_household_gross_annual_income is True
+            if forget_gross and (
+                household_gross_annual_income is not None
+                or household_gross_annual_income_to is not None
+            ):
+                raise ValidationError(
+                    "Send either household_gross_annual_income or "
+                    "forget_household_gross_annual_income, not both."
+                )
             sent = {
                 setup_queries.FIELD_INCOME: monthly_net_income,
                 setup_queries.FIELD_CURRENCY: currency.upper() if currency else None,
@@ -548,15 +856,21 @@ def register(server: MCPServer, runtime: McpRuntime) -> None:
                 FIELD_MINIMUM: minimum_monthly_income,
                 FIELD_REGIONAL: regional_comparisons,
                 FIELD_ANSWERS: _checked_answers(setup_answers) or None,
+                FIELD_US_STATE: _valid_us_state(us_state) if us_state else None,
+                FIELD_GROSS: _gross_range(
+                    household_gross_annual_income, household_gross_annual_income_to
+                ),
             }
             sent = {k: v for k, v in sent.items() if v is not None}
-            if not sent:
+            if not sent and not forget_state and not forget_gross:
                 raise ValidationError(
                     "Send at least one field the user stated: monthly_net_income, "
                     "currency, timezone, household_size, children_under_14, "
                     "monthly_savings_target, country, income_regularity, "
                     "pay_frequency, pay_days, minimum_monthly_income, "
-                    "regional_comparisons or setup_answers."
+                    "regional_comparisons, setup_answers, us_state, "
+                    "household_gross_annual_income, forget_us_state or "
+                    "forget_household_gross_annual_income."
                 )
             answers_sent: Dict[str, str] = sent.get(FIELD_ANSWERS, {})
             if FIELD_COUNTRY in sent and setup_queries.TOPIC_REGION in answers_sent:
@@ -683,6 +997,30 @@ def register(server: MCPServer, runtime: McpRuntime) -> None:
                         setattr(profile, attr, value)
                         changed.append(field)
 
+                def drop_us_state() -> None:
+                    """The state wherever MITA keeps one: the profile, and the
+                    account's region when that names a state ("US-CA" puts the
+                    budget engine on California's rules)."""
+                    in_region = us_reference.names_state(user.region)
+                    if profile.us_state is None and not in_region:
+                        return
+                    profile.us_state = None
+                    if in_region:
+                        user.region = None
+                    changed.append(FIELD_US_STATE)
+
+                def drop_gross_income() -> None:
+                    if (
+                        profile.household_gross_income_min is None
+                        and profile.household_gross_income_max is None
+                        and profile.household_gross_income_year is None
+                    ):
+                        return
+                    profile.household_gross_income_min = None
+                    profile.household_gross_income_max = None
+                    profile.household_gross_income_year = None
+                    changed.append(FIELD_GROSS)
+
                 if setup_queries.FIELD_INCOME in sent:
                     confirm(
                         setup_queries.FIELD_INCOME,
@@ -764,6 +1102,44 @@ def register(server: MCPServer, runtime: McpRuntime) -> None:
                     profile.country_source = source
                     profile.country_confirmed_at = now  # last confirmation
                     _clear_answer(s, user_ctx.user_id, setup_queries.TOPIC_REGION)
+                    if code != "US" or old_country != "US":
+                        # A state and a gross income belong to a confirmed US:
+                        # another country forgets them rather than keep a wrong
+                        # place. Neither can be saved before the US is
+                        # confirmed, so what is found when it is confirmed
+                        # again was left by an earlier "I'd rather not say"
+                        # (until 2.13.0) and never comes back by itself.
+                        if profile.us_state is not None:
+                            profile.us_state = None
+                            changed.append(FIELD_US_STATE)
+                        drop_gross_income()
+                us_country = sent.get(FIELD_COUNTRY, old_country)
+                if FIELD_US_STATE in sent or FIELD_GROSS in sent:
+                    if us_country != "US":
+                        raise ValidationError(
+                            "us_state and household_gross_annual_income are for the "
+                            "United States: confirm the country with the user and "
+                            "send country US with them."
+                        )
+                if FIELD_US_STATE in sent and profile.us_state != sent[FIELD_US_STATE]:
+                    profile.us_state = sent[FIELD_US_STATE]
+                    changed.append(FIELD_US_STATE)
+                # P-1b and P-1 (privacy): only what the user names goes — the
+                # account, the country, the other fact and every budget stay
+                if forget_state:
+                    drop_us_state()
+                if forget_gross:
+                    drop_gross_income()
+                if FIELD_GROSS in sent:
+                    low, high = sent[FIELD_GROSS]
+                    if (
+                        profile.household_gross_income_min != low
+                        or profile.household_gross_income_max != high
+                    ):
+                        profile.household_gross_income_min = low
+                        profile.household_gross_income_max = high
+                        profile.household_gross_income_year = user_ctx.today.year
+                        changed.append(FIELD_GROSS)
                 if FIELD_REGULARITY in sent:
                     keep(FIELD_REGULARITY, "income_regularity", regularity)
                     if (
@@ -796,6 +1172,19 @@ def register(server: MCPServer, runtime: McpRuntime) -> None:
                     )
 
                 for topic, answer in answers_sent.items():
+                    if (
+                        topic == setup_queries.TOPIC_REGION
+                        and answer == setup_queries.ANSWER_SKIPPED
+                    ):
+                        # The user prefers not to say: no country is used, and
+                        # nothing that names a place or belongs to one stays —
+                        # said again, a country never brings them back.
+                        user.country = UNSTATED_COUNTRY
+                        profile.country_source = None
+                        profile.country_confirmed_at = None
+                        drop_us_state()
+                        drop_gross_income()
+                        user.region = None
                     row = s.get(McpSetupAnswer, (user_ctx.user_id, topic))
                     if row is None:
                         s.add(
@@ -813,14 +1202,6 @@ def register(server: MCPServer, runtime: McpRuntime) -> None:
                         continue
                     if FIELD_ANSWERS not in changed:
                         changed.append(FIELD_ANSWERS)
-                    if (
-                        topic == setup_queries.TOPIC_REGION
-                        and answer == setup_queries.ANSWER_SKIPPED
-                    ):
-                        # The user prefers not to say: no country is used.
-                        user.country = UNSTATED_COUNTRY
-                        profile.country_source = None
-                        profile.country_confirmed_at = None
                 if changed:
                     user.updated_at = now
                     profile.updated_at = now
@@ -828,6 +1209,7 @@ def register(server: MCPServer, runtime: McpRuntime) -> None:
 
                 after_ctx = load_user_context(s, user_ctx.user_id, now=now)
                 after = setup_queries.setup_state(s, after_ctx)
+                conflicts = setup_conflicts(s, after_ctx, runtime.data_keys)
                 s.commit()
 
                 fields = [f for f in UPDATED_ORDER if f in changed]
@@ -844,14 +1226,26 @@ def register(server: MCPServer, runtime: McpRuntime) -> None:
                     analytics.emit("onboarding_completed")
 
                 notes = _update_notes(changed, after, after_ctx, answers_sent)
+                if forget_state:
+                    notes[:0] = _forgotten_state_notes(changed, forget_gross, after_ctx)
+                elif forget_gross and FIELD_GROSS in changed:
+                    notes.insert(
+                        0,
+                        "MITA forgot the household's gross annual income. The "
+                        "account, the country, the state, the monthly net income "
+                        "and the saved budgets are unchanged. MITA no longer "
+                        "places the household among the state's income fifths, "
+                        "and its US estimates no longer use an income group.",
+                    )
                 return ProfileUpdateOut(
                     status="updated" if changed else "unchanged",
                     updated_fields=fields,
                     profile=known_profile(after_ctx),
                     profile_complete=after.profile_complete,
                     missing_fields=after.missing_fields,
-                    suggested_next_step=after.suggested_next_step,
+                    suggested_next_step=next_step(after, conflicts),
                     onboarding=onboarding_out(after),
+                    state=setup_state_out(after, conflicts),
                     region=region_out(after_ctx),
                     notes=notes,
                 )
@@ -865,6 +1259,46 @@ def register(server: MCPServer, runtime: McpRuntime) -> None:
             ctx=ctx,
             intent="profile_update",
         )
+
+
+def _forgotten_state_notes(changed, with_income: bool, after_ctx) -> List[str]:
+    """P-1b: what MITA forgot, what stayed and what it changes. Says "nothing
+    else changed" only when that is so."""
+    gone = [FIELD_US_STATE] if FIELD_US_STATE in changed else []
+    if with_income and FIELD_GROSS in changed:
+        gone.append(FIELD_GROSS)
+    if not gone:
+        return ["MITA holds no US state for this user, so there was nothing to forget."]
+    what = " and ".join(
+        {
+            FIELD_US_STATE: "the US state",
+            FIELD_GROSS: "the household's gross annual income",
+        }[field]
+        for field in gone
+    )
+    if set(changed) == set(gone):
+        incomes = "the monthly net income" if FIELD_GROSS in gone else "the incomes"
+        kept = (
+            f"MITA forgot {what}. Nothing else changed: the country, {incomes}, the "
+            "savings target, the recorded expenses, the spending patterns and the "
+            "saved budgets are as they were."
+        )
+    else:
+        kept = (
+            f"MITA forgot {what} and saved the other facts sent. The recorded "
+            "expenses, the spending patterns and the saved budgets are as they were."
+        )
+    notes = [
+        f"{kept} From the next preview MITA uses no state's prices and places the "
+        "household in no income fifth. Send us_state again only if the user names "
+        "a state again."
+    ]
+    if after_ctx.household_gross_income_min is not None:
+        notes.append(
+            "The household's gross annual income stays saved, but MITA does not "
+            "use it without a state. MITA forgets it too if the user asks."
+        )
+    return notes
 
 
 def _clear_answer(s, user_id, topic: str) -> None:
@@ -890,13 +1324,23 @@ def _update_notes(changed, after, after_ctx, answers_sent) -> List[str]:
             f"MITA now uses {country_name(after_ctx.country)} as the user's country. "
             "The currency, recorded expenses and saved budgets are unchanged."
         )
-    if (
-        answers_sent.get(setup_queries.TOPIC_REGION) == setup_queries.ANSWER_SKIPPED
-        and FIELD_ANSWERS in changed
+    if answers_sent.get(
+        setup_queries.TOPIC_REGION
+    ) == setup_queries.ANSWER_SKIPPED and (
+        FIELD_ANSWERS in changed or FIELD_US_STATE in changed or FIELD_GROSS in changed
     ):
+        us_facts = [
+            words
+            for field, words in (
+                (FIELD_US_STATE, "the US state"),
+                (FIELD_GROSS, "the household's gross annual income"),
+            )
+            if field in changed
+        ]
+        forgot = f", and MITA forgot {' and '.join(us_facts)}" if us_facts else ""
         notes.append(
-            "No country is kept for the user; MITA will not ask again unless they "
-            "bring it up."
+            f"No country is kept for the user{forgot}; MITA will not ask again "
+            "unless they bring it up."
         )
     if (
         answers_sent.get(setup_queries.TOPIC_EVERYDAY_SPENDING)

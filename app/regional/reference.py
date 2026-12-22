@@ -91,7 +91,7 @@ REASONS: Dict[str, str] = {
     "no_currency": "the user has not stated their currency",
     "not_covered": (
         "MITA has no household-spending survey it may use for this country "
-        "(Eurostat's licence covers EU, EFTA and candidate countries)"
+        "(Eurostat's license covers EU, EFTA and candidate countries)"
     ),
     "currency_mismatch": (
         "the figures are in the country's own currency and the budget is in "
@@ -165,6 +165,18 @@ class Reference:
     # equivalents and the month's amount for it (exact, then whole units).
     household_scale: Optional[Decimal] = None
     household_amount: Optional[Decimal] = None
+    # 2.12, US references (``app/regional/us_spending.py``): who published it
+    # and its own inputs, so it can be checked by hand. Eurostat references
+    # keep the defaults.
+    provider: str = "eurostat"
+    geography: Optional[str] = None  # the US state whose price level it is at
+    geography_name: Optional[str] = None
+    annual_mean: Optional[Decimal] = None  # per consumer unit, a year
+    cu_persons: Optional[Decimal] = None  # the group's mean persons per unit
+    rpp: Optional[Decimal] = None  # the state's regional price parity
+    rpp_line: Optional[str] = None  # goods | other (BEA SARPP line)
+    exact_monthly: Optional[Decimal] = None  # before rounding to whole dollars
+    series: Tuple[str, ...] = ()  # FRED series ids of the BLS inputs
 
     @property
     def confidence(self) -> Optional[str]:

@@ -47,7 +47,8 @@ DESCRIPTION = (
 )
 
 CREATE_DESCRIPTION = (
-    "Create a savings goal the user asks for, e.g. 'I want to save €5,000 by June'. "
+    "Create a savings goal the user asks for, e.g. 'I want to save <amount> by June' "
+    "(an example phrasing — never a target to save). "
     "Use the user's own words as the title, unchanged (do not shorten, translate or "
     "rename). target_date is the date the user named; if they named only a month, "
     "use the last day of that month and say so. If they already saved part of it, "

@@ -16,6 +16,7 @@ from uuid import UUID
 from sqlalchemy.orm import Session
 
 from app.db.models import ScheduledExpense, Transaction
+from app.mcp.queries.obligation_reviews import UNCONFIRMED, reliability_by_obligation
 from app.mcp.queries.obligations import payments_by_due
 from app.mcp.queries.periods import UserContext, utc_window
 from app.services.core.engine.expense_tracker import local_day_of
@@ -46,6 +47,10 @@ class ScheduledItem:
     recurrence: Optional[str]
     obligation_id: Optional[UUID] = None
     due_this_month: Tuple[DueThisMonth, ...] = ()
+    # 0047: where it was saved (origin) and what the user confirmed about it
+    origin: Optional[str] = None
+    reliability: str = "unconfirmed"
+    ends_on: Optional[date] = None
 
 
 @dataclass(frozen=True)
@@ -79,6 +84,7 @@ def recurring_expenses(db: Session, ctx: UserContext) -> RecurringView:
     horizon = ctx.today + timedelta(days=UPCOMING_ONE_TIME_DAYS)
     year, month = ctx.today.year, ctx.today.month
     paid = payments_by_due(db, ctx, year, month)
+    known = reliability_by_obligation(db, ctx.user_id, [r.id for r in pending])
 
     def item(row: ScheduledExpense) -> ScheduledItem:
         amount = Decimal(str(row.amount))
@@ -94,9 +100,13 @@ def recurring_expenses(db: Session, ctx: UserContext) -> RecurringView:
                 ctx.today,
                 row.day_of_month,
                 row.origin,
+                row.ends_on,
             ),
             recurrence=row.recurrence,
             obligation_id=row.id,
+            origin=row.origin,
+            reliability=known.get(row.id, UNCONFIRMED),
+            ends_on=row.ends_on,
             due_this_month=tuple(
                 DueThisMonth(
                     day=day,
@@ -112,15 +122,24 @@ def recurring_expenses(db: Session, ctx: UserContext) -> RecurringView:
                     month,
                     row.day_of_month,
                     row.origin,
+                    row.ends_on,
                 )
             ),
         )
 
-    scheduled_recurring = [item(r) for r in pending if r.recurrence in REPEATING]
+    # A payment the user stopped paying (0047 ``ends_on``) before any date
+    # from today on is no longer coming up: it is not listed.
+    scheduled_recurring = [
+        found
+        for found in (item(r) for r in pending if r.recurrence in REPEATING)
+        if found.next_date is not None
+    ]
     upcoming_one_time = [
         item(r)
         for r in pending
-        if r.recurrence not in REPEATING and ctx.today <= r.scheduled_date <= horizon
+        if r.recurrence not in REPEATING
+        and ctx.today <= r.scheduled_date <= horizon
+        and (r.ends_on is None or r.scheduled_date < r.ends_on)
     ]
 
     lookback_start = ctx.today - timedelta(days=MARKED_LOOKBACK_DAYS - 1)

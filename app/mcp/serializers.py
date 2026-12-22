@@ -30,6 +30,7 @@ from app.mcp.schemas import (
     CalendarSuggestionsOut,
     CalendarSummaryOut,
     CalendarViewOut,
+    CalendarWindowsOut,
     CategoryBudgetOut,
     CategoryRiskOut,
     CategorySpendOut,
@@ -50,7 +51,10 @@ from app.mcp.schemas import (
     SuggestionLineOut,
     TransactionOut,
     TransactionsOut,
+    WindowLineOut,
+    WindowOut,
 )
+from app.mcp.today_words import today_sentences
 from app.services.core.engine import spending_rhythm as rhythm_engine
 from app.services.obligation_lines import is_bill_key
 
@@ -246,16 +250,24 @@ def _category_state(planned: Decimal, spent: Decimal) -> str:
 
 
 def budget_status_out(ctx: UserContext, status: BudgetStatus) -> BudgetStatusOut:
+    # Without a saved plan MITA knows what was spent, never what is left of a
+    # budget it does not have: no planned or remaining figure is a zero (the
+    # brief of 2026-12-18, C5 — "-360.00" read like an overspend).
+    has_plan = status.plan_generated
+
+    def planned_money(value: Decimal) -> Optional[str]:
+        return money(value) if has_plan else None
+
     today = None
     if status.today is not None:
         today = DayBudgetOut(
             date=status.today.day,
-            planned=money(status.today.planned),
+            planned=planned_money(status.today.planned),
             spent=money(status.today.spent),
-            remaining=money(status.today.planned - status.today.spent),
-            everyday_planned=money(status.today.everyday_planned),
+            remaining=planned_money(status.today.planned - status.today.spent),
+            everyday_planned=planned_money(status.today.everyday_planned),
             everyday_spent=money(status.today.everyday_spent),
-            everyday_remaining=money(
+            everyday_remaining=planned_money(
                 status.today.everyday_planned - status.today.everyday_spent
             ),
         )
@@ -264,18 +276,18 @@ def budget_status_out(ctx: UserContext, status: BudgetStatus) -> BudgetStatusOut
         month=status.month,
         month_position=status.position,  # type: ignore[arg-type]
         currency=ctx.currency,
-        plan_status="generated" if status.plan_generated else "not_generated",
-        total_planned=money(status.total_planned),
+        plan_status="generated" if has_plan else "not_generated",
+        total_planned=planned_money(status.total_planned),
         total_spent=money(status.total_spent),
-        total_remaining=money(status.total_planned - status.total_spent),
+        total_remaining=planned_money(status.total_planned - status.total_spent),
         categories=[
             CategoryBudgetOut(
                 category=c.category,
                 category_label=c.label or category_label(c.category),
                 category_codes=list(c.codes) or [c.category],
-                planned=money(c.planned),
+                planned=planned_money(c.planned),
                 spent=money(c.spent),
-                remaining=money(c.remaining),
+                remaining=planned_money(c.remaining),
                 percent_used=percent(c.spent, c.planned) if c.planned > 0 else None,
                 state=_category_state(c.planned, c.spent),  # type: ignore[arg-type]
                 source=c.source,  # type: ignore[arg-type]
@@ -300,7 +312,10 @@ FORECAST_METHOD = (
     "the plan sets aside for savings, goals or investments (savings_set_aside) or the "
     "money the month's bills still need (commitments_reserved: each commitment line's "
     "reviewed plan, or its saved regular payments due this month when more, minus what "
-    "is recorded on it). A bill counts as paid once it is recorded as an expense."
+    "the expenses linked to that saved payment paid). A saved payment is paid only by "
+    "an expense linked to it (obligation_ref): spending in the same category never "
+    "pays it. A rent, mortgage or utilities line with no saved payment behind it is "
+    "settled by what is recorded on it."
 )
 
 
@@ -323,6 +338,8 @@ def forecast_out(
             **common,
             plan_status="not_generated",
             status=None,
+            # what was spent is a fact with or without a plan (C5)
+            total_spent=optional_money(forecast.spent_total),
             days_elapsed=elapsed,
             # Same convention as compute_forecast: today counts as elapsed.
             days_remaining=last.day - elapsed,
@@ -449,6 +466,11 @@ def recurring_out(ctx: UserContext, view: RecurringView, keys) -> RecurringOut:
                 )
                 for due in item.due_this_month
             ],
+            reliability=item.reliability,
+            saved_in={"app": "mita_app", "chatgpt": "chatgpt"}.get(
+                item.origin or "", "unknown"
+            ),
+            ends_on=item.ends_on,
         )
 
     return RecurringOut(
@@ -475,6 +497,10 @@ def recurring_out(ctx: UserContext, view: RecurringView, keys) -> RecurringOut:
             "MITA does not detect subscriptions automatically.",
             "A saved payment counts as paid only through expenses recorded with "
             "its obligation_ref; MITA never matches it by category or amount.",
+            "A payment marked unconfirmed was saved before MITA kept who "
+            "confirmed what (or from an unknown source): ask once whether it is "
+            "still current — review_recurring_expense (confirm, correct, "
+            "change_from, not_mine, stop_from).",
         ],
     )
 
@@ -493,7 +519,7 @@ CALENDAR_METHOD = (
     "daily average (off by default), it shows the flexible budgets' average left "
     "per day (summary.flexible_per_day; a flexible line's left_per_day when "
     "filtered to it) on today and each date ahead as a "
-    "separate, labelled layer: an arithmetic average of what is left, not a "
+    "separate, labeled layer: an arithmetic average of what is left, not a "
     "personalized recommendation, never added to planned_scheduled or "
     "scheduled_after_today and never taken from left_to_spend. Plan lines are "
     "grouped as in the "
@@ -528,9 +554,16 @@ NOTE_MONTH_ENDED = "The month has ended, so there is no daily average for it."
 WIDGET_PAYLOAD_VERSION = 3
 
 
-def calendar_summary_out(cal: CalendarMonth) -> CalendarSummaryOut:
+def calendar_summary_out(
+    cal: CalendarMonth, averages: bool = False
+) -> CalendarSummaryOut:
+    """The month's summary. ``averages``: the averages a day
+    (``average_per_day``, ``flexible_per_day``) only when the user asked for
+    an average, or for the component (its "Daily average" switch, off by
+    default); otherwise null — never a budget divided by days by default
+    (owner brief 2026-12-20, §1)."""
     planned = cal.plan_generated
-    flexible_day = cal.flexible_per_day if planned else None
+    flexible_day = cal.flexible_per_day if planned and averages else None
     forecast = cal.forecast
     month_open = cal.position != "past"
     left = (
@@ -559,7 +592,7 @@ def calendar_summary_out(cal: CalendarMonth) -> CalendarSummaryOut:
         left_to_spend=optional_money(left),
         average_per_day=(
             optional_money(forecast.safe_daily_limit)
-            if forecast is not None and month_open
+            if forecast is not None and month_open and averages
             else None
         ),
         days_elapsed=sum(1 for d in cal.days if d.kind != "future"),
@@ -585,7 +618,9 @@ def calendar_summary_out(cal: CalendarMonth) -> CalendarSummaryOut:
             if flexible_day is not None
             else None
         ),
-        flexible_per_day_capped=cal.flexible_per_day_capped if planned else None,
+        flexible_per_day_capped=(
+            cal.flexible_per_day_capped if planned and averages else None
+        ),
     )
 
 
@@ -636,9 +671,10 @@ def _day_out(day) -> CalendarDayOut:
     )
 
 
-def _line_out(line) -> CalendarLineOut:
-    per_day, per_week = line.guidance()
+def _line_out(line, averages: bool = False) -> CalendarLineOut:
+    per_day, per_week = line.guidance() if averages else (None, None)
     flexible = line.spending_type == "flexible"
+    analytics = flexible and averages
     return CalendarLineOut(
         category=line.key,
         category_label=line.label,
@@ -665,8 +701,8 @@ def _line_out(line) -> CalendarLineOut:
         purchase_dates_stated=(
             line.purchase_dates_stated if line.spending_type == "planned" else None
         ),
-        pace_per_day=optional_money(line.pace_per_day if flexible else None),
-        planned_per_day=optional_money(line.planned_per_day if flexible else None),
+        pace_per_day=optional_money(line.pace_per_day if analytics else None),
+        planned_per_day=optional_money(line.planned_per_day if analytics else None),
         pace_status=line.pace_status,  # type: ignore[arg-type]
         days_until_exhausted=line.days_until_exhausted if flexible else None,
     )
@@ -741,6 +777,19 @@ def cadence_of(cadence, line: str, rhythm: str) -> CadenceOut:
     label = category_label(line).lower()
     if cadence.source in (rhythm_engine.STATED, rhythm_engine.PROPOSED):
         count = cadence.occasions_per_month
+        if not count:
+            # the user's pattern gives no date this month (every two weeks
+            # from a date after it): held, never dated by MITA
+            return CadenceOut(
+                rhythm=rhythm,
+                source=cadence.source,
+                occasions_per_month=0,
+                weekdays=[WEEKDAY_NAMES[w] for w in cadence.weekdays],
+                detail=(
+                    "no purchase date this month: the next one the user gave is "
+                    "after it, so the money is held with no date"
+                ),
+            )
         purchases = f"{count} purchase{'' if count == 1 else 's'} this month"
         return CadenceOut(
             rhythm=rhythm,
@@ -833,6 +882,11 @@ def suggestions_out(cal: CalendarMonth) -> Optional[CalendarSuggestionsOut]:
                 suggested=money(sum((o.amount for o in line.opportunities), ZERO)),
                 held=money(line.held),
                 held_reason=line.held_reason,  # type: ignore[arg-type]
+                began_on=(
+                    cal.line_started(line.line)
+                    if line.held_reason == "before_plan_start"
+                    else None
+                ),
                 withheld=money(line.withheld),
             )
             for line in found.lines
@@ -841,9 +895,201 @@ def suggestions_out(cal: CalendarMonth) -> Optional[CalendarSuggestionsOut]:
     )
 
 
+WINDOWS_NOTE = (
+    "Periods split a budget line's money in time; they are never a second "
+    "amount, a purchase or a payment. 'MITA suggests' for source "
+    "mita_proposal: a design choice by the kind of spending, which the user "
+    "can accept, change (number of periods, dates, amounts), keep as a limit "
+    "with no dates, or reject — set_spending_windows. Money left from a "
+    "period that ended is held, not assumed still on hand."
+)
+
+WINDOW_QUESTIONS = {
+    "weekly_staple": (
+        "MITA suggests splitting {label} into {count} weekly periods ({amounts}). "
+        "Keep them, change them, keep only a monthly limit, or reject?"
+    ),
+    "flexible_until_month_end": (
+        "MITA suggests one period for {label} until {end} ({amounts}). Keep it, "
+        "split it, keep only a monthly limit, or reject?"
+    ),
+    "occasional_one_period": (
+        "MITA suggests one period for {label} until {end} ({amounts}). Keep it, "
+        "change it, keep only a monthly limit, or reject?"
+    ),
+    "user_windows": "Your own periods for {label}: {amounts}. Keep them or change them?",
+    "until_next_payday": (
+        "MITA suggests one period for {label} per paycheck ({amounts}), each "
+        "lasting until your next payday. Keep them, change them, keep only a "
+        "monthly limit, or reject?"
+    ),
+}
+
+
+def us_day(day) -> str:
+    """en-US (owner override 2026-12-19): "Dec 18", never "18 Dec"."""
+    return f"{day:%b} {day.day}"
+
+
+# A plan begun after the 1st: MITA neither locks the earlier part of the
+# month away nor assumes it was unspent — it asks (owner brief 2026-12-19,
+# §3: the minimum missing cash-flow fact).
+EARLIER_SPENDING_QUESTION = (
+    "This month's plan began on {start}. If you already spent on {labels} "
+    "this month before that without recording it, tell me roughly how much "
+    "and I'll record it, so the periods hold only what is left."
+)
+
+
+def earlier_spending_question(windows, labels_of) -> Optional[str]:
+    """The cash-flow question for a plan begun mid-month, or None: only for
+    lines still on MITA's proposal with nothing recorded before the start."""
+    if windows is None or windows.start is None:
+        return None
+    names = [
+        labels_of(line.line)
+        for line in windows.lines
+        if line.spent_before == ZERO
+        and line.decision not in ("accepted", "changed")
+        and not line.stale_decision
+    ]
+    if not names:
+        return None
+    return EARLIER_SPENDING_QUESTION.format(
+        start=us_day(windows.start), labels=", ".join(names)
+    )
+
+
+def stale_acceptance_question(windows, labels_of) -> Optional[str]:
+    """For periods the user accepted that MITA's proposal no longer matches
+    (new paydays, a new amount for the line): ask again, never keep calling
+    them accepted (independent review 2026-12-21)."""
+    if windows is None:
+        return None
+    names = [
+        labels_of(line.line)
+        for line in windows.lines
+        if line.stale_decision and line.decision == "accepted"
+    ]
+    if not names:
+        return None
+    return (
+        f"MITA's periods for {', '.join(names)} changed since the user accepted "
+        "them (the plan or the paydays changed): they are MITA's proposal again "
+        "— show the new ones and ask whether to keep them."
+    )
+
+
+def plan_revision(cal: CalendarMonth) -> str:
+    raw = "|".join(
+        f"{line.key}={line.planned}"
+        for line in sorted(cal.lines, key=lambda item: item.key)
+    )
+    return "rev_" + hashlib.sha256(raw.encode("utf-8")).hexdigest()[:12]
+
+
+def _stale_prefix(line, label: str) -> str:
+    """Why MITA proposes again for a line the user had answered for."""
+    if not line.stale_decision:
+        return ""
+    if line.decision == "accepted":
+        return (
+            f"The periods the user accepted for {label} changed (the plan or the "
+            "paydays changed), so they are MITA's proposal again: ask before "
+            "treating them as accepted. "
+        )
+    return (
+        f"The user's own periods for {label} no longer add up to the line (the "
+        "plan changed), so MITA proposes again. "
+    )
+
+
+def windows_out(ctx: UserContext, cal: CalendarMonth) -> Optional[CalendarWindowsOut]:
+    found = getattr(cal, "windows", None)
+    if found is None:
+        return None
+    today = cal.today
+    items = []
+    lines = []
+    for line in found.lines:
+        label = category_label(line.line)
+        for w in line.windows:
+            items.append(
+                WindowOut(
+                    window_id=w.window_id,
+                    line=w.line,
+                    line_label=label,
+                    local_start=w.start,
+                    local_end=w.end,
+                    currency=ctx.currency,
+                    original_allocation=money(w.original_allocation),
+                    spent_in_window=money(w.spent),
+                    remaining=money(w.available),
+                    over=money(w.over),
+                    status=w.status,  # type: ignore[arg-type]
+                    source=w.source,  # type: ignore[arg-type]
+                    confidence="user_set" if w.source == "user_changed" else "low",
+                    rationale_code=w.rationale_code,  # type: ignore[arg-type]
+                    limiting_factor=w.limiting_factor,  # type: ignore[arg-type]
+                    active_today=w.contains(today),
+                )
+            )
+        amounts = ", ".join(
+            f"{us_day(w.start)}–{us_day(w.end)} {money(w.original_allocation)}"
+            for w in line.windows
+        )
+        lines.append(
+            WindowLineOut(
+                line=line.line,
+                line_label=label,
+                planned=money(line.planned),
+                spent=money(line.spent),
+                remaining=money(line.remaining),
+                available_in_windows=money(line.available),
+                held=money(line.held),
+                withheld=money(line.withheld),
+                over_by=money(line.over_by),
+                spent_before_start=money(line.spent_before),
+                # a stale answer is no longer applied: MITA proposes again
+                decision=(  # type: ignore[arg-type]
+                    None
+                    if line.stale_decision
+                    or line.decision not in ("accepted", "changed")
+                    else line.decision
+                ),
+                stale_decision=line.stale_decision,
+                rationale_code=line.rationale_code,  # type: ignore[arg-type]
+                question=_stale_prefix(line, label)
+                + WINDOW_QUESTIONS[line.rationale_code].format(
+                    label=label,
+                    count=len(line.windows),
+                    amounts=amounts + f" {ctx.currency}",
+                    end=(us_day(line.windows[-1].end) if line.windows else ""),
+                ),
+            )
+        )
+    return CalendarWindowsOut(
+        generated_as_of=today,
+        plan_revision=plan_revision(cal),
+        available_today=money(sum((w.available for w in found.on(today)), ZERO)),
+        items=items,
+        lines=lines,
+        limit_only=list(found.limit_only),
+        rejected=list(found.rejected),
+        plan_started_on=found.start,
+        earlier_spending_question=earlier_spending_question(found, category_label),
+        note=WINDOWS_NOTE,
+    )
+
+
 def calendar_month_out(
-    ctx: UserContext, cal: CalendarMonth, refs: Optional[Mapping] = None
+    ctx: UserContext,
+    cal: CalendarMonth,
+    refs: Optional[Mapping] = None,
+    *,
+    averages: bool = False,
 ) -> CalendarMonthOut:
+    summary = today_sentences(cal, ctx.currency)
     return CalendarMonthOut(
         year=cal.year,
         month=cal.month,
@@ -853,14 +1099,19 @@ def calendar_month_out(
         today=cal.today,
         plan_status="generated" if cal.plan_generated else "not_generated",
         method=CALENDAR_METHOD,
-        summary=calendar_summary_out(cal),
-        categories=[_line_out(line) for line in cal.lines],
+        summary=calendar_summary_out(cal, averages),
+        averages="included" if averages else "omitted",
+        today_summary=(
+            summary if cal.plan_generated and cal.position == "current" else None
+        ),
+        categories=[_line_out(line, averages) for line in cal.lines],
         days=[_day_out(day) for day in cal.days],
         bills=[_bill_out(bill, refs) for bill in cal.bills],
         reminders=[_bill_out(bill, refs) for bill in cal.reminders],
         reminder_days=REMINDER_DAYS,
         notes=_calendar_notes(ctx, cal),
         suggestions=suggestions_out(cal),
+        windows=windows_out(ctx, cal),
     )
 
 
@@ -892,7 +1143,11 @@ def calendar_widget_payload(
         "version": WIDGET_PAYLOAD_VERSION,
         # Version 3: the month as get_calendar_month returns it, suggestions
         # included (component v6 draws them once the model passed review).
-        "month": calendar_month_out(ctx, cal, refs).model_dump(mode="json"),
+        # the component's own copy keeps the averages for its "Daily
+        # average" switch (off by default); the model's copy leaves them out
+        "month": calendar_month_out(ctx, cal, refs, averages=True).model_dump(
+            mode="json"
+        ),
         "day_lines": day_lines,
         "bill_lines": [bill.line for bill in cal.bills],
     }
@@ -917,6 +1172,11 @@ def calendar_view_out(
         focus_date=focus_date,
         category=category,
         summary=calendar_summary_out(cal),
+        today_summary=(
+            today_sentences(cal, ctx.currency)
+            if cal.plan_generated and cal.position == "current"
+            else None
+        ),
         reminders=[_bill_out(bill, refs) for bill in cal.reminders],
         shown=shown,
         notes=list(notes) + _calendar_notes(ctx, cal),

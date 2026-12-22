@@ -71,16 +71,17 @@ fictional example runs through exactly this code (tests_mcp/test_auth_ui.py).
 from __future__ import annotations
 
 from collections import defaultdict
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import date, timedelta
 from decimal import ROUND_HALF_UP, Decimal
 from typing import Dict, Iterable, List, Mapping, Optional, Sequence, Set, Tuple
 from uuid import UUID
 
+from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.core.category_priority import is_set_aside
-from app.db.models import ScheduledExpense
+from app.db.models import McpWindowDecision, ScheduledExpense
 from app.mcp.categories import group_lines, line_key, line_source
 from app.mcp.queries import budget_lines, ledger, obligations, personalization, plan
 from app.mcp.queries.periods import UserContext, month_days
@@ -91,7 +92,10 @@ from app.services.core.engine.budget_forecast_engine import (
     is_recordable,
 )
 from app.services.core.engine.spending_rhythm import (
+    HELD_NO_CADENCE,
     NO_CADENCE,
+    PROPOSED,
+    STATED,
     Cadence,
     LineInput,
     MonthSuggestions,
@@ -101,11 +105,24 @@ from app.services.core.engine.spending_rhythm import (
 from app.services.core.engine.spending_schedule import (
     dates_are_stated,
     describe,
+    describe_once,
     purchase_dates,
+)
+from app.services.core.engine.spending_windows import (
+    LineWindowInput,
+    MonthWindows,
+    WindowSpec,
+    decisions_by_line,
+    month_windows,
 )
 from app.services.monthly_obligations import due_dates_in_month, due_in_month
 from app.services.obligation_lines import bill_key, month_is_keyed
-from app.services.spending_patterns import stored_patterns
+from app.services.spending_patterns import (
+    LinePatterns,
+    line_patterns,
+    period_answers,
+    stored_statements,
+)
 
 ZERO = Decimal("0.00")
 
@@ -147,6 +164,8 @@ class SavedPayment:
     # where it was made (scheduled_expenses.origin, 0045): a row made in the
     # mobile app is one occurrence and never counts before its anchor
     origin: Optional[str] = None
+    # the user stopped paying it from this date (0047): no date on or after
+    ends_on: Optional[date] = None
 
 
 @dataclass(frozen=True)
@@ -373,6 +392,21 @@ class CalendarMonth:
     # scheduler (spending_rhythm), from the same plan lines; never stored,
     # never part of a date's amount, a total or a balance
     suggestions: Optional[MonthSuggestions] = None
+    # 2.12 (owner brief 2026-12-18, §7): periods for the lines MITA has no
+    # days for — proposed by MITA, or the user's own — from the same capped
+    # line money as the suggestions; never stored as purchases
+    windows: Optional[MonthWindows] = None
+    # the day this month's plan was first saved, when after the 1st (2.12):
+    # MITA's periods start then; spending recorded earlier still counts
+    plan_started: Optional[date] = None
+    # the day a line was first given its purchase dates, when after the
+    # plan's own first day (owner brief 2026-12-22, §2)
+    schedule_since: Mapping[str, date] = field(default_factory=dict)
+
+    def line_started(self, line: str) -> Optional[date]:
+        """The day a line's schedule began in this month, when after the 1st:
+        its own, else the plan's."""
+        return self.schedule_since.get(line) or self.plan_started
 
     def _sum(self, group: Optional[str], attr: str) -> Decimal:
         return sum(
@@ -520,6 +554,7 @@ def occurrences_in_month(
         month,
         payment.day_of_month,
         payment.origin,
+        payment.ends_on,
     )
     return [
         BillOccurrence(
@@ -554,6 +589,7 @@ def counts_in_month(payment: SavedPayment, year: int, month: int) -> bool:
             month,
             payment.day_of_month,
             payment.origin,
+            payment.ends_on,
         )
         > ZERO
     )
@@ -701,6 +737,11 @@ def build_calendar(
     patterns: Optional[Mapping[str, str]] = None,
     stated_dates: Optional[Mapping[str, bool]] = None,
     history: Optional[Mapping[str, Cadence]] = None,
+    window_decisions: Optional[Mapping[str, Tuple[str, Tuple[WindowSpec, ...]]]] = None,
+    plan_saved_on: Optional[date] = None,
+    pay_days: Sequence[int] = (),
+    undated: frozenset = frozenset(),
+    schedule_since: Optional[Mapping[str, date]] = None,
 ) -> CalendarMonth:
     """The calendar of one month from per-(local day, plan line) plan and
     spend. Pure: no I/O, no clock. ``replaces``: the user's own lines and
@@ -716,7 +757,8 @@ def build_calendar(
     ``patterns``: each planned line's pattern in words. ``history``: each
     line's cadence in the user's own complete months
     (``personalization.line_history``) — with the month's plan it gives the
-    spending suggestions (``spending_rhythm``)."""
+    spending suggestions (``spending_rhythm``). ``schedule_since``: the day a
+    line was first given its purchase dates, when after the plan's first."""
     replaces = replaces or {}
     paid = paid or {}
     kinds = kinds or {}
@@ -731,6 +773,11 @@ def build_calendar(
     for (_, category), amount in spent.items():
         spent_by_cat[category] += amount
     buckets: Set[str] = set(planned_by_cat)
+    since = {
+        line_key(code, buckets): day
+        for code, day in (schedule_since or {}).items()
+        if first < day <= last
+    }
 
     payments = list(payments)
     occurrences = sorted(
@@ -912,6 +959,8 @@ def build_calendar(
         else "future" if (year, month) > (today.year, today.month) else "current"
     )
     suggestions = None
+    windows = None
+    started = None
     if plan_generated and position != "past":
         history = history or {}
         # a planned line's money on each date as the stored plan holds it
@@ -922,12 +971,33 @@ def build_calendar(
         for (day, code), amount in planned.items():
             if kinds.get(code) == "planned":
                 held_on[line_key(code, buckets)][day] += amount
+        started = plan_start(year, month, plan_saved_on)
+
+        def line_start(key: str) -> Optional[date]:
+            return since.get(key) or started
+
+        def before_start(key: str) -> Decimal:
+            begun = line_start(key)
+            if begun is None:
+                return ZERO
+            return sum(
+                (a for (day, k), a in spent_on.items() if k == key and day < begun),
+                ZERO,
+            )
+
+        # the user's answers for this month's periods win over a habit MITA
+        # infers from their records (independent review 2026-12-21)
+        decided = frozenset(window_decisions or {})
         items = [
             LineInput(
                 line=line.key,
                 planned=line.planned,
                 spent=line.spent,
                 rhythm=rhythm_of(line.key, line.replaces),
+                no_date_this_month=(
+                    line.key in undated and line.spending_type != "planned"
+                ),
+                user_decided=line.key in decided,
                 purchase_dates=(
                     tuple(p.day for p in line.purchases)
                     if line.spending_type == "planned"
@@ -941,12 +1011,28 @@ def build_calendar(
                     if line.spending_type == "planned"
                     else ()
                 ),
+                started=line_start(line.key),
+                spent_before_start=before_start(line.key),
             )
             for line in lines
             if line.group == GROUP_EVERYDAY and line.planned > ZERO
         ]
         limit = forecast.left_to_spend if forecast is not None else None
         suggestions = month_suggestions(items, year, month, today, limit)
+        windows = _windows(
+            suggestions,
+            items,
+            spent_on,
+            window_decisions or {},
+            year,
+            month,
+            today,
+            started,
+            pay_days,
+            laid_out=frozenset(
+                line.key for line in lines if line.spending_type == "legacy"
+            ),
+        )
     return CalendarMonth(
         year=year,
         month=month,
@@ -961,7 +1047,82 @@ def build_calendar(
         other_currencies=tuple(other_currencies),
         reminders=reminders,
         suggestions=suggestions,
+        windows=windows,
+        plan_started=started,
+        schedule_since=since,
     )
+
+
+def _windows(
+    suggestions: MonthSuggestions,
+    items: Sequence[LineInput],
+    spent_on: Mapping[Tuple[date, str], Decimal],
+    decisions: Mapping[str, Tuple[str, Tuple[WindowSpec, ...]]],
+    year: int,
+    month: int,
+    today: date,
+    started: Optional[date] = None,
+    pay_days: Sequence[int] = (),
+    laid_out: frozenset = frozenset(),
+) -> MonthWindows:
+    """Windows for the everyday lines the suggestions hold with no date
+    because MITA does not know how often the user spends on them: never for a
+    line with stated days or a habit, never for a reserve, and never for a
+    line of a legacy month (``laid_out``: its stored layout is already on
+    every date, so periods would show the same money twice — owner brief
+    2026-12-20). MITA's proposals start on ``started`` (the day the month's
+    plan was first saved), never before the plan existed."""
+    by_line = {item.line: item for item in items}
+    inputs = []
+    for line in suggestions.lines:
+        decision, specs = decisions.get(line.line, (None, ()))
+        if line.opportunities or line.cadence.source in (STATED, PROPOSED):
+            continue  # dated: the days the user named or a frequency they gave
+        if line.line in laid_out:
+            continue  # a legacy month's layout: on its dates already
+        if decision is None:
+            # MITA proposes periods only where it knows no habit and the line
+            # is not a reserve; the user's own answer for the month wins over
+            # both (independent review 2026-12-21: their periods and "a
+            # limit with no dates" vanished once their records showed a habit)
+            if line.cadence.source != "none":
+                continue  # their own habit
+            if line.held_reason not in (HELD_NO_CADENCE, None):
+                continue  # a reserve
+        item = by_line.get(line.line)
+        if item is None:
+            continue
+        inputs.append(
+            LineWindowInput(
+                line=line.line,
+                rhythm=line.rhythm,
+                planned=line.planned,
+                spent_by_day={
+                    day: amount
+                    for (day, key), amount in spent_on.items()
+                    if key == line.line
+                    and amount != ZERO
+                    and day.year == year
+                    and day.month == month
+                },
+                money=line.held,
+                decision=decision,
+                user_specs=specs,
+                pay_days=tuple(pay_days),
+            )
+        )
+    return month_windows(inputs, year, month, today, start=started)
+
+
+def plan_start(year: int, month: int, saved_on: Optional[date]) -> Optional[date]:
+    """The day this month's plan began, inside the month: the day it was first
+    saved in ChatGPT when that is after the 1st, else None (the 1st)."""
+    if saved_on is None:
+        return None
+    first, last = month_days(year, month)
+    if saved_on <= first or saved_on > last:
+        return None
+    return saved_on
 
 
 # --- from the database ----------------------------------------------------------
@@ -978,6 +1139,7 @@ def saved_payments(db: Session, ctx: UserContext) -> List[SavedPayment]:
             ScheduledExpense.recurrence,
             ScheduledExpense.day_of_month,
             ScheduledExpense.origin,
+            ScheduledExpense.ends_on,
         )
         .filter(
             ScheduledExpense.user_id == ctx.user_id,
@@ -1001,6 +1163,7 @@ def saved_payments(db: Session, ctx: UserContext) -> List[SavedPayment]:
             obligation_id=obligation_id,
             day_of_month=day_of_month,
             origin=origin,
+            ends_on=ends_on,
         )
         for (
             obligation_id,
@@ -1011,6 +1174,7 @@ def saved_payments(db: Session, ctx: UserContext) -> List[SavedPayment]:
             recurrence,
             day_of_month,
             origin,
+            ends_on,
         ) in rows
     ]
 
@@ -1038,17 +1202,34 @@ def calendar_month(
     spent = plan.month_spent(db, ctx, year, month, view)
     commitments = plan.commitments_from(db, ctx, year, month, view)
     needs, paid_by_line = plan.by_display_line(commitments, planned)
-    stated = stored_patterns(db, ctx.user_id) if "planned" in kinds.values() else {}
+    # Stored patterns describe the month's planned lines — and a line laid
+    # out with no date this month although the user gave a pattern (every
+    # two weeks from a date after it), which is held, not proposed periods.
+    # One rule with the preview and setup (``line_patterns``): a line of the
+    # user's own shows what they said for the MITA line it takes the place of.
+    said = (
+        line_patterns(
+            stored_statements(db, ctx.user_id),
+            view.lines.replaces,
+            period_answers(db, ctx.user_id),
+        )
+        if {"planned", "flexible"} & set(kinds.values())
+        else LinePatterns()
+    )
+    stated = said.patterns
     # A stored pattern describes a planned line only when it gives this plan's
     # own dates (one changed after the month was saved applies once it is
     # saved again).
-    current = {
+    current = view.described(said.said, year, month)
+    # planned purchases with no date this month: the user's pattern gives
+    # none before the next date they gave (the month was laid out flexible)
+    no_date = {
         line: stated[line]
         for line, kind in kinds.items()
-        if kind == "planned"
+        if kind == "flexible"
         and line in stated
-        and set(purchase_dates(stated[line], year, month))
-        == {d for (d, c), a in base.items() if c == line and a > 0}
+        and stated[line].kind == "planned"
+        and not purchase_dates(stated[line], year, month)
     }
     forecast = (
         plan.forecast_from_rows(
@@ -1083,11 +1264,46 @@ def calendar_month(
         names=obligations.obligation_names(db, ctx),
         kinds=kinds,
         base=base,
-        patterns={line: describe(p) for line, p in current.items()},
+        patterns={
+            line: (
+                describe_once(p, view.purchase_days(line))
+                if line in view.once
+                else describe(p)
+            )
+            for line, p in {**current, **no_date}.items()
+        },
         stated_dates={line: dates_are_stated(p) for line, p in current.items()},
+        undated=frozenset(no_date),
         history=(
             {line: history.cadence(line) for line in history.days}
             if history is not None
             else None
         ),
+        # the user's answers to the periods (2.12): read with the history,
+        # i.e. only for a month not ended that has a plan
+        window_decisions=(
+            window_decisions(db, ctx, year, month) if history is not None else None
+        ),
+        plan_saved_on=view.saved_on,
+        schedule_since=view.schedule_since,
+        # stated paydays split a few-times-a-month line per paycheck (2.12)
+        pay_days=ctx.pay_days if ctx.pay_frequency == "twice_monthly" else (),
     )
+
+
+def window_decisions(db: Session, ctx: UserContext, year: int, month: int):
+    """The user's answers to the periods of one month, by line
+    (``mcp_window_decisions``, 0047); a GET never writes one."""
+    rows = db.execute(
+        select(
+            McpWindowDecision.line,
+            McpWindowDecision.decision,
+            McpWindowDecision.windows,
+        )
+        .where(
+            McpWindowDecision.user_id == ctx.user_id,
+            McpWindowDecision.month == date(year, month, 1),
+        )
+        .order_by(McpWindowDecision.line)
+    ).all()
+    return decisions_by_line([(r.line, r.decision, r.windows) for r in rows])

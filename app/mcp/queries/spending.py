@@ -11,7 +11,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from datetime import date
 from decimal import Decimal
-from typing import Dict, List, Optional, Tuple
+from typing import Dict, List, Optional, Set, Tuple
 
 from sqlalchemy.orm import Session
 
@@ -19,19 +19,33 @@ from app.core.category_priority import is_set_aside
 from app.mcp.categories import PLAN_LABELS, label
 from app.mcp.errors import ValidationError
 from app.mcp.queries import budget_lines
+from app.mcp.queries import plan as plan_queries
 from app.mcp.queries.periods import UserContext
 from app.services.core.engine.spending_schedule import (
     KIND_NOT_APPLICABLE,
+    WEEKDAY_NAMES,
     SpendingPattern,
+    count_conflict,
+    describe,
+    describe_once,
+    matching_days,
+    next_dates,
+    one_of_several_days,
 )
 from app.services.core.engine.user_budget_lines import (
     ENGINE_BUCKETS,
     is_user_line,
     line_key,
 )
-from app.services.monthly_plan_service import month_base_plan
+from app.services.expense_lines import line_map, stored_replacements
+from app.services.monthly_plan_service import latest_plan_month_before, month_base_plan
 from app.services.obligation_lines import is_bill_key
-from app.services.spending_patterns import stored_patterns
+from app.services.spending_patterns import (
+    line_patterns,
+    period_answers,
+    stored_patterns,
+    stored_statements,
+)
 
 ZERO = Decimal("0.00")
 
@@ -41,6 +55,10 @@ class SpendingLine:
     key: str
     planned: Optional[Decimal]  # in the current month's saved plan, if any
     pattern: Optional[SpendingPattern]
+    # how it is bought, in plain words
+    words: str = ""
+    # the user said it is for this month only
+    only_this_month: bool = False
 
 
 @dataclass(frozen=True)
@@ -53,23 +71,35 @@ class SpendingProfile:
 
     @property
     def missing(self) -> List[str]:
-        """Spending lines of the plan with no stated pattern (flexible)."""
-        return [line.key for line in self.lines if line.pattern is None]
+        """Spending lines of the plan with no stated pattern (flexible) — a
+        line for this month only is not a habit to ask about."""
+        return [
+            line.key
+            for line in self.lines
+            if line.pattern is None and not line.only_this_month
+        ]
 
 
 def spending_profile(db: Session, ctx: UserContext) -> SpendingProfile:
     """The current month's spending lines (user lines and MITA's suggestions
-    — not bills, not savings) with what the user said about each."""
+    — not bills, not savings) with what the user said about each, by the one
+    rule of ``spending_patterns.line_patterns``: a MITA line one of the
+    user's own lines takes the place of is no line of its own here, and the
+    user's line shows how they said they buy it."""
     year, month = ctx.today.year, ctx.today.month
-    patterns = stored_patterns(db, ctx.user_id)
-    totals: Dict[str, Decimal] = {}
-    for (_day, line), amount in month_base_plan(db, ctx.user_id, year, month).items():
-        totals[line] = totals.get(line, ZERO) + amount
+    view = plan_queries.month_plan(db, ctx, year, month)
+    totals = view.base_by_line()
     spending = {
         line: amount
         for line, amount in totals.items()
         if amount > ZERO and not is_bill_key(line) and not is_set_aside(line)
     }
+    found = line_patterns(
+        stored_statements(db, ctx.user_id),
+        own_lines_replace(db, ctx, set(totals)),
+        period_answers(db, ctx.user_id),
+    )
+    patterns = {**found.patterns, **{k: p for k, p in view.once.items() if p}}
     keys = sorted(
         set(spending)
         | {
@@ -82,12 +112,48 @@ def spending_profile(db: Session, ctx: UserContext) -> SpendingProfile:
     return SpendingProfile(
         month=(year, month),
         plan_exists=bool(totals),
-        lines=[SpendingLine(k, spending.get(k), patterns.get(k)) for k in keys],
+        lines=[
+            SpendingLine(
+                k,
+                spending.get(k),
+                patterns.get(k),
+                (
+                    describe_once(patterns.get(k), view.purchase_days(k))
+                    if k in view.once
+                    else describe(patterns.get(k))
+                ),
+                k in view.once,
+            )
+            for k in keys
+        ],
         not_applicable=tuple(
             sorted(k for k, p in patterns.items() if p.kind == KIND_NOT_APPLICABLE)
         ),
         patterns=patterns,
     )
+
+
+def own_lines_replace(
+    db: Session, ctx: UserContext, lines: Optional[Set[str]] = None
+) -> Dict[str, Tuple[str, ...]]:
+    """``{the user's own line: the MITA lines it takes the place of}`` in the
+    plan they use: this month's (``lines``, when the caller has read it), else
+    next month's, else their latest earlier one (``expense_lines``: a MITA
+    line the plan keeps was not replaced in it)."""
+    year, month = ctx.today.year, ctx.today.month
+    replacements = stored_replacements(db, ctx.user_id)
+    if not replacements:
+        return {}
+    if lines is None:
+        lines = {line for _day, line in month_base_plan(db, ctx.user_id, year, month)}
+    if not lines:
+        following = (year + 1, 1) if month == 12 else (year, month + 1)
+        lines = {line for _day, line in month_base_plan(db, ctx.user_id, *following)}
+    if not lines:
+        earlier = latest_plan_month_before(db, ctx.user_id, year, month)
+        if earlier is not None:
+            lines = {line for _day, line in month_base_plan(db, ctx.user_id, *earlier)}
+    return line_map(lines or (), replacements).replaces
 
 
 def resolve_pattern_line(db: Session, ctx: UserContext, name: str) -> str:
@@ -124,7 +190,44 @@ def resolve_pattern_line(db: Session, ctx: UserContext, name: str) -> str:
         ) from None
 
 
-def next_purchases(pattern: SpendingPattern, today: date, count: int = 4) -> List[date]:
-    from app.services.core.engine.spending_schedule import next_dates
+def count_question(
+    line_label: str, pattern: SpendingPattern, year: int, month: int
+) -> Optional[str]:
+    """The question to ask when a number of purchases a month cannot be held
+    every month ("five times a month on Saturdays"), or None. MITA never
+    fits fewer purchases by itself (independent review 2026-12-21)."""
+    problem = count_conflict(pattern)
+    if problem is None:
+        return None
+    month_name = date(year, month, 1).strftime("%B %Y")
+    have = matching_days(pattern, year, month)
+    if pattern.weekdays:
+        days = " and ".join(WEEKDAY_NAMES[d].capitalize() for d in pattern.weekdays)
+        frequency = "weekly" if len(pattern.weekdays) == 1 else "weekdays"
+        ask = (
+            f"Ask the user: every {days} (frequency {frequency}), or "
+            f"{pattern.times_per_month} purchases with another day too?"
+        )
+    else:
+        ask = "Ask the user: every day (frequency daily), or fewer purchases a month?"
+    return (
+        f"{line_label}: {problem} ({month_name} has {have}). {ask} Nothing is "
+        "saved until they answer: MITA never fits fewer purchases by itself."
+    )
 
+
+def day_question(line_label: str, pattern: SpendingPattern) -> Optional[str]:
+    """The question to ask once about "once a week, on Saturday or Sunday":
+    one purchase a week, on a day MITA only proposes (owner brief
+    2026-12-22, §3A — never both days, never a day chosen in silence)."""
+    if not one_of_several_days(pattern):
+        return None
+    return (
+        f"{line_label}: {describe(pattern)} is ONE purchase a week. Ask once: "
+        "which of these days suits them, or do they buy on each of them "
+        "(frequency weekdays)? Until they say, the day is MITA's proposal."
+    )
+
+
+def next_purchases(pattern: SpendingPattern, today: date, count: int = 4) -> List[date]:
     return next_dates(pattern, today)[:count]

@@ -13,7 +13,7 @@
     python scripts/mcp/build_plugin.py --release
 
 Rules checked (developers.openai.com/plugins/deploy/submission and
-/plugins/deploy/submission-errors, re-checked 2026-10-27):
+/plugins/deploy/submission-errors, re-checked 2026-12-22):
 Agent Plugins schemas (vendored in plugin/schemas), package description
 <= 1024 chars, display name and short description <= 30 chars on one line,
 long description <= 4000, developer name <= 80, a dashboard category, <= 20
@@ -27,8 +27,10 @@ no reviewer credentials or instructions in the package, icons square >= 48
 px and <= 5 MiB, screenshots (optional) one per starter prompt at 706 px x
 400-860 px, no app references or hooks (not yet submittable), HTTPS URLs of
 <= 1024 chars, and mcp.json declaring OAuth with dynamic client
-registration under extensions["com.openai"].auth (the portal reads the
-server's authentication from it; a protected server must not say "none").
+registration under extensions["com.openai"].auth, with the authorization,
+token and registration addresses (the portal reads the server's
+authentication from it and refuses a ZIP without them, mcp_auth_incomplete;
+a protected server must not say "none").
 """
 
 from __future__ import annotations
@@ -287,8 +289,10 @@ def check_server_extension(server: dict) -> None:
     """``extensions["com.openai"].auth`` on the MCP server: OAuth with dynamic
     client registration, which is what MITA's authorization server offers
     (developers.openai.com/plugins/build/plugins, "Configure MCP
-    authentication"). No client id or secret in a DCR declaration, and no
-    fixed headers (public submission rejects non-empty server headers)."""
+    authentication"). The three OAuth addresses are required even though the
+    server publishes them; MITA's are on the MCP server's own origin. No
+    client id or secret in a DCR declaration, and no fixed headers (public
+    submission rejects non-empty server headers)."""
     if server.get("headers"):
         raise PluginError("the MCP server must not declare headers")
     auth = server.get("extensions", {}).get("com.openai", {}).get("auth")
@@ -301,6 +305,18 @@ def check_server_extension(server: dict) -> None:
         raise PluginError('mcp.json auth.client.mode must be "dcr"')
     if set(client) != {"mode"} or "clientSecret" in json.dumps(auth):
         raise PluginError("a DCR client declares no client id or credentials")
+    origin = urlparse(server["url"])
+    for key in ("authorizationUrl", "tokenUrl", "registrationUrl"):
+        url = urlparse(str(auth.get(key) or ""))
+        if (
+            (url.scheme, url.netloc) != ("https", origin.netloc)
+            or url.path in ("", "/")
+            or url.query
+            or url.fragment
+        ):
+            raise PluginError(
+                f"mcp.json auth.{key} must be an https address on the MCP server's origin"
+            )
 
 
 SKILL_NAME = re.compile(r"^[a-z0-9]+(?:-[a-z0-9]+)*$")

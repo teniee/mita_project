@@ -10,7 +10,7 @@ from __future__ import annotations
 import hmac
 import logging
 from dataclasses import dataclass
-from typing import Optional
+from typing import Any, Dict, Optional
 from urllib.parse import urlparse
 
 from mcp.server.auth.handlers.token import TokenHandler
@@ -45,6 +45,7 @@ from app.mcp.auth.provider import (
 )
 from app.mcp.auth.scopes import SUPPORTED_SCOPES
 from app.mcp.auth.tokens import JwtTokenVerifier
+from app.mcp.build_info import build_info
 from app.mcp.config import McpSettings
 from app.mcp.db import (
     SessionScope,
@@ -55,6 +56,7 @@ from app.mcp.db import (
 from app.mcp.observability import RequestLogMiddleware, metrics
 from app.mcp.ratelimit import OAuthEndpointRateLimit, SlidingWindowLimiter
 from app.mcp.runtime import McpRuntime
+from app.mcp.serializers import WIDGET_PAYLOAD_VERSION
 from app.mcp.tools import register_tools
 from app.mcp.ui import apps_extension
 
@@ -72,20 +74,46 @@ INSTRUCTIONS = (
     "names and goal titles exactly as the user wrote them. When a field is null, a "
     "list is empty or plan_status is 'not_generated', MITA has no such data — say so "
     "rather than estimating. A budget is saved only from a preview the user reviewed "
-    "(preview_monthly_budget, then save_monthly_budget with its draft_token). A "
+    "(preview_monthly_budget, then save_monthly_budget with its draft_token). "
+    "While the user's regular payments or everyday spending are unknown the plan "
+    "is preliminary: ask those questions first, and save it only if the user "
+    "chooses to keep it as a first draft (preliminary_confirmed) — unknown is "
+    "never 'none'. A "
     "saved regular payment (a bill or loan) counts as paid only when the user says "
     "which expense paid it (recorded with its obligation_ref); spending in the same "
     "category never pays it. MITA never invents purchase dates: a line without a "
-    "stated pattern is a flexible budget. What the user could spend on a date, "
-    "and on what, comes from get_calendar_month's suggestions (the days they "
-    "named or their own records) and what is left — never a budget divided by "
-    "the days of the month; a budget with no known days is held, and you ask how "
-    "often they spend on it (its cadence.question). When the user is new to MITA "
-    "or asks what it can do, say in one or two sentences what MITA keeps and "
-    "offer what they can ask — 'Build my monthly budget', 'Show my financial "
-    "calendar', 'How much can I spend today?', 'What can I spend this "
-    "weekend?', 'Add an expense', 'Show my upcoming bills' — and, if "
-    "get_setup_status shows no budget yet, offer to set one up. Offer "
+    "stated pattern is a flexible budget. 'How much can I spend today?' has one "
+    "answer, get_spending_now: the periods open today and the purchases dated "
+    "today, after bills and savings, worded in its say sentences — the same as "
+    "the calendar's text and get_calendar_month.today_summary. A period's "
+    "amount is what is left in it until its last date, said with the budget's "
+    "monthly limit ('MITA suggests <amount> for <budget> through <date>. Your "
+    "monthly <budget> limit is <limit>.'): never an amount for today alone, "
+    "never added to the limit, and never a daily average — averages are only "
+    "for a user who asks for one (include_average / include_averages). What the "
+    "user could spend on another date comes from get_calendar_month: its "
+    "suggestions (the days they named or their own records) and its windows "
+    "(periods MITA proposes for a budget with no known days, each a share of "
+    "that budget: say 'MITA suggests' and record the user's answer with "
+    "set_spending_windows) — never a budget divided by the days of the month. A "
+    "saved payment listed in get_setup_status's conflicts was confirmed by "
+    "nobody: ask whether it is still current before any budget "
+    "(review_recurring_expense). The user's calendar is shown by "
+    "show_financial_calendar, MITA's own component with MITA's figures; showing "
+    "it saves nothing, so a request to see the calendar is never a yes to a "
+    "draft. After the user confirms a preview, call save_monthly_budget once, "
+    "then show_financial_calendar once; if the calendar fails to show, show it "
+    "again or read get_calendar_month — never save again. When the user is "
+    "new to MITA, greet them once: MITA helps plan the month, mark bills and "
+    "purchases and "
+    "see what is left until the next income; it uses what they tell it, does "
+    "not see their bank balance and makes no payments; then ask where they "
+    "usually live and spend money, their budget currency and how many people "
+    "the budget covers, and offer 'Set up my budget', 'Open my calendar', "
+    "'Record an expense' and 'How it works'. If they ask what MITA can do, "
+    "offer 'Build my monthly budget', 'Show my financial calendar', 'How much "
+    "can I spend today?', 'What can I spend this weekend?', 'Add an expense' "
+    "and 'Show my upcoming bills'. Offer "
     "only what a MITA tool can do; for example, a savings goal cannot be changed "
     "after it is created. MITA records expenses; it is not connected to any bank or "
     "payment account, has no verified balances, and stated income is what the user "
@@ -243,12 +271,36 @@ def build_service(
 
     # --- public endpoints (no auth) ------------------------------------------
 
+    # What exactly runs (owner brief 2026-12-18, §2): the build's fingerprint,
+    # computed once — the tool list does not change after registration.
+    fingerprint: Dict[str, Any] = {}
+
+    async def build_fingerprint() -> Dict[str, Any]:
+        if not fingerprint:
+            fingerprint.update(
+                build_info(
+                    environment=settings.environment,
+                    tools=await server.list_tools(),
+                    instructions=INSTRUCTIONS,
+                    payload_version=WIDGET_PAYLOAD_VERSION,
+                )
+            )
+        return fingerprint
+
     @server.custom_route("/health", methods=["GET"], include_in_schema=False)
     async def health(request: Request) -> Response:
+        build = await build_fingerprint()
         if readiness_check is not None and not await readiness_check():
-            return JSONResponse({"status": "unavailable"}, status_code=503)
+            return JSONResponse(
+                {"status": "unavailable", "build": build}, status_code=503
+            )
         return JSONResponse(
-            {"status": "ok", "service": "mita-mcp", "version": MCP_SERVER_VERSION}
+            {
+                "status": "ok",
+                "service": "mita-mcp",
+                "version": MCP_SERVER_VERSION,
+                "build": build,
+            }
         )
 
     @server.custom_route(

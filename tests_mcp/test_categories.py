@@ -105,7 +105,9 @@ async def _owner_month(m, user):
     preview = structured(await m.call(token, "preview_monthly_budget", {}))
     structured(
         await m.call(
-            token, "save_monthly_budget", {"draft_token": preview["draft_token"]}
+            token,
+            "save_monthly_budget",
+            {"draft_token": preview["draft_token"], "preliminary_confirmed": True},
         )
     )
     for amount, category, merchant in (

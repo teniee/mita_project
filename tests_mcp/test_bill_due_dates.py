@@ -168,7 +168,10 @@ async def owner_account(mcp, seed, *, extra_bills=(), months=("2026-11",)):
             {"month": month, "budget_lines": OWNER_LINES},
         )
         saved = await call(
-            m, token, "save_monthly_budget", {"draft_token": preview["draft_token"]}
+            m,
+            token,
+            "save_monthly_budget",
+            {"draft_token": preview["draft_token"], "preliminary_confirmed": True},
         )
         assert saved["status"] == "saved"
     return user, token
@@ -466,7 +469,10 @@ async def test_another_account_gets_its_own_calendar_and_an_empty_one_without_a_
     await add_bill(m, other_token, "Rent", "900.00", "rent", 3)
     preview = await call(m, other_token, "preview_monthly_budget", {"month": "2026-11"})
     await call(
-        m, other_token, "save_monthly_budget", {"draft_token": preview["draft_token"]}
+        m,
+        other_token,
+        "save_monthly_budget",
+        {"draft_token": preview["draft_token"], "preliminary_confirmed": True},
     )
     mine = await call(m, other_token, "get_calendar_month", {"year": 2026, "month": 11})
     owners = await call(
@@ -810,7 +816,12 @@ async def test_weekly_and_one_time_bills_sit_on_their_dates(mcp, seed, connectio
         merchant="Car service",
     )
     preview = await call(m, token, "preview_monthly_budget", {"month": "2026-11"})
-    await call(m, token, "save_monthly_budget", {"draft_token": preview["draft_token"]})
+    await call(
+        m,
+        token,
+        "save_monthly_budget",
+        {"draft_token": preview["draft_token"], "preliminary_confirmed": True},
+    )
     rows = await rows_of(connection, user)
     cleaner_line = await line_of(connection, user, "Cleaner")
     assert where(rows, cleaner_line) == {
@@ -1012,7 +1023,7 @@ async def test_a_plan_saved_before_due_dates_is_corrected_only_when_the_user_sav
         mcp.at(at(16)),
         token,
         "save_monthly_budget",
-        {"draft_token": preview["draft_token"]},
+        {"draft_token": preview["draft_token"], "preliminary_confirmed": True},
     )
     rows = await rows_of(connection, user)
     assert where(rows, await line_of(connection, user, "Phone")) == {10: D("30.00")}

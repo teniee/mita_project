@@ -259,9 +259,10 @@ async def test_a_month_ahead_gets_its_whole_budget_as_guidance_never_as_dates(
 
 
 def test_the_published_words_name_the_guide_as_a_layer_apart():
-    assert MCP_SERVER_VERSION == "2.11.0"
-    assert CALENDAR_URI == "ui://mita/financial-calendar-v7.html"
-    assert "separate, labelled layer" in CALENDAR_METHOD
+    assert MCP_SERVER_VERSION == "2.13.1"
+    assert CALENDAR_URI == "ui://mita/financial-calendar-v9.html"
+    # en-US (owner override 2026-12-19): "labeled", was "labelled"
+    assert "separate, labeled layer" in CALENDAR_METHOD
     assert (
         "never added to planned_scheduled or scheduled_after_today and never taken "
         "from left_to_spend" in CALENDAR_METHOD
@@ -393,7 +394,10 @@ async def test_the_reference_profile_keeps_its_five_kinds_of_money_apart(mcp, se
     assert draft["savings_allocation"] == "500.00"
     assert draft["unallocated"] == "380.00"
     saved = await call(
-        m2, token, "save_monthly_budget", {"draft_token": draft["draft_token"]}
+        m2,
+        token,
+        "save_monthly_budget",
+        {"draft_token": draft["draft_token"], "preliminary_confirmed": True},
     )
     assert saved["status"] == "saved"
 

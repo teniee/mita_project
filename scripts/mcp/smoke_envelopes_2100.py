@@ -59,7 +59,7 @@ from _target_guard import ProductionTargetError, assert_writable_target  # noqa:
 from e2e_v2 import PASSED, Session, check, cleanup, connect  # noqa: E402
 
 VERSION = "2.11.0"
-COMPONENT = "ui://mita/financial-calendar-v7.html"
+COMPONENT = "ui://mita/financial-calendar-v9.html"
 COMPONENT_FILE = (
     Path(__file__).resolve().parents[2] / "app/mcp/ui/financial_calendar.html"
 )
@@ -211,7 +211,8 @@ async def run(base: str, database_url: Optional[str]) -> None:
                 f"{draft['unallocated']} {draft['savings_allocation']}",
             )
             saved = await s.call(
-                "save_monthly_budget", {"draft_token": draft["draft_token"]}
+                "save_monthly_budget",
+                {"draft_token": draft["draft_token"], "preliminary_confirmed": True},
             )
             check("the budget is saved", saved["status"] == "saved")
 
@@ -369,7 +370,10 @@ async def run(base: str, database_url: Optional[str]) -> None:
                 draft["unallocated"] == unallocated,
                 draft["unallocated"],
             )
-            await s.call("save_monthly_budget", {"draft_token": draft["draft_token"]})
+            await s.call(
+                "save_monthly_budget",
+                {"draft_token": draft["draft_token"], "preliminary_confirmed": True},
+            )
             cal, payload = await month(s)
             lines = lines_of(cal)
             by_date = day_lines(payload)

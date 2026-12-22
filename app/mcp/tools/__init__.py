@@ -17,6 +17,7 @@ from app.mcp.tools import (
     setup,
     spending,
     transactions,
+    windows,
 )
 
 READ_TOOLS = (
@@ -28,6 +29,7 @@ READ_TOOLS = (
     "get_budget_status",
     "get_budget_forecast",
     "get_recurring_expenses",
+    "review_recurring_expense",
     "get_goals",
     "get_spending_history",
     "get_financial_climate",
@@ -35,6 +37,7 @@ READ_TOOLS = (
     "preview_monthly_budget",
     "get_calendar_month",
     "show_financial_calendar",
+    "get_spending_now",
 )
 
 WRITE_TOOLS = (
@@ -45,8 +48,10 @@ WRITE_TOOLS = (
     "update_transaction",
     "delete_transaction",
     "add_recurring_expense",
+    "apply_recurring_expense_review",
     "create_savings_goal",
     "save_monthly_budget",
+    "set_spending_windows",
     "submit_feedback",
     "set_usage_analytics",
 )
@@ -61,6 +66,7 @@ def register_tools(server: MCPServer, runtime: McpRuntime) -> None:
     transactions.register(server, runtime)
     budget.register(server, runtime)
     calendar.register(server, runtime)
+    windows.register(server, runtime)
     recurring.register(server, runtime)
     goals.register(server, runtime)
     history.register(server, runtime)

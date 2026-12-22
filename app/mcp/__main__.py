@@ -33,6 +33,8 @@ REQUIRED_TABLES = (
     "spending_patterns",  # 0042
     "mcp_setup_answers",  # 0043
     "regional_observations",  # 0044 (read only)
+    "mcp_obligation_reviews",  # 0047
+    "mcp_window_decisions",  # 0047
 )
 # Columns the service writes that older tables lack: (table, column).
 REQUIRED_COLUMNS = (
@@ -42,6 +44,13 @@ REQUIRED_COLUMNS = (
     # model selects this column — without it every call would fail while
     # /health said ready (independent review, 2026-12-02)
     ("mcp_user_profiles", "children_under_14"),
+    # 0047: the due-date rule reads ends_on; the profile row (loaded by every
+    # call) selects the US state and the household's gross income
+    ("scheduled_expenses", "ends_on"),
+    ("mcp_user_profiles", "us_state"),
+    ("mcp_user_profiles", "household_gross_income_min"),
+    ("mcp_user_profiles", "household_gross_income_max"),
+    ("mcp_user_profiles", "household_gross_income_year"),
 )
 # Connected as mita_mcp, information_schema.tables lists only the tables the
 # role has a privilege on, so this also fails while a grant is missing: a

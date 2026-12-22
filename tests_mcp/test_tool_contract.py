@@ -54,6 +54,7 @@ EXPECTED = {
     "get_calendar_month": (READ, False, True, FINANCE_READ, False),
     # The only tool bound to a UI component (the calendar).
     "show_financial_calendar": (READ, False, True, FINANCE_READ, False),
+    "get_spending_now": (READ, False, True, FINANCE_READ, False),
     # Overwrites stated values (OpenAI: "delete or overwrite user data").
     "update_financial_profile": ("write", True, True, FINANCE_WRITE, False),
     # Overwrites a line's earlier spending pattern; never changes a saved plan.
@@ -66,6 +67,11 @@ EXPECTED = {
     # May replace an existing plan for the month.
     "save_monthly_budget": ("write", True, True, FINANCE_WRITE, False),
     "add_recurring_expense": ("write", False, True, FINANCE_WRITE, True),
+    # 0047 (owner brief 2026-12-18, §4): shows a correction, changes nothing.
+    "review_recurring_expense": (READ, False, True, FINANCE_READ, False),
+    # Overwrites or cancels a saved payment (undoable, but an overwrite).
+    "apply_recurring_expense_review": ("write", True, True, FINANCE_WRITE, True),
+    "set_spending_windows": ("write", True, True, FINANCE_WRITE, False),
     "create_savings_goal": ("write", False, True, FINANCE_WRITE, True),
     # Sends the user's words to the MITA team; a sent message cannot be taken
     # back (OpenAI: "sending messages ... you can't undo" is destructive).
@@ -319,3 +325,35 @@ async def test_every_tool_rejects_undeclared_arguments(tools):
         assert found, tool.name
         for obj in found:
             assert obj.get("additionalProperties") is False, (tool.name, obj)
+
+
+# --- 2.12 (owner brief 2026-12-19, §4): showing saves nothing; save once ------
+
+
+def test_showing_the_calendar_is_never_a_yes_and_a_save_shows_it_once():
+    """The routing rule ChatGPT reads in both places it is given: the server
+    instructions (developer mode and the package) and the setup skill."""
+    from pathlib import Path
+
+    from app.mcp.server import INSTRUCTIONS
+
+    text = " ".join(INSTRUCTIONS.split())
+    for rule in (
+        "showing it saves nothing, so a request to see the calendar is never a "
+        "yes to a draft",
+        "call save_monthly_budget once, then show_financial_calendar once",
+        "if the calendar fails to show, show it again or read get_calendar_month "
+        "— never save again",
+    ):
+        assert rule in text, rule
+    skill_file = (
+        Path(__file__).resolve().parents[1] / "plugin/mita/skills/setup/SKILL.md"
+    )
+    skill = " ".join(skill_file.read_text().split())
+    for rule in (
+        '"Open the calendar" alone is not a yes to saving',
+        "One yes to that summary = one `save_monthly_budget` call",
+        "call `show_financial_calendar` exactly once — never draw your own table "
+        "or image instead of it",
+    ):
+        assert rule in skill, rule
