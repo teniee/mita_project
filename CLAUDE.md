@@ -2155,6 +2155,10 @@ Rules:
     (`scripts/mcp/build_fingerprint.py`) before changing any code: on
     2026-12-22 `only_this_month` was missing in ChatGPT and the server had
     offered it all along.
+  - **A fresh account holds nothing nobody said**
+    (`tests_mcp/test_fresh_account.py`: the real sign-up page, OAuth, the
+    setup from the start). The rent of €700 is closed: never investigate old
+    accounts for it.
 - **One display name per category** (`app/mcp/categories.py`): every result
   carries `category_label`; budget status and the forecast put an expense
   category on its paired plan bucket's line ("Fuel" = `transport gas` +
