@@ -125,6 +125,10 @@ release that misbehaves after its migration has no way back but a restore.
   one does.
 - It starts on 0036 (and migrates) and on 0047 (and does nothing).
 - Going back to it needs no database step. Never `alembic downgrade`.
+- Its packages are the release's too (`requirements.txt`, `requirements-dev.txt`,
+  `runtime.txt`, PR #290): going back must not bring back the 146 known
+  advisories. `app/tests/test_requirements_pinned.py` fails when an
+  environment or a build uses other versions.
 
 ## Monthly plan rollover — invariant (added 2026-09-03)
 
