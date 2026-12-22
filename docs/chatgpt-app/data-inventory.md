@@ -14,7 +14,10 @@ need a legal decision are marked **[OWNER]**.
 | Official statistics (inflation, price levels, household spending shares; since 2.9 household spending per adult equivalent, annual price indices and the share of households buying fuel — inputs of the spending references) per country, with provenance; ingestion run records | `regional_observations`, `regional_ingestion_runs` (0044) | regional context for budgets | Eurostat, World Bank, OECD (scheduled batch, never per user) | kept as reference data; a value is never deleted, only revised or marked stale | yes (`get_regional_context`, the user's confirmed country only) | no | none — no user column; nothing about a user is sent to a provider | unaffected (not personal data) |
 | Monthly net income, currency, timezone, monthly savings target | `users` | budgeting | stated by the user | life of the account | yes (`get_setup_status`) | no | financial | deleted |
 | Household size, which profile fields the user confirmed, usage-statistics choice | `mcp_user_profiles` | setup state; consent; since 2.9 the household range of a national spending reference (computed per call, never stored) | stated by the user | life of the account | yes | no (the choice itself is not an event) | low | deleted (cascade) |
-| Expenses: date, amount, currency, category, merchant | `transactions` | the ledger | user (app or ChatGPT; receipt photos are read by ChatGPT, never received by MITA) | until the user deletes them or the account (soft delete keeps the row, excluded everywhere) | yes | no | financial | per existing account-deletion behaviour |
+| Expenses: date, amount, currency, category, merchant | `transactions` | the ledger | user (app or ChatGPT; receipt photos are read by ChatGPT, never received by MITA) | until the user deletes them or the account (soft delete keeps the row, excluded everywhere) | yes | no | financial | deleted |
+| United States only, both optional: the state, and the household's gross yearly income (an amount or a range, and the year it was stated) | `mcp_user_profiles` (0047); a state may also be in `users.region`, set in the app | the state's price level in MITA's estimates; where the income stands among the state's households | stated by the user, never inferred | until changed, forgotten on request (each alone, or both with "I'd rather not say where I live" or another country), or account deletion | yes (`get_setup_status`, preview) | no | personal / financial | deleted |
+| The user's own budget lines, which expense paid which saved payment, how a line is spent (days, how often) | `mcp_budget_lines` (0040), `obligation_payments` (0041), `spending_patterns` (0042) | budgeting | stated by the user | until replaced or account deletion | yes | no | financial | deleted |
+| Answers about spending periods; reviews of saved payments ("not mine", "it stopped") | `mcp_window_decisions`, `mcp_obligation_reviews` (0047) | the budget follows the answer; a review can be undone | stated by the user | life of the account | yes | no | financial | deleted |
 | Budget plan per day and category | `daily_plan` | budgeting, redistribution | MITA engine from the reviewed draft | until replaced or account deletion | yes | no | financial | deleted (cascade) |
 | Recurring obligations | `scheduled_expenses` | budgeting, upcoming payments | stated by the user | until cancelled or account deletion | yes | no | financial | deleted (cascade) |
 | Savings goals: title, target, saved, date | `goals` | goals | stated by the user | until deleted or account deletion | yes | no | financial | deleted (cascade) |
@@ -24,6 +27,7 @@ need a legal decision are marked **[OWNER]**.
 | Analytics identity link (user id → pseudonymous key) | `analytics_identities` | delete a user's analytics with them | MITA | until opt-out or account deletion | no | — | pseudonymous | deleted (cascade) |
 | Usage events: tool, feature, intent, status, error class, latency, locale, conversation key, allow-listed properties | `analytics.events` | product decisions, reliability | MITA, only if consented (otherwise unlinked) | **[OWNER]** (no purge today) | no | — | pseudonymous usage | linked rows deleted (cascade); unlinked rows remain |
 | Opaque references and draft tokens handed to ChatGPT | not stored | correct an expense; save a reviewed budget | MITA (AES-SIV / HMAC, user-bound) | refs stable; drafts 2 hours | in tool results | no | low | invalid without the account |
+| Audit log of the app's API, not of the ChatGPT service: account id, IP address, user agent, path, status | `audit_logs`, created by the API when it runs (`app/core/audit_logging.py`) | security | MITA | **[OWNER]** (no purge today) | no | no | personal | deleted, except the entry of the deletion request itself, which is written after it |
 | Request logs: method, path, status, latency, request id, tool, outcome, hashed subject | stdout (Railway logs) | operations | MITA | Railway log retention **[OWNER]** | no | no | low | not linked by e-mail; subject hash only |
 
 ## Never stored
@@ -46,11 +50,22 @@ addressed by opaque `ref`s), passwords or tokens.
 
 ## Account deletion
 
-`DELETE /api/auth/delete-account` (app) deletes the `users` row; every table
-above with a foreign key to `users` cascades, including the analytics
-identity link and therefore every linked event, the feedback, the setup
-state, idempotency records and OAuth grants. Unlinked analytics events
-remain because they cannot be tied to anyone. Whether aggregate statistics
-may be kept, and for how long linked events and feedback are retained while
-the account exists, are legal decisions for the owner **[OWNER]** — no
-retention rule is invented here.
+Two ways, one code path (`app/services/account_deletion.py`):
+
+* in the app: Settings → Delete Account (`DELETE /api/auth/delete-account`);
+* on request: `scripts/mcp/delete_account.py`, run by whoever answers the
+  support mailbox (`legal/support-page.md`). Until the app is released this is
+  the only way for a person who signed up in ChatGPT.
+
+Every row about the person goes, at once or not at all: the tables are read
+from the database, so one added later is covered too. Two things stay, because
+neither is about a person: usage events that were never linked to anybody, and
+ChatGPT's own client registration, which other people's connections may use.
+Tests: `app/tests/test_account_deletion.py` (a row in every table that can
+hold one), `tests_mcp/test_account_deletion.py` (an account made in ChatGPT;
+its tokens stop working).
+
+Copies in database backups stay until the backup itself is deleted
+**[OWNER]**. Whether aggregate statistics may be kept, and for how long linked
+events and feedback are kept while the account exists, are legal decisions for
+the owner **[OWNER]**. No retention rule is invented here.

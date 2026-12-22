@@ -2149,6 +2149,16 @@ Rules:
     approximate location, never the country confirmed again. "I'd rather not
     say where I live" and another country drop the state and the gross income;
     confirming the US again drops what 2.13.0 and earlier left behind.
+  - **One way to delete an account** (`app/services/account_deletion.py`):
+    the app's `DELETE /api/auth/delete-account`, the script for requests by
+    mail (`scripts/mcp/delete_account.py`, run in the API's container; it asks
+    for the address, never takes it as an argument) and the tests all use it.
+    The tables are read from the database, never listed by hand, so a new
+    table with a `user_id` is covered, and tested, by itself. All or nothing,
+    under the user's ledger lock; the caller commits. Until 2.13.0 the app's
+    request was refused (422) and one recorded expense made it fail (500).
+    Kept on purpose: `mcp_oauth_clients` (other people's connections may use
+    the same one) and usage events never linked to anybody.
   - **A field missing in ChatGPT is first its old copy of the tools.** It
     reads the list again only after Settings → Apps → MITA → Refresh. Compare
     the server's `tools/list` with the repository
@@ -2250,11 +2260,12 @@ Rules:
   container end-to-end step of MCP CI (the last one) fails unless every
   published read tool is called with a read-only grant; the suite alone does
   not catch it (MCP CI on `dbdc118` went red there).
-- **Deleting a test account is `e2e_v2.cleanup`, not `DELETE FROM users`.**
-  `transactions.user_id` has no foreign key to `users` (several legacy tables
-  neither), so deleting the user alone leaves its expenses behind;
-  `daily_plan`, `scheduled_expenses`, `goals` and the MCP/OAuth tables do
-  cascade.
+- **Deleting a test account is `delete_account` (2.13.1 above) or
+  `e2e_v2.cleanup`, never `DELETE FROM users`.** The ledger does not go with
+  the user. Production's `transactions.user_id` key has no cascade (0036's
+  note), so the statement fails there; a database built by the migrations
+  alone has no such key, and the expenses stay behind. `daily_plan`,
+  `scheduled_expenses`, `goals` and the MCP/OAuth tables do cascade.
 - **The MCP database role is least-privilege** (`scripts/mcp/mcp_service_role.sql`,
   owner-run after the migrations): exactly the tables and `users` columns the
   domain writers touch, no DDL. A new write path needs its grant there — an
@@ -2308,7 +2319,9 @@ Rules:
   (`tests_mcp/test_startup_logging.py`).
 - **Lint like CI before pushing:** `black --check`, `isort --check` AND `ruff
   check` (MCP CI on `app/mcp tests_mcp scripts/mcp`, Backend CI on the whole
-  repo). isort rejects a parenthesised import that black accepts.
+  repo), and `bandit -r app/ -ll`, which reads `app/tests` too: no SQL built
+  from strings there either (use SQLAlchemy's reflected tables). isort
+  rejects a parenthesised import that black accepts.
 - **MCP tests live in `tests_mcp/`** (own env: `pip install -r requirements-mcp-dev.txt`;
   run `PYTHONPATH=. pytest -c tests_mcp/pytest.ini tests_mcp`). Real PostgreSQL,
   one rolled-back transaction per test, tools driven through the SDK client
