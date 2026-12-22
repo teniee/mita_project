@@ -90,6 +90,20 @@ jobs:
           # Linting
           ruff check .
 
+      # Every package a build installs (requirements.txt names all of them, see
+      # app/tests/test_requirements_pinned.py) against both public databases.
+      # A finding fails the build: raise the version, or ignore the one advisory
+      # here and write down why MITA is not affected.
+      #   CVE-2026-137940 (Pillow, moderate, published 2026-12-22, no fixed
+      #   version yet): integer division in ImageMath. Nothing here uses it.
+      - name: Dependency audit (API requirements)
+        run: |
+          for service in pypi osv; do
+            pip-audit -r requirements.txt --no-deps --disable-pip \
+              --progress-spinner off -s "$service" \
+              --ignore-vuln CVE-2026-137940
+          done
+
       - name: Apply database migrations (clean DB → head)
         run: |
           export PYTHONPATH=.

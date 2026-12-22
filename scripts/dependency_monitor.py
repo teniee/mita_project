@@ -199,7 +199,8 @@ class DependencyMonitor:
             "scan_status": "completed",
         }
 
-        # Run safety check on main requirements
+        # Every package of the main requirements is pinned, so nothing has to be
+        # resolved: the file itself is audited
         main_requirements = self.project_root / "requirements.txt"
         if main_requirements.exists():
             try:
@@ -207,28 +208,27 @@ class DependencyMonitor:
                     [
                         sys.executable,
                         "-m",
-                        "safety",
-                        "check",
-                        "--file",
+                        "pip_audit",
+                        "-r",
                         str(main_requirements),
-                        "--short-report",
+                        "--no-deps",
+                        "--disable-pip",
+                        "--progress-spinner",
+                        "off",
+                        "--format",
+                        "json",
                     ],
                     capture_output=True,
                     text=True,
                     timeout=120,
                 )
 
-                if "vulnerabilities reported" in result.stdout:
-                    # Parse the output to count vulnerabilities
-                    lines = result.stdout.split("\n")
-                    for line in lines:
-                        if "vulnerabilities reported" in line:
-                            try:
-                                vuln_count = int(line.split()[0])
-                                scan_results["vulnerabilities_found"] = vuln_count
-                            except (ValueError, IndexError):
-                                pass
-
+                # No JSON means that the audit did not run: that is a failed
+                # scan, never "no vulnerabilities"
+                report = json.loads(result.stdout)
+                scan_results["vulnerabilities_found"] = sum(
+                    len(package.get("vulns", [])) for package in report["dependencies"]
+                )
                 scan_results["raw_output"] = result.stdout
 
             except subprocess.TimeoutExpired:

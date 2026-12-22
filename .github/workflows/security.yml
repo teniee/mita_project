@@ -34,26 +34,31 @@ jobs:
       - name: Install dependencies
         run: |
           python -m pip install --upgrade pip
-          pip install -r requirements.txt
-          pip install safety pip-audit
+          pip install pip-audit==2.10.1
 
-      - name: Run Safety check
+      # Fails on a finding, so that a vulnerability published after the last
+      # push is seen the same week. Main CI has the same step and the reasons
+      # for the ignored advisory.
+      - name: Run pip-audit (API requirements)
         run: |
-          safety check --json > safety-report.json || true
-        continue-on-error: true
+          pip-audit -r requirements.txt --no-deps --disable-pip \
+            --progress-spinner off -s osv --format=json \
+            --ignore-vuln CVE-2026-137940 > pip-audit-api.json
 
-      - name: Run pip-audit
+      - name: Run pip-audit (MCP lock)
+        if: always()
         run: |
-          pip-audit --format=json > pip-audit-report.json || true
-        continue-on-error: true
+          pip-audit -r requirements-mcp.lock --no-deps --disable-pip \
+            --progress-spinner off -s osv --format=json > pip-audit-mcp.json
 
       - name: Upload vulnerability reports
+        if: always()
         uses: actions/upload-artifact@v4
         with:
           name: security-reports
           path: |
-            safety-report.json
-            pip-audit-report.json
+            pip-audit-api.json
+            pip-audit-mcp.json
           retention-days: 30
 
   code-security:

@@ -133,6 +133,10 @@ others too, each with one version. Rules:
   reading a JSON body sent without a Content-Type, as it always did.
 - PyJWT, cryptography, Starlette and python-multipart have the same versions
   as `requirements-mcp.lock`: raise them together.
+- **A known vulnerability fails Backend CI** (step "Dependency audit", both
+  public databases) and the weekly `security.yml`. Raise the version, or ignore
+  the one number there with a written reason why MITA is not affected. Never
+  drop the step or end an audit with `|| true`.
 
 ## Monthly plan rollover — invariant (added 2026-09-03)
 
