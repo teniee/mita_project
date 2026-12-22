@@ -54,15 +54,22 @@ from app.mcp.config import McpSettings
 # date's detail and a "Periods" list under the calendar; never a date's
 # amount, a total or in the image. The same version 3 payload (windows is an
 # additive field a v7 component ignores) — a new cache key so hosts fetch it.
-CALENDAR_URI = "ui://mita/financial-calendar-v8.html"
-# URIs an earlier MITA served (v5 from 2026-11-16, v7 from 2026-12-10 on
-# staging) and a host may still hold in a tool definition it has not
-# refreshed: they serve the CURRENT component, which reads the same version 3
-# payload every tool call returns now. OpenAI (Remote MCP server review
+# v9 (2.13, owner brief 2026-12-22, §4): one figure leads (left to spend this
+# month), one strip, then the whole month with a mark per thing a date holds
+# and a legend of the marks in view; under it two suggestions with their
+# deadline and "View all", or the picked date's day — v8 put one full list
+# above the grid and another below it, so on a phone the dates began under
+# the fold. The same version 3 payload and the same figures.
+CALENDAR_URI = "ui://mita/financial-calendar-v9.html"
+# URIs an earlier MITA served (v5 from 2026-11-16, v7 from 2026-12-10, v8 from
+# 2026-12-21 on staging) and a host may still hold in a tool definition it has
+# not refreshed: they serve the CURRENT component, which reads the same version
+# 3 payload every tool call returns now. OpenAI (Remote MCP server review
 # requirements, "Other changes"): keep each published UI resource URI working
 # while an updated tool definition is not yet live — a host keeps the old one
 # until its checks pass. Owner brief 2026-12-19, §4 ("stale cache").
 LEGACY_CALENDAR_URIS = (
+    "ui://mita/financial-calendar-v8.html",
     "ui://mita/financial-calendar-v7.html",
     "ui://mita/financial-calendar-v5.html",
 )
@@ -73,20 +80,19 @@ DISPLAY_MODES = ("inline", "fullscreen")
 # already on screen.
 CALENDAR_DESCRIPTION = (
     "MITA's financial calendar for one month of the signed-in user's own account is "
-    "on screen: first the money left to spend this month (after bills not paid yet "
-    "and savings), then today's suggestions — how much of a budget could go on "
-    "today, from the days the user named or their own records — and the bills "
-    "coming up, then the month: on each date what was recorded and what is "
-    "scheduled (planned purchases, saved bills due), and a mark on each date with "
-    "MITA's suggestions, listed in the date's detail (suggestions, never purchases "
-    "or limits) with what is left in each budget. A budget with no days the "
-    "user named shows the periods MITA suggests for it, or the user's own, with "
-    "what is left in each and the date it has to last until (a share of one "
-    "budget in time, never a daily amount); budgets with no date yet are "
-    "listed with the question that would date them. The daily average (an "
-    "arithmetic average of what is left, never a recommendation) is off unless "
-    "the user turns it on. The user can pick a date, filter by category, change "
-    "month and save an image. Do not repeat every figure; answer the user's "
+    "on screen: the money left to spend this month (after bills not paid yet and "
+    "savings; never a bank balance), what is spent, held for bills and saved, any "
+    "money that is short and bills overdue or due today, then the whole month with "
+    "a mark on each date for what it holds — spending recorded, a saved bill, a "
+    "planned or suggested purchase, the first day of a period — and a legend. "
+    "Under the month: two of MITA's suggestions with what is left in each and the "
+    "date it has to last until (a share of one monthly budget in time, never a "
+    "daily amount), with all of them behind View all; or, when the user picks a "
+    "date, that date's recorded spending, bills, planned purchases and periods. "
+    "Suggestions are never purchases or limits. The daily average (an arithmetic "
+    "average of what is left, never a recommendation) is off unless the user turns "
+    "it on. The user can pick a date, open the full calendar, filter by category, "
+    "change month and save an image. Do not repeat every figure; answer the user's "
     "questions with MITA's tools."
 )
 

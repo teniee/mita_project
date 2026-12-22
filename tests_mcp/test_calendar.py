@@ -606,7 +606,7 @@ async def test_earlier_component_addresses_serve_the_current_component(
     make_service, seed
 ):
     """A host that has not refreshed MITA's tool definitions still asks for
-    the template an earlier release named (v7 since 2026-12-10, v5 before):
+    the template an earlier release named (v8 since 2026-12-21, v7, v5 before):
     it gets the current component, which reads the payload every tool call
     returns now. No tool points at an earlier address (owner brief
     2026-12-19, §4; OpenAI: keep each published UI resource URI working)."""
@@ -626,6 +626,7 @@ async def test_earlier_component_addresses_serve_the_current_component(
                 assert old.meta == current.meta
             tools = (await client.list_tools()).tools
     assert set(LEGACY_CALENDAR_URIS) == {
+        "ui://mita/financial-calendar-v8.html",
         "ui://mita/financial-calendar-v7.html",
         "ui://mita/financial-calendar-v5.html",
     }
@@ -688,7 +689,17 @@ def test_the_component_uses_outlined_category_icons_not_colour_dots():
     UI guidelines), no PLAN label repeated in the date cells."""
     html = calendar_html()
     assert "function dot(" not in html and "--fam-groceries" not in html
-    for name in ("cart", "cup", "car", "bag", "ticket", "heart", "home", "tag"):
+    for name in (
+        "basket",
+        "cup",
+        "car",
+        "pump",
+        "bag",
+        "ticket",
+        "heart",
+        "home",
+        "tag",
+    ):
         assert f'    {name}: "M' in html, name
     assert '"pl", text: "plan"' not in html and 'text("PLAN"' not in html
 
@@ -796,9 +807,11 @@ def test_every_line_has_one_group(category, group):
     assert line.group == group
 
 
-def test_the_exported_image_uses_the_master_logomark():
-    """The image carries MITA's mark; the paths are the Figma master vectors
-    the sign-in page uses, never a redraw (brand rule: master files only)."""
+def test_the_exported_image_uses_the_master_logo():
+    """The image carries MITA's logo — the mark and, since v9, the wordmark
+    beside it (it was the word MITA in the page's own font) — and the paths
+    are the Figma master vectors the sign-in page uses, never a redraw (brand
+    rule: master files only)."""
     import re as _re
 
     from app.mcp.auth import pages
@@ -807,8 +820,17 @@ def test_the_exported_image_uses_the_master_logomark():
         r'<path fill="(#[0-9A-F]{6})" d="([^"]+)"/>',
         pages._MARK_PATHS[0] + "".join(pages._MARK_PATHS[1:]),
     )
-    widget = _re.findall(r'\["(#[0-9A-F]{6})", "(M[^"]+)"\]', calendar_html())
+    html = calendar_html()
+    widget = _re.findall(r'\["(#[0-9A-F]{6})", "(M[^"]+)"\]', html)
     assert widget == master and len(master) == 4
+    (ink, word) = _re.fullmatch(
+        r'<path fill="(#[0-9A-F]{6})" d="([^"]+)"/>', pages._WORDMARK_PATH
+    ).groups()
+    assert _re.findall(r'var WORDMARK = "([^"]+)";', html) == [word]
+    # at the master lockup's spacing and in its own ink (pages.logo_lockup)
+    assert "translate(92.39 14.4)" in pages.logo_lockup()
+    assert "c.translate(92.39, 14.4);" in html
+    assert f'c.fillStyle = "{ink}";\n    c.fill(new Path2D(WORDMARK));' in html
 
 
 def test_a_payment_counts_from_its_first_date_never_the_month_before():

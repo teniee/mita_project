@@ -31,9 +31,16 @@ Dependencies: ``requirements-mcp-render.txt`` (playwright 1.50.0, Pillow) and
 ``playwright install chromium webkit``. MCP CI installs them and sets
 ``MITA_RENDERING_REQUIRED=1``, which turns a missing dependency into a
 failure instead of a skip. ``MITA_CALENDAR_SHOTS`` = a directory keeps
-screenshots (``docs/chatgpt-app/review/calendar-v6/``); ``MITA_AXE`` = an
+screenshots (``docs/chatgpt-app/review/calendar-v9/``); ``MITA_AXE`` = an
 ``axe.min.js`` (axe-core 4.10) adds WCAG 2.2 AA checks; ``MITA_SETTLE_SCALE``
 stretches the harness's fixed waits on a slow machine.
+
+Component v9 (2.13, owner brief 2026-12-22, §4) moved things, and the checks
+moved with them: the inline card draws the month before the suggestions; its
+small cells hold marks, so an amount is read in the date's label and in its
+day (``said_on``); two suggestions show and the rest is behind "View all"
+(``view_all``); the Periods list is in the open calendar only; a date ahead
+has a plain outline, no dashes. What each check asserts did not change.
 """
 
 from __future__ import annotations
@@ -147,14 +154,18 @@ CELLS = """() => [...document.querySelectorAll('.grid .cell[data-date]')].map(c 
           over: c.classList.contains('over'), meter: !!c.querySelector('.meter'),
           guide: g ? g.dataset.guide : null, guideText: g ? g.textContent.trim() : null};
 })"""
+# A small cell: its number, one mark per thing the date holds, the "≈" pill
+# when the user has it on — never an amount (v9). ``said`` is what is read out.
 MINI = """() => [...document.querySelectorAll('.mini .mcell:not(.blank)')].map(c => {
-  const a = c.querySelector('.ma'); const g = c.querySelector('.guide');
-  return {amount: a ? a.textContent.trim() : '', guide: g ? g.textContent.trim() : '',
+  const g = c.querySelector('.guide');
+  return {number: c.querySelector('b').textContent.trim(), said: c.getAttribute('aria-label'),
+          marks: [...c.querySelectorAll('.mark')].map(m => m.className.replace(/^mark /, '')),
+          text: c.textContent.trim(), guide: g ? g.textContent.trim() : '',
           value: g ? g.dataset.guide : null};
 })"""
 # A guide inside an amount, or an amount inside a guide: the layers merged.
 MERGED = """() => document.querySelectorAll(
-  '.guide [data-amount], .guide .v, .amt .guide, .ma .guide, .v .guide').length"""
+  '.guide [data-amount], .guide .v, .amt .guide, .mk .guide, .v .guide').length"""
 # Every text the exported image draws, with where and in which colour.
 RECORD_FILLS = """() => {
   window.__fills = [];
@@ -193,8 +204,41 @@ def text_of(host, selector: str) -> str:
     )
 
 
+def unfolded(host, selector: str) -> str:
+    """A block's text with its folded lists opened, by the clicks a person
+    makes: what a closed list holds is not on the screen (nor in innerText)."""
+    for fold in host.frame.query_selector_all(
+        f"{selector} details:not([open]) > summary"
+    ):
+        fold.click()
+    host.settle(100)
+    return text_of(host, selector)
+
+
 def page_text(host) -> str:
     return host.frame.evaluate("() => document.body.innerText")
+
+
+def view_all(host) -> None:
+    """Everything MITA suggests, as the inline card keeps it behind "View
+    all": a picked date is closed first (its day takes that place)."""
+    back = host.frame.query_selector("#show-suggestions")
+    if back is not None:
+        back.click()
+        host.settle(200)
+    more = host.frame.query_selector("#view-all[aria-expanded=false]")
+    if more is not None:
+        more.click()
+        host.settle(200)
+
+
+def said_on(mini: List[dict], expected: Dict[int, str]) -> None:
+    """The small cells hold no amount: each date's figure is in its label, to
+    the cent, and the visible cell is its number (and the average's pill)."""
+    for day, words in expected.items():
+        assert words in mini[day - 1]["said"], (day, mini[day - 1])
+    for number, cell in enumerate(mini, 1):
+        assert cell["text"] == f"{number}{cell['guide']}", cell
 
 
 def set_filter(host, label: Optional[str]) -> None:
@@ -307,6 +351,18 @@ def calc_rows(host) -> Dict[str, str]:
     return {label: value for label, value in rows}
 
 
+# The coffee month read out: what was spent and what is planned, to the cent.
+COFFEE_SAID = {
+    3: "spent €1.50",
+    4: "spent €1.50",
+    10: "spent €40.00",
+    13: "planned €1.50",
+    15: "planned €271.50",
+    20: "planned €1.50",
+    25: "planned €71.50",
+}
+
+
 def _review_with_coffee(harness, bridge, result: dict) -> None:
     """12 Nov. Coffee every day (stated), 40.00 at a restaurant on the 10th,
     two coffees, the two loans ahead; Groceries, Car maintenance,
@@ -358,7 +414,7 @@ def _review_with_coffee(harness, bridge, result: dict) -> None:
             host.frame.click("#day-2026-11-15")
             host.settle(250)
             assert host.frame.query_selector("#day-guide") is None
-            budgets = text_of(host, "#flex-budgets")
+            budgets = unfolded(host, "#flex-budgets")
             assert "€320.00 left of €320.00 this month" in budgets  # Groceries
             assert "a day" not in budgets
             visible = page_text(host).lower()
@@ -575,7 +631,7 @@ def _review_with_coffee(harness, bridge, result: dict) -> None:
             assert "nothing is taken from your balance" in day_guide
             # v7: every everyday budget's remaining balance this month, the
             # same on every date — never an amount for this date
-            budgets = text_of(host, "#flex-budgets")
+            budgets = unfolded(host, "#flex-budgets")
             assert "LEFT IN YOUR BUDGETS THIS MONTH" in budgets.upper()
             assert "€60.00 left of €100.00 this month" in budgets
             assert "≈ €3.16 a day" in budgets and "≈ €16.84 a day" in budgets
@@ -665,7 +721,7 @@ def _review_with_coffee(harness, bridge, result: dict) -> None:
             host.frame.click("#day-2026-11-20")
             host.settle(300)
             assert host.frame.query_selector("#day-guide") is None
-            assert "€60.00 left" in text_of(host, "#flex-budgets")
+            assert "€60.00 left" in unfolded(host, "#flex-budgets")
             assert "≈" not in text_of(host, "#day-detail")
             context = host.log()["context"][-1]["content"][0]["text"]
             assert "The daily average is off (the default)" in context
@@ -713,17 +769,33 @@ def _review_with_coffee(harness, bridge, result: dict) -> None:
                 mini = host.frame.evaluate(MINI)
                 assert len(mini) == 30
                 # every cent on a phone: the coffee is 1.50, never "2"
-                amounts = [c["amount"] for c in mini]
-                assert amounts[19] == "1.50" and amounts[12] == "1.50"
-                assert amounts[2] == amounts[3] == "1.50" and amounts[9] == "40"
-                assert amount_at(amounts[14], "271.50") and amounts[24] == "71.50"
-                assert amounts[0] == ""
-                assert "2" not in [a for i, a in enumerate(amounts) if i not in (14,)]
+                said_on(mini, COFFEE_SAID)
+                # a mark per thing a date holds: what was spent (three
+                # dates), the two loans, and nothing on the 1st but the
+                # periods that start on it
+                assert [n for n, c in enumerate(mini, 1) if "spent" in c["marks"]] == [
+                    3,
+                    4,
+                    10,
+                ]
+                assert [n for n, c in enumerate(mini, 1) if "mbill" in c["marks"]] == [
+                    15,
+                    25,
+                ]
+                assert set(mini[0]["marks"]) <= {"mper"}, mini[0]
                 # the guide: whole units on a phone ("about"), from today
                 assert [c["guide"] for c in mini] == [""] * 11 + ["≈36"] * 19
                 fit = host.frame.evaluate(harness.NARROW_FIT)
                 assert fit["overflow"] <= 0 and not fit["cut"], fit
                 keep(host, f"phone-inline-{theme}")
+                # a date's day, in the card: the loan and the coffee, each
+                # with its own exact figure, never one sum of both
+                host.frame.click("#mday-2026-11-15")
+                host.settle(250)
+                picked = text_of(host, "#inline-day")
+                assert "Car loan" in picked and "€270.00" in picked, picked
+                assert "Coffee" in picked and "€1.50" in picked, picked
+                assert "€271.50" not in picked, picked
 
                 host.frame.click("#open-full")
                 host.wait_for(".full")
@@ -799,9 +871,7 @@ def _review_with_coffee(harness, bridge, result: dict) -> None:
             )
             host.wait_for(".inline")
             host.settle(400)
-            mini = host.frame.evaluate(MINI)
-            assert mini[19]["amount"] == "1.50" and mini[9]["amount"] == "40"
-            assert amount_at(mini[14]["amount"], "271.50")
+            said_on(host.frame.evaluate(MINI), COFFEE_SAID)
             fit = host.frame.evaluate(harness.NARROW_FIT)
             assert fit["overflow"] <= 0 and not fit["cut"], fit
             keep(host, "narrow-inline")
@@ -863,7 +933,11 @@ def _review_empty_month(harness, bridge, result: dict) -> None:
             )
             host.wait_for(".inline")
             mini = host.frame.evaluate(MINI)
-            assert [c["amount"] for c in mini if c["amount"]] == ["270.00", "70.00"]
+            said_on(mini, {15: "planned €270.00", 25: "planned €70.00"})
+            assert [n for n, c in enumerate(mini, 1) if "planned €" in c["said"]] == [
+                15,
+                25,
+            ]
             assert [c["value"] for c in mini] == [None] + ["26.38"] * 29
             host.frame.click("#open-full")
             host.wait_for(".full")
@@ -888,7 +962,7 @@ def _review_empty_month(harness, bridge, result: dict) -> None:
             # the_chat_says reproduced the double listing on 2ee310b4)
             assert "No suggestion for this date." in detail
             assert "No date yet" not in detail, detail
-            periods = text_of(host, "#day-periods")
+            periods = unfolded(host, "#day-periods")
             expected = (
                 ("Groceries", "€320.00"),
                 ("Car maintenance", "€200.00"),
@@ -904,7 +978,7 @@ def _review_empty_month(harness, bridge, result: dict) -> None:
             assert (
                 "≈ €26.38" in day_guide and "nothing is scheduled for it" in day_guide
             )
-            assert "€320.00 left of €320.00 this month" in text_of(
+            assert "€320.00 left of €320.00 this month" in unfolded(
                 host, "#flex-budgets"
             )
             label = cells(host)[20]["label"]
@@ -1049,7 +1123,8 @@ GUIDE_COLOURS = {  # --guide-ink, --guide-bg
 # amount and never over it, in its own colours, never under 8 px.
 PILL_BOXES = """() => [...document.querySelectorAll('.grid .cell[data-date], .mini .mcell')]
   .filter(c => c.querySelector('.guide')).map(c => {
-  const g = c.querySelector('.guide'), a = c.querySelector('.amt, .ma');
+  // what the pill is under: the date's amount, or in a small cell its number
+  const g = c.querySelector('.guide'), a = c.querySelector('.amt, .mcell > b');
   const cr = c.getBoundingClientRect(), gr = g.getBoundingClientRect();
   const cs = getComputedStyle(c), gs = getComputedStyle(g);
   const ar = a && a.textContent.trim() ? a.getBoundingClientRect() : null;
@@ -1061,13 +1136,15 @@ PILL_BOXES = """() => [...document.querySelectorAll('.grid .cell[data-date], .mi
     size: parseFloat(gs.fontSize), ink: gs.color, bg: gs.backgroundColor,
     amountInk: ar ? getComputedStyle(a).color : null};
 })"""
-# What tells the four apart in the grid: what was spent (a begun date), what
-# is scheduled (a date ahead, dashed), a bill's mark, the average's pill.
+# What tells the four apart in the grid: what was spent (a begun date, a
+# filled box), what is scheduled (a date ahead, an outline — v9: no dashes),
+# a bill's mark, the average's pill.
 KINDS = """([spent, ahead]) => {
   const cell = d => document.querySelector('.grid .cell[data-date="2026-11-' + d + '"]');
   const ink = (d, s) => getComputedStyle(cell(d).querySelector(s)).color;
   return {spent: ink(spent, '.amt'), scheduled: ink(ahead, '.amt'), average: ink(ahead, '.guide'),
           aheadBorder: getComputedStyle(cell(ahead)).borderTopStyle,
+          fills: [spent, ahead].map(d => getComputedStyle(cell(d)).backgroundColor),
           bills: [cell('15'), cell('25')].map(c => !!c.querySelector('.marks .bill'))};
 }"""
 
@@ -1184,7 +1261,7 @@ def _review_large_average(harness, bridge, result: dict, digits: int) -> None:
                 figure = case["every_whole"] if inline_whole else f"{every:,.2f}"
                 assert {c["guide"] for c in mini[today - 1 :]} == {"≈" + figure}, where
                 # every cent of an amount under 100, the coffee never "2"
-                assert mini[2]["amount"] == mini[today]["amount"] == "1.50", where
+                said_on(mini, {3: "spent €1.50", today + 1: "planned €1.50"})
                 _fits(harness, host, where + ", inline")
                 assert _pills_apart(host, theme, where + ", inline") == days
                 if width == 320:
@@ -1219,7 +1296,8 @@ def _review_large_average(harness, bridge, result: dict, digits: int) -> None:
                 assert _pills_apart(host, theme, where + ", fullscreen") == days
                 kinds = host.frame.evaluate(KINDS, ["10", ahead])
                 assert len({kinds["spent"], kinds["scheduled"], kinds["average"]}) == 3
-                assert kinds["aheadBorder"] == "dashed", (where, kinds)
+                assert kinds["aheadBorder"] == "solid", (where, kinds)
+                assert len(set(kinds["fills"])) == 2, (where, kinds)
                 assert kinds["bills"] == [True, True], (where, kinds)
                 if width == 320:
                     keep(host, f"phone-320-average-{digits}-digits-{theme}", full=True)
@@ -1553,6 +1631,7 @@ def _review_suggestions(harness, bridge, result: dict) -> None:
                 host.wait_for(".inline")
                 host.settle(400)
                 # inline: the next suggestion, and a mark per suggested date
+                view_all(host)
                 nxt = text_of(host, "#next-suggested")
                 assert first["category_label"] in nxt, (where, nxt)
                 assert euro(first["amount"]) in nxt, (where, nxt)
@@ -1606,7 +1685,7 @@ def _review_suggestions(harness, bridge, result: dict) -> None:
                         if question:
                             assert question in opened, (where, question)
                     # the budgets in periods: in the Periods list, not here
-                    listed = text_of(host, "#periods")
+                    listed = unfolded(host, "#periods")
                     for line in in_periods:
                         assert line["category_label"] not in opened, (where, opened)
                         assert line["category_label"] in listed, (where, listed)
@@ -1788,10 +1867,13 @@ def _review_clicks(harness, bridge, result: dict) -> None:
                 # 1. the money available for the month comes first
                 assert text_of(host, "#money-available") == euro(left), where
                 order = host.frame.evaluate(
-                    "() => ['money-available', 'today-suggestions', 'mday-2026-12-12']"
+                    "() => ['money-available', 'mday-2026-12-12', 'today-suggestions']"
                     ".map(id => document.getElementById(id).getBoundingClientRect().top)"
                 )
                 assert order == sorted(order), (where, order)
+                inline = page_text(host)
+                assert not EQUAL_DAILY.search(inline) and "≈" not in inline, where
+                view_all(host)
                 # 2. today (Monday the 7th): no purchase suggested for the
                 # date; since v8 (owner brief 2026-12-18, §7) the periods MITA
                 # proposes that are open today are listed instead of "Nothing
@@ -1813,11 +1895,6 @@ def _review_clicks(harness, bridge, result: dict) -> None:
                 # deliberately, owner brief 2026-12-18, §7): Entertainment is
                 # in the Periods list; Fuel, dated by the user, is in neither
                 assert text_of(host, "#no-date-yet") == "", where
-                periods = text_of(host, "#periods")
-                assert "Entertainment ·" in periods and "Fuel ·" not in periods, (
-                    where,
-                    periods,
-                )
                 # never an equal daily split, never an average by default
                 inline = page_text(host)
                 assert not EQUAL_DAILY.search(inline), (where, inline)
@@ -1853,9 +1930,14 @@ def _review_clicks(harness, bridge, result: dict) -> None:
                 ], where
                 box = host.frame.evaluate(DETAIL_IN_VIEW)
                 assert box["top"] < box["height"] and box["bottom"] > 0, (where, box)
-                assert "€130.00 left of €200.00 this month" in text_of(
+                assert "€130.00 left of €200.00 this month" in unfolded(
                     host, "#flex-budgets"
                 ), where
+                periods = unfolded(host, "#periods")
+                assert "Entertainment ·" in periods and "Fuel ·" not in periods, (
+                    where,
+                    periods,
+                )
                 # 5. any date ahead, the whole cell: the detail follows
                 host.frame.click("#day-2026-12-09")
                 host.settle(300)
@@ -1892,8 +1974,9 @@ def _review_clicks(harness, bridge, result: dict) -> None:
 async def test_every_date_can_be_picked_and_shows_its_day_at_once(
     mcp, seed, connection
 ):
-    """Component v7 (owner brief 2026-12-09, priority 4): the money available
-    first, then today's suggestions, then the calendar; a date picked in the
+    """Component v7 (owner brief 2026-12-09, priority 4), in v9's order (owner
+    brief 2026-12-22, §4): the money available first, then the month, then
+    MITA's suggestions under it; a date picked in the
     inline card shows its day at once, and "Open this day" brings its full
     detail into view — Chromium and WebKit, 320 / 390 / 430 / 1280 px. €200
     of fuel every Saturday (the user's own line), €120 of entertainment with
@@ -1991,20 +2074,17 @@ def _review_periods(
                 host.wait_for(".inline")
                 host.settle(400)
                 # today: the periods open today, each with what is left and
-                # until when, said to be MITA's suggestion
+                # until when (v9: one heading for one date), said to be
+                # MITA's suggestion
+                view_all(host)
                 today = text_of(host, "#today-periods")
                 assert "Fuel · Dec 1 – Dec 7" in today, (where, today)  # en-US
                 assert f"{sign}50.00 left" in today and "MITA suggests" in today, where
-                assert "until" in today, where
+                assert "Through Dec 7" in today, (where, today)
                 marks = host.frame.evaluate(
                     "() => document.querySelectorAll('.mini .mper').length"
                 )
                 assert marks == len(starts), where
-                listed = text_of(host, "#periods")
-                assert f"Fuel · {sign}200.00 left of {sign}200.00" in listed, (
-                    where,
-                    listed,
-                )
                 assert "No date yet for Fuel" not in page_text(host), where
                 fit = host.frame.evaluate(harness.NARROW_FIT)
                 assert fit["overflow"] <= 0 and not fit["cut"], (where, fit)
@@ -2014,6 +2094,11 @@ def _review_periods(
                 host.frame.click("#open-full")
                 host.wait_for(".full")
                 host.settle(400)
+                listed = unfolded(host, "#periods")
+                assert f"Fuel · {sign}200.00 left of {sign}200.00" in listed, (
+                    where,
+                    listed,
+                )
                 cells = host.frame.evaluate(PERIOD_CELLS)
                 assert {c["date"] for c in cells if c["start"]} == starts, where
                 second = next(c for c in cells if c["date"] == "2026-12-08")
@@ -2022,7 +2107,7 @@ def _review_periods(
                 assert "50.00" not in shown(host).values(), where
                 host.frame.click("#day-2026-12-10")
                 host.settle(300)
-                detail = text_of(host, "#day-periods")
+                detail = unfolded(host, "#day-periods")
                 assert "Fuel · Dec 8 – Dec 14" in detail, (where, detail)  # en-US
                 assert "MITA suggests" in detail, where
                 if absent:
@@ -2128,19 +2213,19 @@ SHARED_STATE = (
     "window.top",
     "parent.document",
 )
-# 2.11.0's component (v7), as a host may still have it cached for up to an
-# hour after a deploy (OpenAI, "Other changes"); read from the repository's
-# history when it is there (a shallow CI checkout has no history: that part
-# is then not run, and the test says so).
-EARLIER_COMMIT = "38a3e6f"
+# The components a host may still have cached for up to an hour after a deploy
+# (OpenAI, "Other changes"): 2.11.0's (v7) and 2.12.0's (v8, on staging since
+# 2026-12-21); read from the repository's history when it is there (a shallow
+# CI checkout has no history: that part is then not run, and the test says so).
+EARLIER_COMMITS = {"v7": "38a3e6f", "v8": "e17c252"}
 
 
-def _earlier_template() -> Optional[str]:
+def _earlier_template(commit: str) -> Optional[str]:
     import subprocess
 
     try:
         return subprocess.run(
-            ["git", "show", f"{EARLIER_COMMIT}:app/mcp/ui/financial_calendar.html"],
+            ["git", "show", f"{commit}:app/mcp/ui/financial_calendar.html"],
             cwd=ROOT,
             capture_output=True,
             check=True,
@@ -2151,7 +2236,7 @@ def _earlier_template() -> Optional[str]:
 
 
 def _review_instances(
-    harness, bridge, plain: dict, focused: dict, earlier: Optional[str]
+    harness, bridge, plain: dict, focused: dict, earlier: Dict[str, str]
 ) -> None:
     widget = calendar_html()
     for api in SHARED_STATE:
@@ -2219,10 +2304,10 @@ def _review_instances(
                 for host in (first, second):
                     no_console_error(host)
                     host.close()
-            if earlier is not None:
-                # 2.11.0's template, cached by a host, with today's payload
+            for name, template in earlier.items():
+                # an earlier template, cached by a host, with today's payload
                 # (version 3; "windows" is additive): it still draws the
-                # month and its money, and simply shows no periods
+                # month and its money; v7 simply shows no periods
                 for engine, viewport, phone in (
                     (chromium, DESKTOP, False),
                     (webkit, NARROW, True),
@@ -2230,7 +2315,7 @@ def _review_instances(
                     host = harness.HostPage(
                         engine,
                         bridge,
-                        earlier,
+                        template,
                         plain,
                         {},
                         viewport=viewport,
@@ -2238,9 +2323,16 @@ def _review_instances(
                     )
                     host.wait_for(".inline")
                     host.settle(400)
-                    assert text_of(host, "#money-available") == euro(left)
-                    assert host.frame.query_selector("#periods") is None
-                    keep(host, f"earlier-v7-template-{viewport['width']}", full=True)
+                    assert text_of(host, "#money-available") == euro(left), name
+                    periods = host.frame.query_selector("#periods")
+                    assert (periods is None) == (name == "v7"), name
+                    picked = "#mday-2026-12-12"
+                    host.frame.click(picked)
+                    host.settle(250)
+                    assert "€30.00" in text_of(host, "#inline-day"), name
+                    keep(
+                        host, f"earlier-{name}-template-{viewport['width']}", full=True
+                    )
                     no_console_error(host)
                     host.close()
         finally:
@@ -2252,9 +2344,9 @@ async def test_two_calendars_a_date_asked_about_and_an_earlier_template(mcp, see
     """Owner brief 2026-12-19, §4: two calendars in one conversation stay
     apart (one moves to January, the other does not change; the component
     keeps no shared state); a calendar opened for a date (focus_date) shows
-    that day at once; 2.11.0's template, which a host may keep for up to an
-    hour after a deploy, still draws today's payload. Chromium 1280 light,
-    WebKit 390 dark and 320 light, axe."""
+    that day at once; 2.11.0's and 2.12.0's templates, which a host may keep
+    for up to an hour after a deploy, still draw today's payload. Chromium
+    1280 light, WebKit 390 dark and 320 light, axe."""
     from datetime import datetime, timezone
 
     from tests_mcp import test_economic_personalization as ep
@@ -2298,16 +2390,18 @@ async def test_two_calendars_a_date_asked_about_and_an_earlier_template(mcp, see
     focused = await asyncio.to_thread(
         bridge.call, "show_financial_calendar", {"focus_date": "2026-12-12"}
     )
-    earlier = _earlier_template()
+    found = {name: _earlier_template(c) for name, c in EARLIER_COMMITS.items()}
+    earlier = {name: html for name, html in found.items() if html is not None}
     await asyncio.to_thread(_review_instances, harness, bridge, plain, focused, earlier)
-    if earlier is None:
+    missing = [EARLIER_COMMITS[name] for name in EARLIER_COMMITS if name not in earlier]
+    if missing:
         if os.environ.get("MITA_RENDERING_REQUIRED") == "1":
             pytest.fail(
-                f"{EARLIER_COMMIT}'s calendar template is not in this checkout: "
-                "the stale-cache render is required (CI fetches the commit)"
+                f"the calendar template of {missing} is not in this checkout: "
+                "the stale-cache render is required (CI fetches the commits)"
             )
         pytest.skip(
-            f"instances and focus date checked; {EARLIER_COMMIT}'s template is not "
+            f"instances and focus date checked; the template of {missing} is not "
             "in this checkout's history (shallow clone), so it was not rendered"
         )
 
@@ -2315,7 +2409,7 @@ async def test_two_calendars_a_date_asked_about_and_an_earlier_template(mcp, see
 # --- 2.12: the calendar says what the chat says (owner brief 2026-12-20, §1) ---
 
 EQUAL_DAILY_USD = re.compile(r"\$?\b(6\.4[56]|6\.6[67])\b")
-HELD_FOLD = """() => { const d = document.querySelector('#day-detail details.held');
+HELD_FOLD = """() => { const d = document.querySelector('#day-suggestions details.held');
   return d ? d.textContent : ''; }"""
 
 
@@ -2359,11 +2453,16 @@ def _review_agreement(harness, bridge, result, filtered, *, name) -> None:
                 )
                 host.wait_for(".inline")
                 host.settle(400)
+                if filtered:
+                    # the focus date opens its day, with the period it is in
+                    picked = text_of(host, "#inline-day")
+                    assert re.search(r"Thursday,? December 10", picked), picked
+                    assert "Fuel · Dec 8 – Dec 14" in picked, (where, picked)
+                view_all(host)
                 today = text_of(host, "#today-periods")
                 assert "Fuel · Dec 1 – Dec 7" in today, (where, today)
                 assert "$50.00 left" in today and "MITA suggests" in today, where
-                # engines format the weekday their own way: "Mon, Dec 7"
-                assert re.search(r"until (\w{3},? )?Dec 7\b", today), (where, today)
+                assert "Through Dec 7" in today, (where, today)
                 assert "monthly limit $200.00" in today, (where, today)
                 why = text_of(host, "#today-why")
                 assert why.startswith("No purchase has a date this month"), (
@@ -2379,10 +2478,6 @@ def _review_agreement(harness, bridge, result, filtered, *, name) -> None:
                 assert "No date yet for Fuel" not in text, where
                 assert not EQUAL_DAILY_USD.search(text), (where, text)
                 assert "≈" not in text and "€" not in text, where
-                if filtered:
-                    # the focus date opens its day, with the period it is in
-                    picked = text_of(host, "#inline-day")
-                    assert re.search(r"Thursday,? December 10", picked), picked
                 if not filtered:
                     assert text_of(host, "#today-reserves").endswith(
                         f"kept as a reserve with no date (${reserved:,.2f})."
@@ -2405,7 +2500,7 @@ def _review_agreement(harness, bridge, result, filtered, *, name) -> None:
                 host.frame.click("#day-2026-12-10")
                 host.settle(600)
                 detail = text_of(host, "#day-detail")
-                assert "Fuel · Dec 8 – Dec 14" in text_of(host, "#day-periods"), where
+                assert "Fuel · Dec 8 – Dec 14" in unfolded(host, "#day-periods"), where
                 if not filtered:
                     # only the reserves are on no date and in no period
                     assert f"No date yet: 2 budgets, ${reserved:,.2f}" in detail, (
@@ -2492,6 +2587,11 @@ def _review_owner_month(harness, bridge, result, *, name) -> None:
                 )
                 host.wait_for(".inline")
                 host.settle(400)
+                # the overdue rent is on the card before anything is opened
+                folded = page_text(host)
+                assert "Rent payment overdue" in folded, (where, folded)
+                assert "$700.00" in folded, where
+                view_all(host)
                 today = text_of(host, "#today-periods")
                 for w in open_today:
                     assert f"{w['line_label']} · " in today, (where, w, today)
@@ -2582,6 +2682,7 @@ def _review_before_start(harness, bridge, result, *, name, held: bool) -> None:
                 )
                 host.wait_for(".inline")
                 host.settle(400)
+                view_all(host)
                 notes = host.frame.evaluate(
                     "() => [...document.querySelectorAll('[data-before-start]')]"
                     ".map(n => [n.dataset.beforeStart, n.innerText])"

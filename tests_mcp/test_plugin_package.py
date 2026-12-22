@@ -3,6 +3,7 @@
 import copy
 import importlib.util
 import json
+import re
 from pathlib import Path
 
 import pytest
@@ -294,6 +295,26 @@ def test_onboarding_skill_is_declared_valid_and_shipped(tmp_path, monkeypatch):
 
     names = zipfile.ZipFile(target).namelist()
     assert "skills/setup/SKILL.md" in names and "plugin.json" in names
+
+
+def test_the_icons_are_the_master_logomark():
+    """The listing's four icons carry the mark of MITA's Figma Brand
+    Guidelines, the vectors the sign-in page uses — until 2.13.0 they were
+    four rounded squares drawn by hand (brand rule: master files only)."""
+    from app.mcp.auth import pages
+
+    path = r'<path fill="(#[0-9A-F]{6})" d="([^"]+)"/>'
+    master = re.findall(path, pages._MARK_PATHS)
+    assert len(master) == 4
+    for name, ground in (
+        ("icon.svg", "#FFF9F0"),
+        ("logo.svg", "#FFF9F0"),
+        ("icon-dark.svg", "#193C57"),
+        ("logo-dark.svg", "#193C57"),
+    ):
+        svg = (ROOT / "plugin" / "mita" / "assets" / name).read_text()
+        assert re.findall(path, svg) == master, name
+        assert re.findall(r'<rect [^>]*fill="([^"]+)"', svg) == [ground], name
 
 
 def test_skill_names_only_published_tools():

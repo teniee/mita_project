@@ -2078,6 +2078,35 @@ Rules:
     line and its days in that month's plan (`_mita_only_this_month_v1`, no
     row in `spending_patterns`): the next preview and the app's rollover
     leave it out. Tests: `tests_mcp/test_month_carry_over.py`.
+  - **Calendar v9** (`ui://mita/financial-calendar-v9.html`, payload version 3
+    unchanged; v8, v7 and v5 are served with the current component). The
+    inline card, in this order: the month and the way back to today, one
+    figure (`summary.left_to_spend`), one strip (Spent / Held for bills /
+    Savings), a shortage and urgent bills when there are any, the whole
+    month's grid, its legend (only marks that are visible), then EITHER two
+    suggestions with "View all N suggestions" OR the picked date. A deadline
+    shared by all is said once; different deadlines are separate groups and
+    never added up. No daily share on any date.
+    - Layout from the owner's concept; colours and logo from the Figma brand
+      file only. Host colours for grounds and text, brand on accents: yellow
+      for today, teal for money recorded or paid, indigo for periods and
+      suggestions. No logo in the card (OpenAI's UI guidelines), only in the
+      exported image, from the master paths (`pages._MARK_PATHS`,
+      `_WORDMARK_PATH`; tested), as are the plugin icons.
+    - **Nothing is cut.** A name wraps, a sum moves under a name with no room,
+      a cell's amounts shrink as one (floor 8 px): `fitText`. On v8 a long
+      name made a 320 px page 452 px wide.
+    - **A refusal shows MITA's sentence or the component's**, never a
+      validator's text or an address (`errorText`).
+    - **Open calendar: each purchase once.** "Recorded spending" has one row
+      per budget; the merchants behind it are named only when the expenses
+      add up to MITA's figures to the cent (`expensesOf`), else the category
+      rows stand alone and the expenses are a folded list. A bill's payment is
+      under Bills only. The stored savings share of a date is not shown. Long
+      reference lists are folded and stay as the user left them (`fold`).
+    - Tests: `tests_mcp/test_calendar_v9_rendering.py`; in
+      `test_calendar_rendering.py` a folded list is opened (`unfolded`) before
+      it is read.
 - **One display name per category** (`app/mcp/categories.py`): every result
   carries `category_label`; budget status and the forecast put an expense
   category on its paired plan bucket's line ("Fuel" = `transport gas` +
