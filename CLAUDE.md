@@ -111,6 +111,21 @@ Release invariant: push to `main` -> Railway builds exactly that commit ->
 deployment becomes active. Verify the deployed SHA against GitHub `main`
 after every release.
 
+### Schema 0047 ahead of its code (the recovery build, added 2026-12-22)
+
+This tree carries the ChatGPT release's migrations (0037 → 0047) without the
+code that uses them. The old build cannot start once the database is at 0047
+("Can't locate revision identified by '0047'"), so without this build a
+release that misbehaves after its migration has no way back but a restore.
+
+- The eleven files are the release's, byte for byte. Never edit them here:
+  a migration that already ran is not run again.
+- They only add tables, columns and views. Nothing in this tree reads them;
+  a saved payment made meanwhile gets `origin = 'unknown'`, as every earlier
+  one does.
+- It starts on 0036 (and migrates) and on 0047 (and does nothing).
+- Going back to it needs no database step. Never `alembic downgrade`.
+
 ## Monthly plan rollover — invariant (added 2026-09-03)
 
 `daily_plan` rows are materialized **lazily, on read**, by
