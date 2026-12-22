@@ -1,5 +1,11 @@
 # MITA 2.12.0 — rollback (staging; production is untouched)
 
+> **From 2.13.1 back to 2.13.0 (since 2026-12-22):** re-pin
+> `374da23aa745df435c4a4422a5abb23f926fbc6b`. The schema is the same, 0047,
+> and 2.13.1 stores nothing new: no database step. One option goes away
+> (`forget_us_state`), so refresh the connector. The calendar's address stays
+> `…-v9.html`.
+>
 > **From 2.13.0 back to 2.12.0 (since 2026-12-22):** re-pin
 > `e17c252d949e91d646e8c62d935b3c81a550b32e`. The schema is the same, 0047:
 > no database step, never a downgrade. After it `/health` says 2.12.0 and the

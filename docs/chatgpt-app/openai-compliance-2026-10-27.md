@@ -1,5 +1,9 @@
 # OpenAI publication compliance — MITA in ChatGPT (2026-10-27)
 
+> **Read again on 2026-12-22:** `release-2.13.1/openai-recheck-2026-12-22.md`
+> (row B5 was not met until then: the package lacked MITA's three sign-in
+> addresses). Also `release-2.12/openai-recheck-2026-12-19.md`.
+>
 > **Re-checked 2026-11-17** against OpenAI's current pages (submission,
 > app-review, plugin-guidelines, submission-errors, build/plugins,
 > build/auth, chatgpt-ui, usage policies — read in full). The

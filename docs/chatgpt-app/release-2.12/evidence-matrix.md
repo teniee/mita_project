@@ -154,11 +154,11 @@ Before and after figures, root causes and changed files are in
 
 Screenshots (fictional data, not ChatGPT): `../review/calendar-v8/`.
 
-## 5. The disputed rent 700
+## 5. The disputed rent of €700 (resolved on 2026-12-22)
 
 | Check | Evidence | Status |
 |---|---|---|
-| Provenance on staging (read-only) | nothing read | NOT RUN → verdict **UNKNOWN** (`rent-700.md`) |
+| Provenance on staging (read-only) | nothing read; no longer needed: the owner's new account, onboarded from the start, has no such rent | NOT RUN, **closed by the owner** (`rent-700.md`) |
 | `review_recurring_expense` / `apply_recurring_expense_review`: not_mine, stop_from, change_from, corrections, undo, retries, stale reviews, linked payments, two users | `test_obligation_review.py` (8 tests); smoke 173/173 locally | PASS local + CI; staging: NOT RECORDED |
 | The saved plan's reserve shown until a corrected plan is saved | `::test_not_mine_keeps_the_saved_reserve_until_a_corrected_plan` | PASS |
 | A disputed payment never counted as paid | same, and `::test_a_partial_payment_stays_paid_after_a_denial` | PASS |

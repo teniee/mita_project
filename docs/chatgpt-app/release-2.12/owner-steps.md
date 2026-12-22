@@ -1,5 +1,7 @@
 # MITA 2.12.0 — what the owner does next (2026-12-19, updated 2026-12-22)
 
+> **The current list is `../release-2.13.1/owner-steps.md`.**
+
 > **Use `../release-2.13/owner-steps.md` now.** It has the current acceptance
 > script and what is left before the public release. This file is kept as the
 > record of 2.12.
@@ -103,8 +105,8 @@ session. In order:
 |---|---|---|
 | O-1 | Done on 2026-12-21: 2.12.0 is on staging with 0047 | §1 |
 | O-2 | Real ChatGPT acceptance, web and iOS, on a fictional account after staging serves the candidate commit | §3 |
-| O-3 | The rent 700: UNKNOWN; the read-only provenance run on staging has not been made | `rent-700.md` |
-| O-4 | The privacy policy: publish the 2.12 wording (it now says the income can be forgotten: P-1 done 2026-12-21); decide whether the state alone can be forgotten (P-1b); working contact addresses (P-3); the data-residency answer (P-4) | `privacy-disclosure.md` |
+| O-3 | Closed on 2026-12-22: the rent of €700. The owner's new account, onboarded from the start, has none | `rent-700.md` |
+| O-4 | The privacy policy: publish the 2.12 wording (it now says that the income and the state can each be forgotten: P-1 done 2026-12-21, P-1b 2026-12-22); working contact addresses (P-3); the data-residency answer (P-4) | `privacy-disclosure.md` |
 | O-5 | Merge #288 and #289, then production (migration 0047 after a restore-tested backup, as on staging) | your decision after O-1–O-3 |
 | O-6 | The review account on production, its credentials only in OpenAI's form | `../review/review-account.md` |
 | O-7 | The demo video on production, URL in `DEMO_RECORDING_URL` | `../review/demo-script.md` |

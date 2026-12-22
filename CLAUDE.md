@@ -2169,6 +2169,15 @@ Rules:
     (`tests_mcp/test_fresh_account.py`: the real sign-up page, OAuth, the
     setup from the start). The rent of €700 is closed: never investigate old
     accounts for it.
+  - **A long `add_transactions` is slow, not wrong**
+    (`docs/chatgpt-app/release-2.13.1/performance.md`): the month is worked
+    out again after each expense, and `rebalance_after_overspend` writes it
+    after each covered overspend (23 expenses: 321 rounds, 27,068 row
+    updates). All or nothing, no duplicates on a retry, checked with a slow
+    and a killed server. The time limits are per statement (10 s for writes,
+    the wait for the ledger lock included), so a second write meanwhile is
+    told to try again. Proposals A (one line) and B wait for the owner: both
+    touch the mobile app's ledger. Never slip either into another change.
 - **One display name per category** (`app/mcp/categories.py`): every result
   carries `category_label`; budget status and the forecast put an expense
   category on its paired plan bucket's line ("Fuel" = `transport gas` +

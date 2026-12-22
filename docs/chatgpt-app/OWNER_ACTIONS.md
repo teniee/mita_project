@@ -1,5 +1,9 @@
 # Owner-only actions
 
+> **What is still open, in one short list: `release-2.13.1/owner-steps.md`**
+> (2026-12-22). This file keeps the click-paths behind it. The staging tables
+> below are history.
+
 Everything here needs your accounts, credentials, DNS, money, legal judgement
 or production access. Ordered by the 13 steps of
 `production-readiness.md` (why this order, and what was prepared for each
@@ -107,19 +111,19 @@ MITA's current scope (`openai-compliance-2026-10-27.md` → A5). Re-check before
 adding any investment, credit, insurance, tax or legal guidance or any
 automated action on money. The age decision stays O-9c.
 
-**O-20 Countries.** "Only submit the plugin if you intend for it to be
-publicly available in the countries you define." Decide the list (or none)
-for `publication.countries`.
+**O-20 Countries — DONE** (owner, 2026-12-19): the United States only
+(`publication.countries: ["US"]`).
 
 **O-17 additions.** (d) A ChatGPT-created account can only be deleted in the
 MITA app, which is not released: until it is, the privacy policy and the
-support page must offer deletion on request through support. (e) Without
+support page offer deletion on request (both texts are written, 2026-12-22),
+and whoever answers the mailbox runs `scripts/mcp/delete_account.py`
+(`legal/support-page.md`, last section). (e) Without
 consent MITA still counts tool calls linked to nobody: disclose that in the
 policy, or tell Claude to turn it off (one line in `analytics.py`).
 
-**O-21 (optional) Listing icons.** The four package icons are a hand-drawn
-approximation of the logomark; the Figma master (used on the sign-in page)
-would match the brand rules. Your call.
+**O-21 Listing icons — DONE** (2.13.0, 2026-12-22): all four are drawn from
+the Figma master.
 
 ## Step 1 — Rotate historically exposed credentials
 
@@ -276,12 +280,13 @@ curl -s -o /dev/null -w '%{http_code}\n' -X POST $H/mcp \
   -d '{"jsonrpc":"2.0","id":1,"method":"tools/list"}'  # 401
 ```
 
-## Step 7 — Migrations 0037–0039 (merge)
+## Step 7 — Migrations 0037–0047 (merge)
 
-> **2026-11-17:** the merge now applies **0037–0045**. The exact order, the
-> SSH-only backup and pre-flight, the healthcheck and the rollback are in
-> `production-readiness.md` → "State on 2026-11-17 and the 2.11.0 deploy
-> plan", which supersedes the 0037–0039 text below. The production database
+> **2026-12-22:** the merge now applies **0037–0047**: #289 into #288's
+> branch, then #288 into `main`. The exact order, the SSH-only backup and
+> pre-flight, the healthcheck and the rollback are in
+> `production-readiness.md` → "The deploy plan", which supersedes the
+> 0037–0039 text below. The production database
 > TCP proxy is already gone (verified read-only 2026-11-17); never add one.
 
 **O-11a Give `mita-production` a healthcheck first.** Settings → Deploy →
@@ -335,7 +340,7 @@ in the existing tables) — then roll back.
 
 **O-10 Create it** exactly as in `review/review-account.md`: a mailbox on the
 domain from Step 2, a MITA e-mail/password account (not Google sign-in),
-currency EUR, the listed data entered through ChatGPT developer mode against
+currency USD, the listed data entered through ChatGPT developer mode against
 `https://mcp.mitafinance.com/mcp` in the current month. No Premium grant is
 needed any more (goals are free in ChatGPT). No MFA or e-mail verification
 blocks sign-in. Five wrong passwords lock it for 30 minutes. Check: the five
@@ -373,9 +378,9 @@ DEMO_RECORDING_URL=<video URL> python scripts/mcp/build_plugin.py --release
 
 ## Step 13 — Submit
 
-**O-15b** Upload `dist/plugin/mita-finance-<version>.zip` (2.13.0 now; Plugins → Upload,
+**O-15b** Upload `dist/plugin/mita-finance-<version>.zip` (2.13.1 now; Plugins → Upload,
 choosing the verified developer identity); connect the MCP server (the portal
-reads OAuth/DCR from `mcp.json`), complete domain verification and the tool
+reads the sign-in addresses from `mcp.json`), complete domain verification and the tool
 scan; enter the review credentials in **Review details**; if the portal asks
 for annotation justifications, paste `review/annotation-justifications.md`;
 resolve automated findings; attest; submit.

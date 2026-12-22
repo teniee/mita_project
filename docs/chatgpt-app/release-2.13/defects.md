@@ -71,9 +71,10 @@ These passed on `e17c252d` and are kept as tests:
 
 ## Disputed or not determined
 
-* **The saved rent of $700**: where it came from is still **UNKNOWN**. The
-  read-only check in the staging database has not been run
-  (`../release-2.12/rent-700.md`).
+* **The saved rent of €700** (an earlier version of this line said dollars):
+  **resolved on 2026-12-22**. The owner's new account, onboarded from the
+  start, has no such payment. The old one was probably October's test data,
+  which is not proven (`../release-2.12/rent-700.md`).
 * **One `get_setup_status` error (−32603)** seen in ChatGPT: cause UNKNOWN.
   Staging's logs hold no failed call, so it is not guessed at.
 * **A bill due earlier in the month, in a plan begun later**, counts as

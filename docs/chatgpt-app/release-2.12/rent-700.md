@@ -1,10 +1,33 @@
-# The disputed "Rent 700" — provenance (owner brief 2026-12-19, §5)
+# The disputed rent of €700 — closed on 2026-12-22
 
-## Verdict: UNKNOWN — the read-only run on staging was never made
+## Status: RESOLVED. Not a release blocker
 
-> **2026-12-22:** staging runs 2.12.0 now, so the owner can correct the
-> payment in ChatGPT without any database step (last section). The text below
-> is of 2026-12-19.
+The amount was **EUR 700**. On 2026-12-22 the owner deleted the old account,
+made a new one and went through the onboarding from the start: no unexpected
+rent appeared. (Reported by the owner; the session did not see that account.)
+
+**Where the old record came from: probably test data, not proven.** The
+October acceptance script has exactly this recurring payment: "My rent is
+€700 every month on the first." (`../staging-acceptance-v2.md` §6, step 2).
+The staging database was never read to prove it. By the owner's decision
+nobody will: the question is closed.
+
+**What keeps an invented payment out:**
+
+* `tests_mcp/test_fresh_account.py`: an account made on the real sign-up page
+  goes through the onboarding from the start, and no income, bill, expense or
+  budget line appears that the person did not state, in any table or on any
+  surface;
+* `test_write_tools_carry_no_example_amounts`: no text the model reads holds
+  an example amount it could copy;
+* a saved payment nobody confirmed is asked about before any budget
+  (`tests_mcp/test_obligation_review.py`).
+
+---
+
+*Everything below is the record of 2026-12-19, kept as history.*
+
+## Verdict then: UNKNOWN — the read-only run on staging was never made
 
 The brief authorised a narrowly scoped, READ-ONLY look at the record in the
 verified staging database. On 2026-12-19 the staging target was verified
@@ -49,7 +72,7 @@ repository alone.
    address) and deletes at the end; it cannot write into an existing account
    without that account's password.
 
-## The read-only run (ready, not run)
+## The read-only run (never made; not needed any more)
 
 `scripts/mcp/staging_rent_provenance.py` (one `READ ONLY` transaction,
 `statement_timeout` 30 s, staging-guarded; prints labels, booleans, counts

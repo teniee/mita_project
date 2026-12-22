@@ -18,11 +18,30 @@ under the same step numbers.
 **B** = owner action (credentials, DNS, legal, billing, verification or
 production access).
 
-## State on 2026-11-17 and the 2.11.0 deploy plan (supersedes everything below)
+## The deploy plan (brought up to 2.13.1 on 2026-12-22; supersedes everything below)
 
 Gate 1 (financial safety, migration 0045): `scheduled-obligations-safety.md`.
 Every step in this section needs the owner's explicit go-ahead. Nothing here
-has been executed.
+has been executed on production.
+
+**Production was last looked at on 2026-11-17** and not since: the owner's
+instruction for the later releases was never to access it. Read the table
+below again before acting on it.
+
+**The upgrade was rehearsed on 2026-12-22** on a local database with
+production's schema (0036) and fictional data (2,000 accounts, 300,000
+expenses, 10,000 saved payments, 148,800 plan rows):
+
+| Case | Result |
+|---|---|
+| A transaction of the old build is open, `lock_timeout` set as in step 9 | the migration gives up after 6 s; the database is still at 0036, 34 tables, nothing written |
+| The same command again | 0036 → 0047 in 1.6 s; 49 tables; every account, expense, saved payment, plan and goal identical; all 10,000 saved payments `unknown`, so no processor ever records them |
+| Production's present code on the upgraded database | does not start: "Can't locate revision identified by '0047'" |
+| The ChatGPT service of 2.13.1 on it, as `mita_mcp` | the acceptance conversation passes, 86 checks; the earlier accounts still identical |
+| Deleting one of the old accounts on request | that account and its 279 rows gone, nobody else's |
+
+What a rehearsal cannot show: production's PostgreSQL is 17 (here 15), and its
+schema may differ from what the migrations build. Step 6 finds that out.
 
 ### Production as observed on 2026-11-17 (read-only: Railway, public `/health`)
 
@@ -36,15 +55,26 @@ has been executed.
 | `mita-production-db`: image `postgres-ssl:17`, one replica, one volume. Railway applies **automatic vulnerability image updates** on Saturdays 10–24 and Sundays 0–18 UTC. | Railway `get-service-config` |
 | API image (`requirements.txt`, unchanged by PR #288 since 2026-07-15): `pip-audit` finds **214** entries (143 distinct advisories) in 9 pinned packages. MCP lock: 0. | `pip-audit` 2.10.1, 2026-11-17 (review G4-02/G4-03) |
 
-### What merging PR #288 does to production
+### What the merge does to production
+
+Two pull requests, one inside the other: #289 (2.12 and 2.13) is stacked on
+#288 (everything before), and #288 contains all of `main`. **Merge #289 into
+#288's branch first, then #288 into `main`**, both as merge commits, not
+squashed. Only `main` deploys, so production then gets one deployment and one
+migration, of the very files that were tested. The other order works too, but
+deploys production twice.
 
 `main` auto-deploys and `start.sh` runs `alembic upgrade head` before uvicorn,
-aborting in production if that fails. The merge therefore applies **0037 → 0045
+aborting in production if that fails. The merge therefore applies **0037 → 0047
 in one transaction** (`alembic/env.py`: no `transaction_per_migration`).
 
 * **0037–0044** add 14 tables and the `analytics` schema with 14 views.
 * **0045** adds two columns and two CHECKs to `scheduled_expenses`
   (`scheduled-obligations-safety.md`).
+* **0046** adds `children_under_14` to `mcp_user_profiles`.
+* **0047** adds two tables (`mcp_obligation_reviews`, `mcp_window_decisions`),
+  `scheduled_expenses.ends_on`, and the US state and yearly household income
+  in `mcp_user_profiles`.
 
 The merge also changes the mobile ledger, forecast and rebalancing code:
 F-8, F-9/F-10, R3, 2.7.0, and G0-01's mobile rule. It is not only a set of
@@ -55,8 +85,9 @@ behaviour-preserving extractions.
 **P0 — before the merge**
 
 1. **E:** CI is green on the final PR head.
-2. **E + O:** Staging runs the final head with 0045 applied, through an
-   owner-authorised temporary SSH key (`staging.md`).
+2. **E + O:** Staging runs the final head, schema 0047, and the owner has
+   accepted it in real ChatGPT. The state of both: `release-2.13.1/README.md`.
+   What follows is 2.11.0's record.
    * The MCP image of this head is not ready without 0045's columns.
    * Then: `smoke_envelopes_2100`, `calendar_widget_review --axe`, `e2e_v2`,
      `smoke_behavioral_270`, and the log scan.
@@ -95,10 +126,10 @@ behaviour-preserving extractions.
 6. **O + E:** Run a read-only pre-flight over the same path:
    * `alembic_version = '0036'`;
    * no schema `analytics`;
-   * none of the 14 new tables exist;
+   * none of the 16 new tables exist;
    * `users.id`, `transactions.id` and `scheduled_expenses.id` are uuid
      primary keys;
-   * `scheduled_expenses` has no `origin` or `day_of_month` column;
+   * `scheduled_expenses` has no `origin`, `day_of_month` or `ends_on` column;
    * no long-running transaction (`pg_stat_activity`);
    * the migrating role can `CREATE`;
    * the count of pending `scheduled_expenses` (context for G0-01), and the
@@ -120,8 +151,10 @@ behaviour-preserving extractions.
 **P1 — merge (owner, low traffic)**
 
 9. **Required:** for this boot only, set `MIGRATION_DATABASE_URL` to the
-   database URL plus `options=-c lock_timeout=5000`.
-   * The single 0037 → 0045 transaction takes foreign-key locks on `users`
+   database URL plus `options=-c%20lock_timeout%3D5000` (after `?`, or after
+   `&` when the URL already has a parameter; written exactly so in the
+   rehearsal).
+   * The single 0037 → 0047 transaction takes foreign-key locks on `users`
      and `transactions`, then `ACCESS EXCLUSIVE` on `scheduled_expenses`.
    * Without a timeout, one open transaction of the old deployment makes the
      boot wait indefinitely while requests queue behind it (independent
@@ -129,24 +162,29 @@ behaviour-preserving extractions.
    * With it, a blocked lock aborts cleanly, DDL rolls back to 0036, and the
      healthcheck keeps the old deployment serving. Retry later.
    * Remove the variable afterwards.
-10. Merge PR #288. **Check that a deployment of the merge commit appears.**
-    `27ed25d` never got one, so if none appears, start it by hand.
+10. Merge #289 into `feat/chatgpt-auth-ui`, wait for CI on #288, then merge
+    #288 into `main`. Merge commits, not squash. `git diff <tested commit>
+    <merge commit>` must show documents only. **Check that a deployment of
+    the merge commit appears.** `27ed25d` never got one, so if none appears,
+    start it by hand.
 
 **P2 — verify (owner, read-only)**
 
-11. `/health`: the merge commit, `alembic_revision` `0045`, database
+11. `/health`: the merge commit, `alembic_revision` `0047`, database
     connected.
 12. With one dedicated production test account: mobile register, log in,
     add an expense, `GET /api/budget/forecast`, the calendar and the
-    dashboard. Then delete the account.
+    dashboard. Then delete the account (Settings → Delete Account), sign up
+    in ChatGPT once with a second one and delete that with
+    `scripts/mcp/delete_account.py`. Before 2.13.1 neither would have worked.
 13. Boot logs: no error-level line.
 
 **P3 — the production MCP service (owner, only after P2)**
 
 14. Run `scripts/mcp/mcp_service_role.sql` inside `mita-production-db` over
     SSH: password from a 0600 file, `log_statement = 'none'`. Verify that DDL
-    is refused and that the granted tables are readable. 0045 needs no new
-    grant.
+    is refused and that the granted tables are readable. The script of the
+    merged commit covers 0047; an older copy does not.
 15. Create service `mita-mcp` (`deploy/mcp/railway.json`, 1 replica, us-east4,
     **source pinned to the reviewed commit**, never auto-deploy, G3-72).
     * Variables, generated into 0600 files and set with `--stdin`:
@@ -167,7 +205,7 @@ behaviour-preserving extractions.
 
 **Rollback**
 
-0037–0045 only add things, so moving forward never deletes data. Their
+0037–0047 only add things, so moving forward never deletes data. Their
 reverse does.
 
 * **The boot migration fails.** Transactional DDL leaves the database at 0036,
@@ -175,10 +213,10 @@ reverse does.
   serving. Without it, redeploy `d4c2547c` (`3aa52b7`), which boots on 0036.
   This is the only routine rollback.
 * **The migrations succeeded but the API misbehaves.** Fix forward. Never
-  redeploy pre-merge code: it cannot boot on 0045 ("Can't locate revision").
+  redeploy pre-merge code: it cannot boot on 0047 ("Can't locate revision").
 * **`alembic downgrade` is not a rollback.** It is a destructive operation:
   the owner's explicit decision, after the P0.5 backup has been verified,
-  and never as a reflex. From 0045 to 0036 it permanently deletes:
+  and never as a reflex. From 0047 to 0036 it permanently deletes:
   * every ChatGPT connection (OAuth clients, codes, refresh tokens);
   * ChatGPT profiles and setup answers;
   * idempotency records;
@@ -186,7 +224,10 @@ reverse does.
   * users' own budget lines, payment links, spending patterns and regional
     data;
   * which saved payments were made in the app or in ChatGPT, and each kept
-    monthly day.
+    monthly day;
+  * reviews of saved payments and the date a payment ended (an ended payment
+    comes back), answers about spending periods, the US state and the yearly
+    household income.
 
   Expenses, plans and goals live in tables that stay, but a plan saved with
   bill lines or user lines loses what those lines meant. Anything written

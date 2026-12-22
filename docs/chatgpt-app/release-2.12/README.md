@@ -90,13 +90,13 @@ evidence of the previous candidate, kept for history.
 | `evidence-matrix.md` | Every check of the brief with its evidence and status |
 | `owner-steps.md` | The owner's decisions (staging access, U-1) and the real ChatGPT script, web and iOS |
 | `defects.md` | The ten defects reproduced before their fixes |
-| `rent-700.md` | The disputed rent: verdict UNKNOWN, what is known, the read-only run ready |
+| `rent-700.md` | The disputed rent of €700: resolved on 2026-12-22, and what was known before |
 | `us-economics.md` | Sources and worked figures (California, Mississippi, $78,000) |
 | `spending-periods.md` | How periods are proposed and kept |
 | `staging-preflight.md` | The staging operation, written before any access |
 | `rollback.md` | Code, schema and data rollback |
 | `openai-recheck-2026-12-19.md` | OpenAI's current requirements, rechecked |
-| `privacy-disclosure.md` | What the privacy policy must add for 2.12 (state, gross income, periods, reviews); P-1 done for the income, P-1b (the state alone) open |
+| `privacy-disclosure.md` | What the privacy policy must add for 2.12 (state, gross income, periods, reviews); P-1 (the income) and P-1b (the state) are both done |
 | `review-2026-12-21.md` | The independent review of `70f4085b`: R-1 … R-6 and P-1, each with before and after, its tests, root cause and changed files |
 | `../review/release-notes.md` | The submitted release notes (2.12.0) |
 | `../review/demo-script.md` | The demo recording script (2.12.0, en-US, a fictional California household) |
@@ -107,18 +107,17 @@ evidence of the previous candidate, kept for history.
 
 * Staging access: closed. 2.12.0 is deployed and 0047 is applied
   (2026-12-21).
-* **Rent 700**: UNKNOWN until the read-only run on staging (`rent-700.md`).
+* **The rent of €700**: resolved on 2026-12-22 (`rent-700.md`).
 * **The transient `get_setup_status` −32603**: the cause is UNKNOWN. Staging's
   retained logs (Dec 13–20) record no failed call: 8 calls, all ok, no error
   record and no 5xx. If it happens again, note the UTC time; the server log
   then shows whether the call reached MITA. Staging's logs did show a
   different failure that 2.12 fixes: reads of the old v5 calendar address on
   Dec 18 ("Unknown resource").
-* **Real ChatGPT web and iOS**: the script of 2.13
-  (`../release-2.13/owner-steps.md`).
+* **Real ChatGPT web and iOS**: `../release-2.13.1/owner-steps.md`.
 * **Privacy** (`privacy-disclosure.md`): the policy wording is to be
   published. P-1 is done (the gross income can be forgotten alone,
-  2026-12-21). P-1b, forgetting the state alone, is the owner's decision.
+  2026-12-21) and so is P-1b (the state alone, 2.13.1, 2026-12-22).
 * Resolved on 2026-12-20:
   * U-1, by the provisional policy;
   * Fuel, from the workbook, on confirmed lines;
