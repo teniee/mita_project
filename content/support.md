@@ -19,8 +19,8 @@ We answer within {{reply_time}}, in English. Please write from the address you r
 
 {{connect_note}}
 
-1. In ChatGPT, open **Settings**, then **Apps**, and choose **MITA Finance**.
-2. Choose **Connect**. MITA’s own page opens.
+1. In ChatGPT, open **Plugins** in the sidebar and find **MITA Finance**.
+2. Choose **Install plugin**, then **Connect**. MITA’s own page opens.
 3. Sign in, or create a MITA account with your email address and a password.
 4. Read what ChatGPT will be able to do, and approve it.
 
@@ -57,7 +57,7 @@ They are off unless you checked the box when you connected. To turn them off lat
 
 ## Disconnecting from ChatGPT {#disconnect}
 
-In ChatGPT, open **Settings**, then **Apps**, choose **MITA Finance**, then **Disconnect**. ChatGPT can no longer use your MITA account. The account and everything in it stay with MITA. To erase them, delete your account.
+In ChatGPT, open **Settings**, then **Plugins**, and choose **MITA Finance**. Open the menu (•••) next to your connection and choose **Disconnect**. ChatGPT can no longer use your MITA account. The account and everything in it stay with MITA. To erase them, delete your account.
 
 ## Deleting your account {#delete-account}
 
