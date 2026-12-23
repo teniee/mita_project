@@ -491,3 +491,209 @@ async def test_the_preview_counts_gas_history_on_the_users_fuel_line(
     draft = await call(m, token, "preview_monthly_budget", OWN_FUEL)
     fuel = {a["category"]: a for a in draft["category_allocations"]}["my:Fuel"]
     assert fuel["recorded_average"] == "80.00"
+
+
+# --- Asked by category -------------------------------------------------------
+#
+# Found on 2026-12-23 while playing OpenAI's review cases on the review
+# account ("How have my grocery expenses changed over the last six months?"):
+# an expense recorded on the user's own line keeps that line as its category
+# (``my:Fuel``), so a question about fuel answered from ``gas`` alone lost it.
+
+JAN_14 = datetime(2027, 1, 14, 10, 0, tzinfo=timezone.utc)
+FUEL_EARLIER = (
+    ("60.00", "2026-09-10"),
+    ("62.00", "2026-10-08"),
+    ("64.00", "2026-11-12"),
+)
+
+
+async def record(m, token, *expenses):
+    result = await call(
+        m,
+        token,
+        "add_transactions",
+        {
+            "expenses": [
+                dict(amount=amount, date=day, **target)
+                for amount, day, target in expenses
+            ],
+            "idempotency_key": f"asked-{len(expenses)}-{expenses[0][1]}",
+        },
+    )
+    assert result["status"] == "recorded", result
+
+
+async def test_a_category_asked_for_counts_the_users_own_line(mcp, seed):
+    """Fuel recorded as gas until November and on the user's own Fuel line
+    since December is one history. Before, December had the 4.00 recorded as
+    gas and nothing of the 66.00 on the line: "down 93.5 %"."""
+    _user, _m, token = await person(mcp, seed, income=1500)
+    monday = mcp.at(MONDAY)
+    gas, own = {"category": "gas"}, {"budget_line": "Fuel"}
+    await record(monday, token, *((a, d, gas) for a, d in FUEL_EARLIER))
+    await save(
+        monday, token, await call(monday, token, "preview_monthly_budget", OWN_FUEL)
+    )
+    await record(
+        monday, token, ("66.00", "2026-12-05", own), ("4.00", "2026-12-06", gas)
+    )
+
+    january = mcp.at(JAN_14)
+    token = january.token(_user)
+    history = await call(january, token, "get_spending_history", {"category": "gas"})
+    assert [
+        (x["month"], x["status"], x["transaction_count"], x["total_spent"])
+        for x in history["months"]
+    ] == [
+        ("2026-08", "before_tracking", 0, "0.00"),
+        ("2026-09", "recorded", 1, "60.00"),
+        ("2026-10", "recorded", 1, "62.00"),
+        ("2026-11", "recorded", 1, "64.00"),
+        ("2026-12", "recorded", 2, "70.00"),
+        ("2027-01", "in_progress", 0, "0.00"),
+    ]
+    # one line a month under the name asked for, never two rows called "Fuel"
+    assert history["months"][4]["categories"] == [
+        {
+            "category": "gas",
+            "category_label": "Fuel",
+            "total": "70.00",
+            "transaction_count": 2,
+        }
+    ]
+    assert history["trend"] == {
+        "status": "ok",
+        "latest_month": "2026-12",
+        "latest_total": "70.00",
+        "earlier_average": "62.00",
+        "change_percent": "12.9",
+        "direction": "up",
+    }
+    assert history["average_monthly_spending"] == "64.00"
+    assert history["largest_category"]["total"] == "256.00"
+    assert any("own budget line Fuel" in note for note in history["notes"])
+    # by MITA's display name or the line's own, the same figures
+    for name in ("Fuel", "fuel"):
+        named = await call(january, token, "get_spending_history", {"category": name})
+        assert [x["total_spent"] for x in named["months"]] == [
+            x["total_spent"] for x in history["months"]
+        ]
+
+    december = {"start_date": "2026-12-01", "end_date": "2026-12-31"}
+    listed = await call(
+        january, token, "list_transactions", dict(december, category="gas")
+    )
+    assert (listed["matching_count"], listed["matching_total"]) == (2, "70.00")
+    # every expense still says what it was recorded on
+    assert {(t["category"], t["category_label"]) for t in listed["transactions"]} == {
+        ("my:Fuel", "Fuel"),
+        ("gas", "Fuel"),
+    }
+    assert any("own budget line Fuel" in note for note in listed["notes"])
+
+
+async def test_one_spending_has_one_name_where_nothing_is_asked_for(mcp, seed):
+    """The overview of the same account. Before, "Fuel" was listed twice:
+    ``gas`` "down 93.5 %" in December and the user's line out of nowhere."""
+    user, _m, token = await person(mcp, seed, income=1500)
+    monday = mcp.at(MONDAY)
+    gas, own = {"category": "gas"}, {"budget_line": "Fuel"}
+    food = {"category": "groceries"}
+    await record(
+        monday,
+        token,
+        *((a, d, gas) for a, d in FUEL_EARLIER),
+        *(("50.00", d, food) for _a, d in FUEL_EARLIER),
+    )
+    await save(
+        monday, token, await call(monday, token, "preview_monthly_budget", OWN_FUEL)
+    )
+    await record(
+        monday, token, ("66.00", "2026-12-05", own), ("4.00", "2026-12-06", gas)
+    )
+    january = mcp.at(JAN_14)
+    token = january.token(user)
+    fuel = {
+        "category": "my:Fuel",
+        "category_label": "Fuel",
+        "total": "70.00",
+        "transaction_count": 2,
+    }
+    history = await call(january, token, "get_spending_history")
+    assert history["months"][4]["categories"] == [fuel]
+    assert [c["category"] for c in history["months"][3]["categories"]] == [
+        "my:Fuel",
+        "groceries",
+    ]
+    trends = {t["category"]: t["trend"] for t in history["category_trends"]}
+    assert set(trends) == {"my:Fuel", "groceries"}
+    assert (trends["my:Fuel"]["change_percent"], trends["my:Fuel"]["direction"]) == (
+        "12.9",
+        "up",
+    )
+    assert history["largest_category"] == dict(
+        fuel, total="256.00", transaction_count=5
+    )
+    december = {"start_date": "2026-12-01", "end_date": "2026-12-31"}
+    breakdown = await call(january, token, "get_spending_breakdown", december)
+    assert breakdown["categories"] == [dict(fuel, share_percent="100.0")]
+    assert breakdown["total_spent"] == "70.00"
+    summary = await call(
+        january, token, "get_financial_summary", {"year": 2026, "month": 12}
+    )
+    assert summary["top_categories"] == [dict(fuel, share_percent="100.0")]
+
+
+async def test_a_line_of_their_own_is_found_by_its_name(mcp, seed):
+    """MITA has no category for cigarettes; the user has a line for them.
+    Asked for them, MITA answered 0.00 and "no expenses are recorded"."""
+    _user, monday, token = await person(mcp, seed, income=1500, now=MONDAY)
+    own_line = {"budget_lines": [{"label": "Cigarettes", "amount": "200.00"}]}
+    await save(
+        monday, token, await call(monday, token, "preview_monthly_budget", own_line)
+    )
+    await record(monday, token, ("12.50", "2026-12-05", {"budget_line": "Cigarettes"}))
+    for asked in ("cigarettes", "Cigarettes"):
+        history = await call(monday, token, "get_spending_history", {"category": asked})
+        assert history["current_month_to_date"] == "12.50"
+        listed = await call(monday, token, "list_transactions", {"category": asked})
+        assert (listed["matching_count"], listed["matching_total"]) == (1, "12.50")
+    # a line of the same name in another account is that account's
+    _other, _m, theirs = await person(mcp, seed, income=1500, now=MONDAY)
+    listed = await call(monday, theirs, "list_transactions", {"category": "cigarettes"})
+    assert listed["matching_count"] == 0
+
+
+async def test_a_wider_line_is_named_and_never_split(mcp, seed):
+    """The user's Food takes the place of groceries AND dining out: how much
+    of it was groceries only they know. MITA says so instead of guessing."""
+    _user, monday, token = await person(mcp, seed, income=1500, now=MONDAY)
+    await record(monday, token, ("20.00", "2026-12-02", {"category": "groceries"}))
+    food = {
+        "label": "Food",
+        "amount": "400.00",
+        "replaces": ["groceries", "dining out"],
+    }
+    await save(
+        monday,
+        token,
+        await call(monday, token, "preview_monthly_budget", {"budget_lines": [food]}),
+    )
+    await record(monday, token, ("30.00", "2026-12-05", {"budget_line": "Food"}))
+    asked = {"category": "groceries"}
+    history = await call(monday, token, "get_spending_history", asked)
+    listed = await call(monday, token, "list_transactions", asked)
+    assert history["current_month_to_date"] == "20.00"
+    assert (listed["matching_count"], listed["matching_total"]) == (1, "20.00")
+    for answer in (history, listed):
+        [note] = [n for n in answer["notes"] if "Food" in n]
+        assert "not in these figures" in note and "Dining out" in note
+    # asked for by its own name it is all there, and an overview keeps both
+    named = await call(monday, token, "list_transactions", {"category": "food"})
+    assert named["matching_total"] == "30.00"
+    breakdown = await call(monday, token, "get_spending_breakdown")
+    assert [(c["category"], c["total"]) for c in breakdown["categories"]] == [
+        ("my:Food", "30.00"),
+        ("groceries", "20.00"),
+    ]

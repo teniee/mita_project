@@ -32,6 +32,7 @@ from sqlalchemy.orm import Session
 
 from app.db.models import DailyPlan, Goal, Transaction
 from app.mcp.queries import ledger
+from app.mcp.queries.budget_lines import AskedCategory, shown_on_own_line
 from app.mcp.queries.periods import UserContext, month_days
 from app.services.core.engine.expense_tracker import _safe_zone, local_day_start_utc
 from app.services.monthly_plan_service import month_bounds
@@ -171,7 +172,13 @@ def spending_history(
     keys: List[MonthKey],
     *,
     category: Optional[str] = None,
+    asked: Optional[AskedCategory] = None,
 ) -> History:
+    """``category`` is the name asked for, ``asked`` everything recorded that
+    is this spending (``budget_lines.asked_category``). One spending has one
+    name in every month, so a trend compares like with like: the name asked
+    for, else the user's own line where MITA's category and that line both
+    hold expenses (``budget_lines.shown_on_own_line``)."""
     lower, upper = _utc_bounds(ctx, keys)
     month_col = _local_month(ctx).label("month")
     query = (
@@ -190,11 +197,17 @@ def spending_history(
         .group_by(month_col, Transaction.category)
     )
     if category:
-        query = query.where(func.lower(Transaction.category) == category.lower())
+        query = query.where((asked or AskedCategory((category.lower(),))).condition())
+    rows = db.execute(query).all()
+    own_line = (
+        {} if category else shown_on_own_line(db, ctx, {name for _, name, _, _ in rows})
+    )
     buckets: Dict[MonthKey, Dict[str, Tuple[Decimal, int]]] = defaultdict(dict)
-    for month_start, name, count, total in db.execute(query).all():
-        key = (month_start.year, month_start.month)
-        buckets[key][name] = (Decimal(str(total)), int(count))
+    for month_start, name, count, total in rows:
+        month = buckets[(month_start.year, month_start.month)]
+        name = category or own_line.get(name, name)
+        so_far, counted = month.get(name, (ZERO, 0))
+        month[name] = (so_far + Decimal(str(total)), counted + int(count))
 
     first = ledger.first_expense_day(db, ctx)
     first_key = (first.year, first.month) if first else None

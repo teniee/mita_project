@@ -2283,6 +2283,18 @@ Rules:
   `replace_month_plan`. A legacy month keeps its per-date rule (owner
   decision 2026-11-03). Tests: `tests_mcp/test_category_accounting.py`,
   `app/tests/test_expense_lines_ledger.py`.
+  - **A question by category counts the user's own line too** (found
+    2026-12-23 by playing OpenAI's review case 4; also wrong in `3ba8ffe3`,
+    which staging runs). An expense recorded on an own line is stored as
+    `my:<label>`, so `get_spending_history` and `list_transactions` asked for
+    "groceries" answered from MITA's category alone: 4.00 instead of 70.00,
+    and "down" in the month a person gets a line of their own.
+    `queries/budget_lines.asked_category` is the one rule: the category, its
+    MITA line, and an own line that takes the place of exactly that. An own
+    line that covers more ("Food": groceries and dining out) is named in a
+    note and never split. Where nothing is asked for, both are one row under
+    the user's name (`shown_on_own_line`). Reads only: no ledger, plan or
+    schema change.
 - **Only this account, worded so.** A name in `list_transactions(merchant=…)`
   matches only this user's own expenses; the description, a result note and
   the server instructions say MITA cannot see another account.

@@ -13,6 +13,7 @@ from typing import List, Mapping, Optional, Sequence
 from app.mcp.categories import goal_label
 from app.mcp.categories import label as category_label
 from app.mcp.crypto import DataKeys
+from app.mcp.queries.budget_lines import AskedCategory
 from app.mcp.queries.calendar import REMINDER_DAYS, CalendarMonth
 from app.mcp.queries.goals import GoalView
 from app.mcp.queries.ledger import CategoryTotal, LedgerPage
@@ -142,6 +143,32 @@ def transaction_ref(keys: DataKeys, ctx: UserContext, transaction_id) -> str:
     return keys.transaction_ref(ctx.user_id, transaction_id)
 
 
+def _named(names: Sequence[str]) -> str:
+    return " and ".join([", ".join(names[:-1]), names[-1]] if names[1:] else names)
+
+
+def asked_category_notes(asked: Optional[AskedCategory]) -> List[str]:
+    """Which of the user's own lines a question by category counted, and
+    which it could not."""
+    if asked is None:
+        return []
+    notes = []
+    if asked.own:
+        lines = "lines" if asked.own[1:] else "line"
+        notes.append(
+            "Counts expenses recorded on the user's own budget "
+            f"{lines} {_named([category_label(key) for key in asked.own])} as well."
+        )
+    for key, replaces in asked.wider:
+        others = [category_label(code) for code in replaces if code not in asked.codes]
+        notes.append(
+            f"Expenses recorded on the user's own line {category_label(key)} are "
+            f"not in these figures: it also covers {_named(others)}, and MITA "
+            "cannot tell them apart. Without a category that line is listed by itself."
+        )
+    return notes
+
+
 def transactions_out(
     ctx: UserContext,
     start,
@@ -151,8 +178,10 @@ def transactions_out(
     keys: DataKeys,
     next_cursor: Optional[str] = None,
     merchant_filter: Optional[str] = None,
+    category_filter: Optional[AskedCategory] = None,
 ) -> TransactionsOut:
     notes = _currency_notes(ctx, page.other_currencies)
+    notes += asked_category_notes(category_filter)
     if page.matching_count == 0:
         notes.append("No expenses are recorded in MITA for this range and filter.")
     if merchant_filter:

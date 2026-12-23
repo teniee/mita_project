@@ -1270,7 +1270,11 @@ def register(server: MCPServer, runtime: McpRuntime) -> None:
                 session, user_ctx, y, m, with_redistribution=False
             )
             first, last = month_days(y, m)
-            totals = ledger.totals_by_category(session, user_ctx, first, last)
+            totals = ledger.on_one_line(
+                session,
+                user_ctx,
+                ledger.totals_by_category(session, user_ctx, first, last),
+            )
             return financial_summary_out(user_ctx, status, totals)
 
         return await runtime.execute(

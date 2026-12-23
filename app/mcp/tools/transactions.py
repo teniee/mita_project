@@ -368,12 +368,13 @@ def register(server: MCPServer, runtime: McpRuntime) -> None:
                         "same dates and filters, or start again without a cursor."
                     )
                 after = (_from_epoch_us(position.spent_at_us), position.transaction_id)
+            asked = budget_lines.asked_category(session, user_ctx, cat) if cat else None
             page = ledger.list_entries(
                 session,
                 user_ctx,
                 start,
                 end,
-                category=cat,
+                category=asked,
                 merchant=merch,
                 limit=limit,
                 after=after,
@@ -395,6 +396,7 @@ def register(server: MCPServer, runtime: McpRuntime) -> None:
                 keys=keys,
                 next_cursor=next_cursor,
                 merchant_filter=merch,
+                category_filter=asked,
             )
 
         return await runtime.execute(
@@ -421,7 +423,11 @@ def register(server: MCPServer, runtime: McpRuntime) -> None:
     ) -> Annotated[CallToolResult, SpendingBreakdownOut]:
         def body(session, user_ctx):
             start, end = resolve_date_range(user_ctx, start_date, end_date)
-            totals = ledger.totals_by_category(session, user_ctx, start, end)
+            totals = ledger.on_one_line(
+                session,
+                user_ctx,
+                ledger.totals_by_category(session, user_ctx, start, end),
+            )
             others = ledger.other_currencies_in_range(session, user_ctx, start, end)
             return spending_breakdown_out(user_ctx, start, end, totals, others)
 

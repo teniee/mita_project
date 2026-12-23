@@ -48,6 +48,11 @@ words; MITA does the money. No new category, no taxonomy, no mobile change.
   against the user's line. Recording under a standard category while the user
   has lines adds a note naming them.
 * `get_budget_status` and the calendar lines carry `source`.
+* `get_spending_history` and `list_transactions` asked for a category count the
+  user's own line that takes its place, by a code ("groceries"), MITA's name
+  ("Fuel") or the line's own name ("Cigarettes"); an overview shows the two as
+  one row. Until 2026-12-23 they answered from MITA's category alone. A line
+  that covers more than the category asked for is named in a note, never split.
 
 ## Deploy
 

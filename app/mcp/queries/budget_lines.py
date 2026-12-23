@@ -9,19 +9,24 @@ matched case-insensitively against the user's existing lines, so "fuel" and
 
 from __future__ import annotations
 
-from typing import Dict, Iterable, Optional, Tuple
+from dataclasses import dataclass
+from typing import Dict, Iterable, Optional, Set, Tuple
 
-from sqlalchemy import select
+from sqlalchemy import func, or_, select
 from sqlalchemy.orm import Session
 
-from app.db.models import McpBudgetLine
+from app.db.models import McpBudgetLine, Transaction
+from app.mcp.categories import EXPENSE_LABELS
 from app.mcp.errors import ValidationError
 from app.mcp.queries.periods import UserContext
 from app.services.core.engine.user_budget_lines import (
     ENGINE_BUCKETS,
     MAX_LABEL_CHARS,
+    is_user_line,
+    label_of,
     line_key,
 )
+from app.services.expense_lines import PAIRED_PLAN_LINE, mita_line_of
 
 
 def stored_lines(db: Session, ctx: UserContext) -> Dict[str, Tuple[str, ...]]:
@@ -59,3 +64,71 @@ def existing_key(db: Session, ctx: UserContext, name: str) -> Optional[str]:
     lines = stored_lines(db, ctx)
     key = key_for(name, lines)
     return key if key in lines else None
+
+
+@dataclass(frozen=True)
+class AskedCategory:
+    """What an expense asked for by category can be recorded under."""
+
+    codes: Tuple[str, ...]  # MITA's categories, lower case
+    own: Tuple[str, ...] = ()  # the user's own lines for the same spending
+    # own lines that take the place of this category AND of others:
+    # {line: every MITA line it takes the place of}
+    wider: Tuple[Tuple[str, Tuple[str, ...]], ...] = ()
+
+    def condition(self):
+        """The filter on ``transactions.category``. A line of the user's is
+        matched as stored: ``lower()`` of their words depends on the
+        database's locale."""
+        found = func.lower(Transaction.category).in_(self.codes)
+        return or_(found, Transaction.category.in_(self.own)) if self.own else found
+
+
+def asked_category(db: Session, ctx: UserContext, category: str) -> AskedCategory:
+    """Every stored category that is the spending the user asks about.
+
+    An expense recorded on the user's own line keeps that line as its
+    category (``my:Fuel``): "how has my fuel spending changed?" answered from
+    ``gas`` alone said they had stopped buying fuel in the month they got a
+    line of their own. ``category`` is a code, MITA's display name ("Fuel" is
+    ``gas``) or the name of one of the user's lines; a line is the same
+    spending when it takes the place of exactly the MITA line a category
+    spends from — what the budget counts too (``expense_lines``). A line that
+    takes the place of more ("Food": groceries and dining out) is never split
+    by guessing: the answer names it and leaves it out.
+    """
+    asked = category.lower()
+    stored = sorted(stored_lines(db, ctx).items())
+    codes = {asked} | {c for c, name in EXPENSE_LABELS.items() if name.lower() == asked}
+    named = {key for key, _ in stored if label_of(key).lower() == asked}
+    lines = {mita_line_of(code) for code in codes} - {None}
+    lines |= {r[0] for key, r in stored if key in named and len(set(r)) == 1}
+    codes |= lines | {code for code, line in PAIRED_PLAN_LINE.items() if line in lines}
+    own = [key for key, r in stored if key in named or (r and lines.issuperset(r))]
+    return AskedCategory(
+        codes=tuple(sorted(codes)),
+        own=tuple(own),
+        wider=tuple((k, r) for k, r in stored if k not in own and lines & set(r)),
+    )
+
+
+def shown_on_own_line(
+    db: Session, ctx: UserContext, recorded: Iterable[str]
+) -> Dict[str, str]:
+    """``{MITA's category: the user's own line}`` where one answer holds both.
+
+    Groceries recorded under MITA's category and on the user's own Groceries
+    line are one spending with one name: listed apart they read "Groceries"
+    twice, and the trend of the first said "down 100 %" from the month the
+    line began. Only where a single line takes the place of that one category
+    and nothing else; everything else stays as it was recorded.
+    """
+    recorded = set(recorded)
+    if not any(is_user_line(name) for name in recorded):
+        return {}
+    line_for: Dict[str, Set[str]] = {}
+    for key, replaces in stored_lines(db, ctx).items():
+        if key in recorded and len(set(replaces)) == 1:
+            line_for.setdefault(replaces[0], set()).add(key)
+    shown = {code: line_for.get(mita_line_of(code) or "", set()) for code in recorded}
+    return {code: next(iter(keys)) for code, keys in shown.items() if len(keys) == 1}

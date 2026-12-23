@@ -13,7 +13,7 @@ from pydantic import Field
 from app.mcp.auth.scopes import FINANCE_READ
 from app.mcp.categories import label as category_label
 from app.mcp.errors import ValidationError
-from app.mcp.queries import budget_draft, history
+from app.mcp.queries import budget_draft, budget_lines, history
 from app.mcp.queries.periods import month_days
 from app.mcp.runtime import McpRuntime
 from app.mcp.schemas import (
@@ -29,7 +29,7 @@ from app.mcp.schemas import (
     SpendingHistoryOut,
     TrendOut,
 )
-from app.mcp.serializers import money, optional_money
+from app.mcp.serializers import asked_category_notes, money, optional_money
 from app.mcp.tools.common import READ_ONLY_DISCLAIMER, read_only_annotations, tool_meta
 
 DEFAULT_MONTHS = 6
@@ -113,7 +113,7 @@ def _trend_out(trend: history.Trend) -> TrendOut:
     )
 
 
-def history_out(ctx, record: history.History) -> SpendingHistoryOut:
+def history_out(ctx, record: history.History, asked=None) -> SpendingHistoryOut:
     months = record.months
     totals = record.category_totals()
     largest = None
@@ -138,7 +138,7 @@ def history_out(ctx, record: history.History) -> SpendingHistoryOut:
                     trend=_trend_out(record.trend(name)),
                 )
             )
-    notes: List[str] = []
+    notes: List[str] = asked_category_notes(asked)
     if any(m.status == "recorded" and m.transaction_count == 0 for m in months):
         notes.append(NOTE_ZERO_MONTH)
     if any(m.status == "before_tracking" for m in months):
@@ -220,9 +220,13 @@ def register(server: MCPServer, runtime: McpRuntime) -> None:
         def body(session, user_ctx):
             keys = history.window(user_ctx, months, _end_month(user_ctx, end_month))
             cat = category.strip().lower() if category else None
+            asked = budget_lines.asked_category(session, user_ctx, cat) if cat else None
             return history_out(
                 user_ctx,
-                history.spending_history(session, user_ctx, keys, category=cat),
+                history.spending_history(
+                    session, user_ctx, keys, category=cat, asked=asked
+                ),
+                asked,
             )
 
         if category:
