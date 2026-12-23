@@ -1,0 +1,258 @@
+<!doctype html>
+<html lang="en-US">
+<head>
+{{head}}
+<link rel="stylesheet" href="/assets/home.css">
+</head>
+<body class="home">
+{{header}}
+<main id="main">
+
+<!-- HERO -->
+<section class="hero">
+  <div class="orb orb-1"></div><div class="orb orb-2"></div><div class="orb orb-3"></div>
+
+  <div class="hero-l">
+    <p class="badge" id="badge"><span class="badge-dot"></span><span id="badgeText">Coming soon. Join the early access list.</span></p>
+    <h1>Budgets look back. <span class="line">MITA <span class="acc">looks ahead.</span></span></h1>
+    <p class="lead hero-sub">Your monthly budget, planned day by day. When a day costs more than planned, MITA adjusts the days ahead. No guilt, no spreadsheets, just control.</p>
+
+    <div class="form-wrap" id="heroFormWrap">
+      <form class="form-shell" id="heroForm" data-slot="hero" novalidate>
+        <label class="sr" for="heroEmail">Email address</label>
+        <input type="email" id="heroEmail" name="email" placeholder="you@example.com" required autocomplete="email" inputmode="email">
+        <button type="submit" disabled class="btn join-btn" id="heroBtn"><span class="lbl">Join the waitlist</span><span class="spin" aria-hidden="true"></span></button>
+      </form>
+      <p class="form-err" data-err="hero" role="alert"></p>
+      <noscript><p class="form-note">The form needs JavaScript. Turn it on and reload the page.</p></noscript>
+      <p class="form-note">Free. No credit card. We use your email only for the waitlist and the launch. <a href="/privacy#waitlist">Privacy</a></p>
+    </div>
+
+    <div class="success-card" id="heroSuccess" tabindex="-1" hidden>
+      <h2 class="sc-eyebrow">You’re on the list</h2>
+      <p class="sc-pos" id="hPos">#</p>
+      <p class="sc-of">out of <strong id="hTotal"></strong> on the waitlist</p>
+      <p class="sc-ref-lbl" id="hLinkLbl">Your invitation link</p>
+      <div class="sc-ref-box">
+        <span class="sc-link" id="hLink"></span>
+        <button type="button" class="copy-btn" data-copy="hLink">Copy<span class="sr"> your invitation link</span></button>
+      </div>
+      <p class="sc-note">Each friend who joins with your link moves you up <strong>10 spots</strong>.</p>
+    </div>
+
+    <ul class="hero-social" id="heroSocial">
+      <li>Bills and savings come first</li>
+      <li>No bank login</li>
+      <li>You approve every budget</li>
+    </ul>
+    <p class="hero-total" id="heroTotal" hidden><strong id="totalCount"></strong> people on the waitlist</p>
+  </div>
+
+  <!-- INTERACTIVE PHONE -->
+  <div class="hero-r">
+    <div class="phone-wrap">
+      <p class="deco d1" aria-hidden="true"><span class="dl">Set aside first</span><span class="dv">Bills and savings</span></p>
+      <p class="deco d2" aria-hidden="true"><span class="dl">Spent more today?</span><span class="dv2">The days ahead adjust</span></p>
+      <div class="phone" role="group" aria-label="Sample month. Try it with your own numbers.">
+        <div class="island" aria-hidden="true"></div>
+        <div class="screen">
+          <div class="statusbar" aria-hidden="true"><span>9:41</span><span class="sb-tag">Sample</span></div>
+          <div class="app-scroll" id="phScroll">
+            <div id="phOnboard"></div>
+            <div id="phBc" hidden></div>
+            <div id="phCal" hidden></div>
+            <div id="phPanel" hidden></div>
+          </div>
+        </div>
+      </div>
+    </div>
+    <p class="phone-note">Try it with your own numbers. It runs in your browser, and nothing you type is sent.</p>
+  </div>
+</section>
+
+<!-- TICKER -->
+<div class="ticker" id="ticker">
+  <div class="t-view"><ul class="t-track" id="tTrack">
+    <li>A plan for <span class="hl">every day</span></li>
+    <li>No spreadsheets, <span class="hl">ever</span></li>
+    <li>Your money, your rules</li>
+    <li>Bills and savings <span class="hl">first</span></li>
+    <li>Control <span class="hl">without guilt</span></li>
+    <li>Receipt scanning</li>
+    <li>No bank login</li>
+    <li>MITA in ChatGPT</li>
+  </ul></div>
+  <button type="button" class="t-btn" id="tBtn" aria-pressed="false"><span class="sr">Pause the moving text</span><span class="t-ico" aria-hidden="true"></span></button>
+</div>
+
+<!-- FEATURES -->
+<section class="sec features" id="features">
+  <div class="hdr reveal">
+    <p class="sec-tag">Why MITA</p>
+    <h2 class="sec-h2">Finally, money that works with your life</h2>
+    <p class="lead">Most budgets tell you what you already spent. MITA plans the days you still have.</p>
+  </div>
+  <ul class="feat-grid">
+    <li class="feat-card reveal">
+      <span class="feat-ico i1">{{icon_calendar}}</span>
+      <h3>A plan for every day</h3>
+      <p>MITA lays out your month day by day. Spend more than planned today, and the days ahead adjust.</p>
+      <p class="pills"><span class="pill app">App</span><span class="pill gpt">ChatGPT</span></p>
+    </li>
+    <li class="feat-card reveal">
+      <span class="feat-ico i2">{{icon_bolt}}</span>
+      <h3>Simple to set up</h3>
+      <p>Tell MITA your income, your regular bills and what you want to save. It drafts the month, and you can change any line.</p>
+      <p class="pills"><span class="pill app">App</span><span class="pill gpt">ChatGPT</span></p>
+    </li>
+    <li class="feat-card reveal">
+      <span class="feat-ico i3">{{icon_receipt}}</span>
+      <h3>Scan receipts</h3>
+      <p>Take a photo of a receipt, and the store, the date and the amount are filled in for you.</p>
+      <p class="pills"><span class="pill app">App</span><span class="pill gpt">ChatGPT</span></p>
+    </li>
+    <li class="feat-card reveal">
+      <span class="feat-ico i4">{{icon_chart}}</span>
+      <h3>Answers, not spreadsheets</h3>
+      <p>See where your money goes, how this month compares with earlier ones and what you have left.</p>
+      <p class="pills"><span class="pill app">App</span><span class="pill gpt">ChatGPT</span></p>
+    </li>
+    <li class="feat-card reveal">
+      <span class="feat-ico i5">{{icon_goal}}</span>
+      <h3>Save for a goal</h3>
+      <p>Name the goal, the amount and the date. MITA sets the money aside in your plan.</p>
+      <p class="pills"><span class="pill app">App</span><span class="pill gpt">ChatGPT</span></p>
+    </li>
+    <li class="feat-card reveal">
+      <span class="feat-ico i6">{{icon_bell}}</span>
+      <h3>A heads-up in time</h3>
+      <p>Get a notification when a budget is running low or you’re spending faster than planned.</p>
+      <p class="pills"><span class="pill app">App</span></p>
+    </li>
+  </ul>
+</section>
+
+<!-- HOW IT WORKS -->
+<section class="sec how" id="how">
+  <div class="hdr reveal">
+    <p class="sec-tag">How it works</p>
+    <h2 class="sec-h2">Three steps to financial clarity</h2>
+    <p class="lead">MITA handles the math, so you can focus on living. No financial expertise required.</p>
+  </div>
+  <ol class="steps">
+    <li class="step reveal"><span class="step-n" aria-hidden="true">01</span><h3>Tell MITA about your month</h3><p>Your income, your regular bills and your savings goal. Bills and savings are set aside first.</p></li>
+    <li class="step reveal"><span class="step-n" aria-hidden="true">02</span><h3>Review your plan</h3><p>See the whole month before anything is saved. Change any line until it fits your life.</p></li>
+    <li class="step reveal"><span class="step-n" aria-hidden="true">03</span><h3>Spend. MITA adjusts.</h3><p>Add expenses as you go. When a day costs more, the days ahead adjust, and you always see what’s left.</p></li>
+  </ol>
+</section>
+
+<!-- FACTS -->
+<section class="stats-bar" aria-label="MITA at a glance">
+  <ul class="stats-inner">
+    <li class="stat-card reveal"><span class="stat-num c-teal">0</span><span class="stat-lbl">bank logins. You add what you spend.</span></li>
+    <li class="stat-card reveal"><span class="stat-num c-purple">1</span><span class="stat-lbl">clear figure: what’s left to spend.</span></li>
+    <li class="stat-card reveal"><span class="stat-num">First</span><span class="stat-lbl">Bills and savings, before everyday spending.</span></li>
+    <li class="stat-card reveal"><span class="stat-num c-purple">iOS + Android</span><span class="stat-lbl">The mobile app is in development.</span></li>
+  </ul>
+</section>
+
+<!-- CHATGPT -->
+<section class="sec gpt" id="chatgpt">
+  <div class="gpt-in">
+    <div class="gpt-txt reveal">
+      <p class="sec-tag">MITA in ChatGPT <span class="soon">{{chatgpt_status}}</span></p>
+      <h2 class="sec-h2">Ask about your money in plain English</h2>
+      <p class="lead">Connect your MITA account to ChatGPT and talk to your budget. MITA keeps the numbers and does the math.</p>
+      <ul class="ticks">
+        <li>Record an expense in one sentence, or from a photo of a receipt.</li>
+        <li>Plan the month together. Nothing is saved until you say yes.</li>
+        <li>See your bills, your plan and what you spent on one calendar.</li>
+      </ul>
+      <p class="fine">MITA can’t make payments, move money or see your bank account. You can disconnect at any time. ChatGPT is a product of OpenAI, not of MITA.</p>
+    </div>
+    <div class="gpt-chat reveal" role="group" aria-label="Things you can ask">
+      <p class="chat-h">Try asking</p>
+      <p class="bubble">Build my monthly budget.</p>
+      <p class="bubble">What can I spend this weekend?</p>
+      <p class="bubble">Show my financial calendar for this month.</p>
+      <p class="bubble">I spent $36.80 on groceries.</p>
+    </div>
+  </div>
+</section>
+
+<!-- REFERRAL -->
+<section class="sec referral" id="invite">
+  <div class="ref-board reveal" role="group" aria-label="Example of how invitations move you up">
+    <p class="ref-board-title">Waitlist <span>Example</span></p>
+    <ol class="ref-rows">
+      <li class="ref-row"><span class="ref-pos">#120</span><span class="ref-info"><strong>You join</strong><span>Share your link to move up</span></span></li>
+      <li class="ref-row"><span class="ref-pos">#110</span><span class="ref-info"><strong>1 friend joins</strong><span>with your link</span></span><span class="ref-badge">+10</span></li>
+      <li class="ref-row"><span class="ref-pos">#90</span><span class="ref-info"><strong>3 friends join</strong><span>with your link</span></span><span class="ref-badge">+30</span></li>
+      <li class="ref-row you"><span class="ref-pos">#20</span><span class="ref-info"><strong>10 friends join</strong><span>with your link</span></span><span class="ref-badge">+100</span></li>
+    </ol>
+  </div>
+  <div class="ref-txt reveal">
+    <p class="sec-tag">Invite a friend</p>
+    <h2 class="sec-h2">Move up. Bring a friend.</h2>
+    <p class="lead">Every friend who joins with your link moves you up 10 spots. You get your link as soon as you join.</p>
+    <a class="btn" href="#waitlist">Get your link</a>
+  </div>
+</section>
+
+<!-- FINAL CTA -->
+<section class="sec cta-sec" id="waitlist">
+  <div class="orb-cta"></div>
+  <div class="cta-inner">
+    <h2 class="cta-h2 reveal">Your money. <span class="acc">Finally.</span></h2>
+    <p class="lead cta-sub reveal">Join the waitlist and be among the first to plan your month with MITA.</p>
+    <div id="ctaFormWrap" class="reveal">
+      <form class="form-shell" id="ctaForm" data-slot="cta" novalidate>
+        <label class="sr" for="ctaEmail">Email address</label>
+        <input type="email" id="ctaEmail" name="email" placeholder="you@example.com" required autocomplete="email" inputmode="email">
+        <button type="submit" disabled class="btn join-btn" id="ctaBtn"><span class="lbl">Join the waitlist</span><span class="spin" aria-hidden="true"></span></button>
+      </form>
+      <p class="form-err" data-err="cta" role="alert"></p>
+      <noscript><p class="form-note">The form needs JavaScript. Turn it on and reload the page.</p></noscript>
+      <p class="form-note">Free. No credit card. <a href="/privacy#waitlist">How we use your email</a></p>
+    </div>
+    <div class="success-card" id="ctaSuccess" tabindex="-1" hidden>
+      <h3 class="sc-eyebrow">You’re on the list</h3>
+      <p class="sc-pos" id="cPos">#</p>
+      <p class="sc-of">out of <strong id="cTotal"></strong> on the waitlist</p>
+      <p class="sc-ref-lbl">Your invitation link</p>
+      <div class="sc-ref-box">
+        <span class="sc-link" id="cLink"></span>
+        <button type="button" class="copy-btn" data-copy="cLink">Copy<span class="sr"> your invitation link</span></button>
+      </div>
+      <p class="sc-note">Each friend who joins with your link moves you up <strong>10 spots</strong>.</p>
+    </div>
+  </div>
+</section>
+
+<!-- FAQ -->
+<section class="sec faq-sec" id="faq">
+  <div class="faq-inner">
+    <div class="hdr reveal"><p class="sec-tag">Questions</p><h2 class="sec-h2">Got questions?</h2></div>
+    <div class="faq-list">
+      <details name="faq"><summary>How is MITA different from other budget apps?</summary>
+        <p>Most apps show what you already spent, like a rearview mirror. MITA plans the days ahead: bills and savings first, then everything else, adjusted as you spend. So you see what’s left before you buy, not after.</p></details>
+      <details name="faq"><summary>When can I use it?</summary>
+        <p>MITA in ChatGPT comes first. The iOS and Android apps are in development, and we’ll announce a date when we have one. Everyone on the waitlist hears from us first.</p></details>
+      <details name="faq"><summary>Is it free?</summary>
+        <p>Joining the waitlist is free, and so is MITA in ChatGPT. The mobile app will have a free version and an optional paid plan with more features.</p></details>
+      <details name="faq"><summary>Does MITA connect to my bank?</summary>
+        <p>No. You add your expenses yourself: type them, say them in ChatGPT or use a photo of a receipt. MITA never asks for your bank login, and it can’t make payments or move money.</p></details>
+      <details name="faq"><summary>How do invitations work?</summary>
+        <p>When you join, you get your own link. Every person who joins with it moves you up 10 spots, with no limit on how many friends you invite.</p></details>
+      <details name="faq"><summary>What happens to my data?</summary>
+        <p>We use it to run your budget. We don’t sell it, and we don’t use it for advertising. You can delete your account and everything in it. The <a href="/privacy">Privacy Policy</a> says what we keep, why and for how long.</p></details>
+    </div>
+    <p class="faq-more">Something else? Visit <a href="/support">Support</a>.</p>
+  </div>
+</section>
+</main>
+{{footer}}
+<div class="confetti-wrap" id="confetti" aria-hidden="true"></div>
+<script src="/assets/home.js" defer></script>
+</body>
+</html>

@@ -1,0 +1,46 @@
+# mitafinance.com. Everything here also works on a host that ignores this
+# file, except the 404 page and the headers.
+
+Options -Indexes
+DirectorySlash Off
+ErrorDocument 404 /404.html
+<Files ".ht*">
+Require all denied
+</Files>
+
+<IfModule mod_rewrite.c>
+RewriteEngine On
+
+# Turn this on after https://mitafinance.com opens without a warning
+# (today its certificate does not work, and this would lock visitors out):
+# RewriteCond %{HTTPS} !=on
+# RewriteRule ^ https://mitafinance.com%{REQUEST_URI} [R=301,L]
+
+# The addresses the old footer used.
+RewriteRule ^privacy-policy/?$ /privacy [R=301,L]
+RewriteRule ^terms-of-service/?$ /terms [R=301,L]
+
+# One address per page: /privacy, never /privacy/ or /privacy/index.html.
+RewriteCond %{THE_REQUEST} \s/(privacy|terms|support)/(index\.html)?[\s?]
+RewriteRule ^(privacy|terms|support)/ /%1 [R=301,L]
+RewriteRule ^(privacy|terms|support)$ /$1/index.html [L]
+</IfModule>
+
+<IfModule mod_headers.c>
+Header always set X-Content-Type-Options "nosniff"
+Header always set Referrer-Policy "strict-origin-when-cross-origin"
+Header always set X-Frame-Options "DENY"
+Header always set Permissions-Policy "camera=(), geolocation=(), microphone=()"
+Header always set Content-Security-Policy "default-src 'none'; script-src 'self'; style-src 'self'; font-src 'self'; img-src 'self' data:; connect-src https://mita-production-production.up.railway.app; form-action 'self'; base-uri 'none'; frame-ancestors 'none'"
+</IfModule>
+
+<IfModule mod_expires.c>
+ExpiresActive On
+ExpiresByType text/html "access plus 0 seconds"
+ExpiresByType text/css "access plus 1 hour"
+ExpiresByType text/javascript "access plus 1 hour"
+ExpiresByType application/javascript "access plus 1 hour"
+ExpiresByType font/woff2 "access plus 1 year"
+ExpiresByType image/png "access plus 1 week"
+ExpiresByType image/svg+xml "access plus 1 week"
+</IfModule>
