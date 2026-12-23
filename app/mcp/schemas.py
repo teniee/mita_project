@@ -1727,7 +1727,8 @@ class IncomePositionOut(_Out):
 
 class AmountBasisOut(_Out):
     """What a line's amount rests on (2.11). For MITA's own lines the
-    strongest evidence wins; the user's own lines are their amount."""
+    strongest evidence wins; the user's own lines are their amount, or the
+    purchases they had MITA count (2.13.2)."""
 
     basis: Literal[
         "user_amount",
@@ -1818,6 +1819,16 @@ class AllocationOut(_Out):
     )
     category_label: str = category_label_field()
     amount: Money = money_field("Monthly allocation.")
+    amount_is: Optional[Literal["monthly_limit", "purchases", "not_said"]] = Field(
+        default=None,
+        description=(
+            "purchases: this month's own purchases × the price the user gave, "
+            "counted again for every new month; monthly_limit: the user said it "
+            "is one amount for every month; not_said: it can be either — the "
+            "amount stays, and warnings has the question to ask once. Null: a "
+            "monthly amount with nothing in doubt."
+        ),
+    )
     source: LineSource = Field(description=SOURCE_DESCRIPTION)
     replaces: List[str] = Field(
         description=(
@@ -2127,12 +2138,21 @@ class ScheduleChangeOut(_Out):
 class CarriedLineOut(_Out):
     category: str
     category_label: str = category_label_field()
-    amount: Money = money_field("The same amount as in from_month: never scaled.")
+    amount: Money = money_field(
+        "This month's amount: the same as in from_month (never scaled), or what "
+        "this month's own purchases cost."
+    )
+    amount_before: Optional[Money] = Field(
+        default=None,
+        description="For reading purchases: what the line had in from_month.",
+        pattern=MONEY_PATTERN,
+    )
     how: str = Field(description="How the user buys for it, in plain words.")
-    reading: Literal["monthly_limit", "unclear"] = Field(
+    reading: Literal["monthly_limit", "purchases", "unclear"] = Field(
         description=(
-            "monthly_limit: the user's limit for a whole month; unclear: MITA does "
-            "not know what the amount was for (see question)."
+            "monthly_limit: the user's limit for a whole month; purchases: the "
+            "price of one × this month's own purchases, as the user wanted; "
+            "unclear: MITA does not know what the amount was for (see question)."
         )
     )
 

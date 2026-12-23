@@ -49,7 +49,11 @@ through the public endpoints:
   coffee without a price is asked about, one is recorded on the Coffee line;
   60.00 of Transport in a budget without such a line is spending with no
   budget line, never "laid out before MITA asked", and deleting both brings
-  the month back to the last field.
+  the month back to the last field;
+* 2.13.2: next month's budget counts its own working days for that coffee and
+  for a line of the user's own that counts its purchases, while a limit stays;
+  "Fuel" is one line, never MITA's beside it; a line called like a saved
+  payment is refused.
 
 Valid on any run date (owner brief 2026-12-20, §6): every figure that
 depends on the date — which bills fall in this month, when the rent starts,
@@ -162,6 +166,14 @@ CURRENT, PROVISIONAL, REFUSED = "current", "provisional", "refused"
 PROVISIONAL_FLAG = "provisional_survey_year_dollars"
 US_LINES = ("groceries", "dining out", "clothing")
 US_AMOUNTS = ("331.00", "204.00", "85.00")
+
+
+def working_days(day: date) -> int:
+    """Mondays to Fridays in the month of ``day``."""
+    first = day.replace(day=1)
+    return sum(
+        (first + timedelta(days=n)).weekday() < 5 for n in range(month_end(day).day)
+    )
 
 
 def price_use(day: date) -> str:
@@ -1128,6 +1140,7 @@ async def isolation(s: Session, refs: Dict[str, str], review_token: str) -> None
     )
     await a_goal_is_never_lowered(s, today)
     await nothing_described_is_lost(s, today)
+    await a_new_month_counts_its_own_days(s, today)
 
 
 async def a_goal_is_never_lowered(s: Session, today: date) -> None:
@@ -1167,6 +1180,14 @@ async def a_goal_is_never_lowered(s: Session, today: date) -> None:
     )
 
 
+COFFEE = {
+    "line": "coffee",
+    "kind": "planned",
+    "frequency": "weekdays",
+    "weekdays": ["monday", "tuesday", "wednesday", "thursday", "friday"],
+}
+
+
 async def nothing_described_is_lost(s: Session, today: date) -> None:
     """2.13.2: what the user described is budgeted or asked about, and spending
     the budget has no line for is said to be that, not an old budget."""
@@ -1180,13 +1201,7 @@ async def nothing_described_is_lost(s: Session, today: date) -> None:
             ],
         },
     )
-    coffee = {
-        "line": "coffee",
-        "kind": "planned",
-        "frequency": "weekdays",
-        "weekdays": ["monday", "tuesday", "wednesday", "thursday", "friday"],
-    }
-    draft = await s.call("preview_monthly_budget", {"spending_patterns": [coffee]})
+    draft = await s.call("preview_monthly_budget", {"spending_patterns": [COFFEE]})
     asked = {d["category"]: d["reason"] for d in draft["described_not_budgeted"]}
     check(
         "a coffee without a price is asked about, never dropped",
@@ -1194,20 +1209,17 @@ async def nothing_described_is_lost(s: Session, today: date) -> None:
         and draft["described_not_budgeted"][0]["question"] in str(draft["warnings"]),
         str(asked),
     )
-    first = today.replace(day=1)
-    working_days = sum(
-        (first + timedelta(days=n)).weekday() < 5 for n in range(month_end(today).day)
-    )
+    days = working_days(today)
     draft = await s.call(
         "preview_monthly_budget",
-        {"spending_patterns": [dict(coffee, typical_amount="5.00")]},
+        {"spending_patterns": [dict(COFFEE, typical_amount="5.00")]},
     )
     lines = {a["category"]: a for a in draft["category_allocations"]}
     found = lines.get("coffee", {})
     check(
-        f"a $5 coffee on {working_days} working days is budgeted with its days",
-        found.get("amount") == cents(D("5") * working_days)
-        and len(found.get("purchases") or []) == working_days
+        f"a $5 coffee on {days} working days is budgeted with its days",
+        found.get("amount") == cents(D("5") * days)
+        and len(found.get("purchases") or []) == days
         and draft["described_not_budgeted"] == [],
         str(found)[:300],
     )
@@ -1258,6 +1270,52 @@ async def nothing_described_is_lost(s: Session, today: date) -> None:
     check(
         "deleting both brings the month back to the last field",
         await s.call("get_calendar_month") == before,
+    )
+
+
+async def a_new_month_counts_its_own_days(s: Session, today: date) -> None:
+    """2.13.2: a price and days cost what each month's own days cost, a limit
+    stays, and one spending is budgeted once. This month is saved, the next
+    one only shown."""
+    ahead = next_month(today)
+    here, there = (cents(D("5") * working_days(day)) for day in (today, ahead))
+    each = dict(COFFEE, typical_amount="5.00")
+    lines = [
+        {"label": "Matcha", "amount_is": "purchases"},
+        {"label": "Tea", "amount": here, "amount_is": "monthly_limit"},
+        {"label": "Fuel", "amount": "200.00"},
+    ]
+    patterns = [dict(each, line="Matcha"), dict(each, line="Tea")]
+    named = ("coffee", "my:Matcha", "my:Tea", "my:Fuel", "transport gas")
+
+    def amounts(draft: dict) -> list:
+        found = {a["category"]: a["amount"] for a in draft["category_allocations"]}
+        return [found.get(line) for line in named]
+
+    draft = await s.call(
+        "preview_monthly_budget", {"budget_lines": lines, "spending_patterns": patterns}
+    )
+    check(
+        "a price and days, a limit and Fuel are in this month's budget, Fuel once",
+        amounts(draft) == [here, here, here, "200.00", None],
+        str(amounts(draft)),
+    )
+    await s.call(
+        "save_monthly_budget",
+        {"draft_token": draft["draft_token"], "preliminary_confirmed": True},
+    )
+    later = await s.call("preview_monthly_budget", {"month": f"{ahead:%Y-%m}"})
+    check(
+        f"next month counts its own {working_days(ahead)} working days, a limit stays",
+        amounts(later) == [there, there, here, "200.00", None],
+        str(amounts(later)),
+    )
+    await refused(
+        s,
+        "preview_monthly_budget",
+        {"budget_lines": [{"label": "Mortgage", "amount": "5000.00"}]},
+        "already budgeted as a saved payment",
+        "a line called like a saved payment is refused, not budgeted twice",
     )
 
 

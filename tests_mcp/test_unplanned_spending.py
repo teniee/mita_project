@@ -258,11 +258,16 @@ async def test_an_unplanned_expense_stays_in_its_month(mcp, seed, connection):
             return totals
 
     rolled = await connection.run_sync(roll)
+    # $110 every Saturday and $70 every Friday: four of each in December, five
+    # in January, for the app as for the preview
     assert (rolled["groceries"], rolled["dining out"], rolled["my:Yoga"]) == (
-        D("440.00"),
-        D("280.00"),
+        D("550.00"),
+        D("350.00"),
         D("100.00"),
     )
+    assert {line: str(amount) for line, amount in rolled.items()}.items() >= {
+        c["category"]: c["amount"] for c in expected["category_allocations"]
+    }.items()
     assert "transportation" not in rolled
     # the ended month still says what it was
     m = mcp.at(on(2027, 1, 2))

@@ -82,7 +82,9 @@ def test_the_tests_run_on_the_pinned_versions():
         try:
             installed = distribution(r.name).version
         except PackageNotFoundError:
-            installed = "missing"
+            # no version to compare: `contains` would refuse the word itself
+            other[r.name] = f"missing instead of {r.specifier}"
+            continue
         if not r.specifier.contains(installed, prereleases=True):
             other[r.name] = f"{installed} instead of {r.specifier}"
     if other:

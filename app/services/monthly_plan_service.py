@@ -42,7 +42,7 @@ import logging
 from dataclasses import dataclass, field
 from datetime import date, datetime, time, timezone
 from decimal import Decimal
-from typing import Dict, Iterable, Mapping, Optional, Sequence, Tuple
+from typing import Dict, Iterable, Mapping, Optional, Sequence, Set, Tuple
 from uuid import UUID
 
 from sqlalchemy.exc import IntegrityError
@@ -57,6 +57,12 @@ from app.services.core.engine.calendar_engine import (
     CATEGORY_BEHAVIOR,
     CalendarDay,
     distribute_budget_over_days,
+)
+from app.services.core.engine.counted_purchases import (
+    AMOUNT_KEY,
+    AmountMark,
+    amount_marks_of,
+    count_again,
 )
 from app.services.core.engine.expense_tracker import (
     TRANSACTION_GENERATED_PLAN_KEY,
@@ -79,7 +85,7 @@ from app.services.core.engine.spending_schedule import (
 )
 from app.services.core.engine.user_budget_lines import PlanDoesNotFit
 from app.services.monthly_obligations import dated_obligations
-from app.services.obligation_lines import bill_key, is_bill_key, month_is_keyed
+from app.services.obligation_lines import bill_key, is_bill_key
 
 logger = logging.getLogger(__name__)
 
@@ -1029,6 +1035,50 @@ def ensure_month_plan(
         )
 
 
+def _money_for_spending(
+    user: User,
+    allocations: Mapping[str, Decimal],
+    spending: Mapping[str, Decimal],
+    rows,
+) -> Optional[Decimal]:
+    """What the income leaves for a new month's spending lines after its bills,
+    its savings and what the user's goals already reserve in it: the most those
+    lines may add up to when one of them costs more this month. None when the
+    income is not on file."""
+    if user.monthly_income is None:
+        return None
+    taken = sum((a for c, a in allocations.items() if c not in spending), ZERO)
+    taken += sum(
+        (Decimal(str(r.planned_amount or 0)) for r in rows if r.goal_id is not None),
+        ZERO,
+    )
+    return Decimal(str(user.monthly_income)) - taken
+
+
+def _payments_without_room(
+    allocations: Mapping[str, Decimal],
+    carried: Set[str],
+    occurrences,
+    short: Decimal,
+) -> Set[str]:
+    """The lines of payments the month before did not have, last due first,
+    until the ``short`` money is found. Nobody has reviewed such a payment
+    beside these lines, and the income does not cover both: without a line it
+    is held out of their money, as one added to a saved month is
+    (``obligation_lines.commitments_for``), so the month never says there is
+    more to spend than the income leaves."""
+    left_out: Set[str] = set()
+    for occurrence in reversed(occurrences):
+        line = bill_key(occurrence.obligation_id)
+        if short <= ZERO:
+            break
+        if line in carried or line in left_out:
+            continue
+        left_out.add(line)
+        short -= allocations[line]
+    return left_out
+
+
 def _materialize_month(
     db: Session,
     user_id: UUID,
@@ -1137,10 +1187,13 @@ def _materialize_month(
     # template keeps each saved payment on its own line ("bill:<id>",
     # obligation_lines) carries the payments due NOW — amounts and dates of
     # this month, a cancelled one gone, a new one added — never the
-    # template's copy of them. A legacy template keeps them under their
-    # categories, as before.
+    # template's copy of them. So does one laid out by how its money is spent
+    # in which no payment was due: its first one has a line of its own too. A
+    # legacy template keeps them under their categories, as before.
     occurrences = dated_obligations(db, user_id, year, month)
-    if month_is_keyed(allocations):
+    by_spending = bool(template_kinds) and source == "rollover"
+    carried_bills = {c for c in allocations if is_bill_key(c)}
+    if carried_bills or by_spending:
         allocations = {c: a for c, a in allocations.items() if not is_bill_key(c)}
         frequencies = {c: f for c, f in frequencies.items() if not is_bill_key(c)}
         for occurrence in occurrences:
@@ -1156,10 +1209,12 @@ def _materialize_month(
             for occurrence in occurrences
         ]
     line_kinds: Dict[str, str] = {}
-    if template_kinds and source == "rollover":
+    amount_marks: Dict[str, AmountMark] = {}
+    if by_spending:
         # A month laid out by how its money is spent rolls forward the same
         # way: the user's stated patterns (spending_patterns) on THIS month's
-        # real dates — never the number of dates last month happened to have.
+        # real dates — never the number of dates last month happened to have,
+        # nor, for a price and days, last month's total (counted_purchases).
         # A line of the user's own keeps what they said for the MITA line it
         # takes the place of, by the reviewed budget's own rule.
         from app.services.expense_lines import month_line_map
@@ -1177,6 +1232,30 @@ def _materialize_month(
         ).patterns
         dropped = not_applicable(patterns)
         allocations = {c: a for c, a in allocations.items() if c not in dropped}
+        spending = {
+            line: amount
+            for line, amount in allocations.items()
+            if not is_bill_key(line) and not is_set_aside(line)
+        }
+        money = _money_for_spending(user, allocations, spending, rows)
+        counted, amount_marks = count_again(
+            spending,
+            patterns,
+            amount_marks_of(r for r in template_rows if r.goal_id is None),
+            template_month,
+            (year, month),
+            money,
+        )
+        allocations.update(counted)
+        if money is not None:
+            no_room = _payments_without_room(
+                allocations,
+                carried_bills,
+                occurrences,
+                sum(counted.values(), ZERO) - money,
+            )
+            allocations = {c: a for c, a in allocations.items() if c not in no_room}
+            bills = [bill for bill in bills if bill[1] not in no_room]
         calendar_map, line_kinds = behavioral_month_calendar(
             year, month, allocations, bills, patterns
         )
@@ -1217,6 +1296,13 @@ def _materialize_month(
     try:
         save_calendar_for_user(db, user_id, calendar_map, commit=False)
         stamp_line_kinds(db, user_id, year, month, line_kinds)
+        stamp_line_metadata(
+            db,
+            user_id,
+            year,
+            month,
+            {line: {AMOUNT_KEY: mark.json()} for line, mark in amount_marks.items()},
+        )
 
         # Accrue this month's OWN spend. rebuild_month_plan zeroes spent_amount
         # and re-derives it from non-deleted transactions inside this month

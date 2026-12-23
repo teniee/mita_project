@@ -33,13 +33,13 @@ words; MITA does the money. No new category, no taxonomy, no mobile change.
 
 ## Tools
 
-* `preview_monthly_budget(month, budget_lines=[{label, amount, replaces?}],
-  remove_lines=[...])`: the month from the stated facts, keeping the month's
+* `preview_monthly_budget(month, budget_lines=[{label, amount?, amount_is?,
+  replaces?}], remove_lines=[...])`: the month from the stated facts, keeping the month's
   saved user lines (or, for a month without a plan, the latest month's), plus
   the requested ones. Every allocation has `source` (`set_by_you` /
   `calculated_by_mita`) and user lines their `replaces`; `changes` lists what
-  differs from a saved plan; a user line named like a MITA line still in the
-  plan gets a warning. The draft token is `bd2_…` (AES-SIV, bound to the user)
+  differs from a saved plan; since 2.13.2 a user line named like a MITA line is
+  that line (below). The draft token is `bd2_…` (AES-SIV, bound to the user)
   when it carries lines; `bd1_` otherwise, as before.
 * `save_monthly_budget`: saves exactly the reviewed plan and the lines'
   `replaces`; returns `set_by_you`.
@@ -53,6 +53,51 @@ words; MITA does the money. No new category, no taxonomy, no mobile change.
   ("Fuel") or the line's own name ("Cigarettes"); an overview shows the two as
   one row. Until 2026-12-23 they answered from MITA's category alone. A line
   that covers more than the category asked for is named in a note, never split.
+
+## What the amount is (2.13.2, 2026-12-23)
+
+"Matcha, $5 every working day" and "matcha, $115 a month" are the same money in
+December 2026 and not in January 2027. The user means one of two things:
+
+| | `amount_is` | A new month |
+|---|---|---|
+| A limit for every month | `monthly_limit`, with `amount` | The same amount |
+| What the purchases cost | `purchases`, without an amount: the price and the days are in `spending_patterns` | Counted again: 23 purchases in December, 21 in January, 20 in February |
+
+* **MITA never chooses.** An amount that is exactly what this month's purchases
+  cost, while another month would cost something else, is kept and asked about
+  once (`warnings`, or `carried_over.question` in a new month). An amount that is
+  something else than the purchases is a limit and nothing is asked. Where every
+  month costs the same (four times a month, on the 15th) there is nothing to ask.
+* The answer is saved with the plan (`plan_json["_mita_amount_v1"]` on the line's
+  rows) and goes on with the line into later months. No migration.
+* `purchases` needs a price and days, and a purchase in the month. An `amount`
+  sent with it has to be what they cost; otherwise MITA asks which is right.
+* "Make it a limit", said about a month that costs something else than the one
+  before, needs the amount: MITA names both.
+* MITA's own lines (coffee, groceries) with a price and days always count their
+  purchases. "Coffee, no more than $115 a month" is a line of the user's own with
+  a limit.
+
+## One spending, one line (2.13.2)
+
+A budget once held $200.00 for the user's "Fuel" beside MITA's own Fuel, and an
+expense recorded as fuel used only one of them. In a preview:
+
+| The user's line | What MITA does |
+|---|---|
+| Has exactly the name or the code of one of MITA's lines ("Fuel", "groceries") | It is that line; MITA leaves its own out and says so once |
+| Has `replaces` | That decides, also against the name |
+| Is a word for several lines ("Food", "Transport", "Gas", "Shopping", "Insurance") | Both stay; MITA asks which ones it covers |
+| Is one of two lines of their own for the same line of MITA's | Both stay; MITA asks |
+| Has the name of a regular payment due this month, or of the rent or the mortgage | Refused: the money is in the budget already. Link the expense, or give the line another name |
+| Is "Savings" beside a savings target | Refused, for the same reason |
+| Is of the same kind as a payment, under another name | Kept; MITA asks once whether it is the same money |
+
+MITA's own suggestion with the very name of a payment due this month is left out,
+and `assumptions` says so. A name in another language is not interpreted: ChatGPT
+sends `replaces`. A saved plan that has such a double keeps it until the user
+saves the month again.
 
 ## Deploy
 

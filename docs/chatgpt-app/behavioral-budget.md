@@ -107,6 +107,13 @@ stay distinct in every result; a disabled line is never restored by a later
 preview. A user line that replaces exactly one MITA line keeps that line's
 pattern.
 
+**A new month counts its own purchases (2.13.2).** A price and days cost what the
+month's own dates cost, in the reviewed budget and in the month the app opens by
+itself: $5 every working day is $115.00 in December 2026, $105.00 in January and
+$100.00 in February. A limit stays a limit. Which of the two the user meant, and
+what MITA does when nobody said: `user-budget-lines.md`, "What the amount is".
+The rule is `app/services/core/engine/counted_purchases.py`.
+
 ### 3.3 Source semantics
 
 `set_by_you` (the user's amount, never changed by MITA), `fixed_payment`

@@ -86,7 +86,10 @@ DESCRIPTION = (
     "earlier pattern. It does not change a saved monthly plan: to apply it, "
     "preview the month (preview_monthly_budget) and save it after the user "
     "confirms. Amounts are not set here: the user's own monthly amounts go in "
-    "preview_monthly_budget budget_lines. " + NO_MONEY_MOVEMENT
+    "preview_monthly_budget budget_lines. A price with the days makes MITA count "
+    "each month's own purchases for one of its lines; a line of the user's own "
+    "counts them only when they want that (budget_lines amount_is purchases). "
+    + NO_MONEY_MOVEMENT
 )
 
 
@@ -336,7 +339,9 @@ def register(server: MCPServer, runtime: McpRuntime) -> None:
                 if any(is_user_line(line) for line, _p in resolved):
                     notes.append(
                         "A line of the user's own gets its monthly amount from "
-                        "preview_monthly_budget budget_lines."
+                        "preview_monthly_budget budget_lines: the amount they set, "
+                        "or amount_is purchases for what each month's purchases "
+                        "cost."
                     )
                 return SpendingPatternsOut(
                     status="saved" if changed else "unchanged",

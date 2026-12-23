@@ -3,24 +3,34 @@
 MITA 2.13.1. Product features are frozen. **Nothing here has touched
 production, `main` or the public website, and nothing was submitted.**
 
-## 2.13.2 waits: two errors in the money, corrected on a Mac only
+## 2.13.2 is in this branch, not on staging: errors in the money, corrected
 
-On 2026-12-23 playing the website's example found two errors in 2.13.1: a
-coffee described for every working day never reached the budget, and an expense
-the budget has no line for was called an old budget. Both are corrected on the
-local branch `fix/stated-spending-never-lost`
-([causes, results, limits](../chatgpt-app/release-2.13.2/README.md)). No
-database step. **Staging still runs 2.13.1 with both errors.**
+Found on 2026-12-23 in 2.13.1
+([causes, results, limits](../chatgpt-app/release-2.13.2/README.md)):
+
+* a coffee described for every working day never reached the budget;
+* an expense the budget has no line for was called an old budget;
+* the month the app opens by itself repeated last month's amount: $5 every
+  working day stayed $115.00 in January, which has 21 of them, not 23;
+* a line of the person's own named "Fuel" was budgeted beside MITA's Fuel.
+
+No database step. **Staging still runs 2.13.1 with all of them.**
 
 It should be what is released, and what the owner checks in the real ChatGPT.
-Until then the rest of this page describes `21a5a7eb`. What is missing, in this
-order: the owner's yes to push the branch into #294; CI and the rehearsal on
-its new head; staging (no database step); a Refresh of the tools in ChatGPT.
+Until then the rest of this page describes `21a5a7eb`. The checks of this branch
+are in the description of #294. What is missing, in this order: the owner's yes
+to staging (no database step); a Refresh of the tools in ChatGPT; the owner's
+check there.
+
+**The rehearsal does not start by itself on this change.** Its workflow looks
+only at migrations, packages and the release's own scripts, and 2.13.2 touches
+none of them. The same script was run on this Mac instead, against PostgreSQL
+17.12 of its own; the result is in #294.
 
 ## What was tested
 
-The release is `21a5a7eb`. Later commits change documents only, and CI does not
-run on those.
+The release is `21a5a7eb`. The commits between it and 2.13.2 change documents
+only, and CI does not run on those.
 
 | | Result |
 |---|---|
@@ -88,4 +98,5 @@ nothing in the Flutter folder).
 | The waitlist's confirmation mail tells everybody "you're near the front", has no way to unsubscribe and no postal address. It is never delivered today | Before production sends mail | New text |
 | The iPhone app declares access to contacts, calendars, tracking and the local network, which it does not need | Before the app is submitted to Apple | Remove the texts |
 | `mobile_app/scripts/requirements-prod.txt` asks for a package that does not exist | Nobody should install from it | Remove the line |
+| A month the app opens by itself can plan more than there is, when the income fell or a payment grew since the last one: $600.00 too much shown as left to spend after a fall from $3,600 to $3,000 | When it happens to somebody | The owner decides between three ways: [2.13.2, section 8](../chatgpt-app/release-2.13.2/README.md) |
 | A list of 23 expenses in one message takes 6 to 15 seconds | Not for the release | Proposal in `../chatgpt-app/release-2.13.1/performance.md` |

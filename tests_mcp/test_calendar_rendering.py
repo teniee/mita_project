@@ -963,17 +963,23 @@ def _review_empty_month(harness, bridge, result: dict) -> None:
             assert "No suggestion for this date." in detail
             assert "No date yet" not in detail, detail
             periods = unfolded(host, "#day-periods")
+            # "Groceries" and "Coffee" are MITA's lines of the same name since
+            # 2.13.2, and those are bought again and again: a period a week
+            month, week = "Nov 2 – Nov 30", "Nov 16 – Nov 22"
             expected = (
-                ("Groceries", "€320.00"),
-                ("Car maintenance", "€200.00"),
-                ("Entertainment", "€100.00"),
-                ("Restaurants", "€100.00"),
-                ("Coffee", "€45.00"),
+                ("Groceries", week, "€80.00", "€320.00"),
+                ("Car maintenance", month, "€200.00", "€200.00"),
+                ("Entertainment", month, "€100.00", "€100.00"),
+                ("Restaurants", month, "€100.00", "€100.00"),
+                ("Coffee", week, "€11.25", "€45.00"),
             )
-            for label, amount in expected:
-                assert f"{label} · Nov 2 – Nov 30" in periods, (label, periods)
-                assert f"{amount} for the period" in periods, (label, periods)
-            assert sum(Decimal(a[1:]) for _, a in expected) == Decimal("765.00")
+            for label, dates, amount, limit in expected:
+                shown_as = (
+                    f"{label} · {dates}\n{amount} left\nMITA suggests · {amount} "
+                    f"for the period · monthly limit {limit}"
+                )
+                assert shown_as in periods.replace("\xa0", " "), (label, periods)
+            assert sum(Decimal(x[-1][1:]) for x in expected) == Decimal("765.00")
             day_guide = text_of(host, "#day-guide")
             assert (
                 "≈ €26.38" in day_guide and "nothing is scheduled for it" in day_guide

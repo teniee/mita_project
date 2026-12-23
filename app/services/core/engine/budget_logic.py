@@ -49,12 +49,12 @@ def _scale_by_rank(allocations: dict, ranks: dict, available: Decimal) -> dict:
             fitted.update(group)
             room -= need
         else:
-            fitted.update(_share_cents(group, room))
+            fitted.update(share_cents(group, room))
             room = Decimal("0.00")
     return fitted
 
 
-def _share_cents(group: dict, total: Decimal) -> dict:
+def share_cents(group: dict, total: Decimal) -> dict:
     """``total`` shared between ``group``'s lines in proportion to their
     amounts, to the cent: floors first, then one cent each to the largest
     remainders (ties to the line name), so the parts add up to ``total``
@@ -312,7 +312,7 @@ def generate_budget_from_answers(
         else:
             # Overspent - scale down proportionally, to the cent: the parts
             # add up to the money left exactly (largest remainder).
-            base_allocations = _share_cents(
+            base_allocations = share_cents(
                 {k: v for k, v in sorted(base_allocations.items()) if v > 0},
                 discretionary,
             )

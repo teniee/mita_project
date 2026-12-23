@@ -22,6 +22,7 @@ from app.regional import income_position as position_engine
 from app.regional import reference as reference_engine
 from app.regional import us_spending
 from app.services.core.engine import spending_rhythm as rhythm_engine
+from app.services.core.engine.counted_purchases import MonthCost
 from app.services.core.engine.spending_schedule import (
     KIND_PLANNED,
     SpendingPattern,
@@ -323,10 +324,21 @@ def amount_basis_out(
     evidence: Optional[personalization.LineEvidence],
     position,
     requested: Optional[Decimal] = None,
+    counted: Optional[MonthCost] = None,
 ) -> AmountBasisOut:
     """``requested``: what the engine asked for the line before fitting the
     money left (``ProfileAllocation.requested``) — for every MITA line, so a
-    generic share cut to fit says so too."""
+    generic share cut to fit says so too. ``counted``: the month's purchases a
+    line of the user's own is the cost of (``own_amounts``)."""
+    if user_set and counted is not None:
+        return AmountBasisOut(
+            basis=personalization.BASIS_PATTERN,
+            requested=money(amount),
+            scaled_to_fit=False,
+            detail=BASIS_DETAIL[personalization.BASIS_PATTERN].format(
+                purchases=counted.purchases, typical=money(counted.price)
+            ),
+        )
     if user_set:
         return AmountBasisOut(
             basis="user_amount",

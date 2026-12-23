@@ -138,6 +138,27 @@ others too, each with one version. Rules:
   the one number there with a written reason why MITA is not affected. Never
   drop the step or end an audit with `|| true`.
 - What was found, what is left and why: `docs/security/dependency-audit-2026-12-22.md`.
+- **A red pin test is about the environment, not the code.** On 2026-12-23 the
+  whole suite passed (1,412) on a clean Python 3.12 with `requirements-dev.txt`,
+  while `.venv-api` on the owner's Mac (Python 3.11, the packages of before the
+  update) failed two of `test_requirements_pinned.py`. Make the environment
+  again; never loosen the test.
+
+## Tests stay inside the project (added 2026-12-23)
+
+A shell turned the name of a test into `/`, and pytest walked the owner's whole
+disk and wrote into another program. `scripts/dev/project_tests_only.py` is a
+pytest plugin against that: a run that is given a path outside a checkout of
+MITA, or is started outside one without a path, is refused before a folder is
+read. No setting of ours can do it: pytest looks for `pytest.ini` next to the
+path it is given.
+
+- **Run the script once with the Python of every environment you make**
+  (`.venv-api/bin/python scripts/dev/project_tests_only.py`). Until then a line
+  above the tests' output says that it is missing.
+- **zsh:** `"$F[10]"` is one letter of F. Write `"${F}[10]"`.
+- Its own tests never give a pytest the real `/`
+  (`app/tests/test_project_tests_only.py`).
 
 ## Monthly plan rollover — invariant (added 2026-09-03)
 
@@ -162,7 +183,8 @@ Rules for anyone touching this:
   `ensure_month_plan_async` / `ensure_months_span_async`. Never re-implement
   "if the month is missing, generate it" in a router.
 - **Not a second budget algorithm.** Totals come from the user's own last
-  persisted month, or from `generate_budget_from_answers`; layout comes from
+  persisted month (what a line's purchases cost is counted again, see below), or
+  from `generate_budget_from_answers`; layout comes from
   `distribute_budget_over_days` — except the user's saved bills, placed in
   full on their due dates (`monthly_obligations.dated_obligations` →
   `bills_on_due_dates`, the reviewed budget's rule; owner decision
@@ -192,7 +214,26 @@ Rules for anyone touching this:
   which drifted by up to ±0.10 per category. `_materialize_month` refuses to
   commit a month whose daily rows do not re-sum to their allocation.
 
-Regressions: `app/tests/test_monthly_plan_rollover.py`.
+- **A price and days are counted again, an amount is carried** (2.13.2,
+  `counted_purchases.count_again`). A $5 coffee every working day is $115.00 in
+  December 2026, $105.00 in January, $100.00 in February. Only what was MITA's
+  count moves: a MITA line the user gave a price and days for, and a line of
+  their own when they said so. A limit, an amount nobody explained and a count
+  somebody changed since stay to the cent. Nobody reviews this month, so fewer
+  purchases only free money, and more take only money nobody has: never from
+  another line, savings or a bill, and none when the income is not known. A
+  month that is there is never counted again.
+- **A payment due in the new month has a line of its own there**, its first
+  month too. Until 2.13.2 a month after one without any payment had no line for
+  it and held its money out of the other lines': 365.00 left to spend instead
+  of 1,605.00. A payment that is new and that the income has no room for keeps
+  no line and is held out of the lines' money, like one added to a saved month
+  (`_payments_without_room`): with a line, the month offered 1,950.00 where the
+  income leaves 950.00.
+
+Regressions: `app/tests/test_monthly_plan_rollover.py`,
+`app/tests/test_counted_purchases.py`,
+`tests_mcp/test_purchases_month_to_month.py`.
 
 ## Calendar day budget — invariant (added 2026-09-03)
 
@@ -2114,7 +2155,9 @@ Rules:
     proposed on the last of the days and asked about; a purchase on each day
     is `weekdays`. Tests: `tests_mcp/test_line_patterns.py`.
   - **A new month shows what it continues** (`carried_over`): the user's own
-    lines from the latest month with the same amounts, never scaled, in one
+    lines from the latest month with the same amounts, never scaled (since
+    2.13.2 a line that counts its purchases costs what the new month's do, and
+    says what it was), in one
     list with one question about the unclear ones only — an amount from a
     plan first saved after the month's first week (whole month, week, rest
     of the month or one-time?), a day of the month used for the first time.
@@ -2228,11 +2271,9 @@ Rules:
     slip one into another change.
 - **2.13.2: nothing the user described leaves the budget without a word (the
   owner's brief of 2026-12-23, no migration;
-  `docs/chatgpt-app/release-2.13.2/`).** Local branch
-  `fix/stated-spending-never-lost`, on top of the tested code of `21a5a7eb`:
-  not pushed, so no CI on GitHub, and not on staging, which still runs 2.13.1
-  with both defects. The code is `6660f536`; after it came documents and one
-  more test. Tested on a Mac (results: section 4 there). Rules:
+  `docs/chatgpt-app/release-2.13.2/`).** In draft PR #294, on top of the tested
+  code of `21a5a7eb`; the owner allowed the push for CI only. Staging still runs
+  2.13.1 with these defects. Results: section 6 there. Rules:
   - **Evidence reaches every MITA line** (`budget_logic`, `ENGINE_BUCKETS`).
     Until 2.13.1 only a line that already had a share took it, so an amount
     for coffee or flights (`LINES_WITHOUT_SHARE`) was lost on every schedule
@@ -2284,6 +2325,27 @@ Rules:
     `Life.step`. Then look for three seeds that hold every kind of event. The
     test's clock moves with each step: MITA tells a line that was taken out
     from one described again by which came later.
+  - **An amount is the user's limit, or what their purchases cost.** Every plan
+    row of such a line says which (`plan_json["_mita_amount_v1"]`:
+    `monthly_limit`, `purchases` with the amount MITA counted, `not_said`), so
+    the answer belongs to that plan and goes on with the line. For a line of the
+    user's own only `amount_is` in `budget_lines` says it (`own_amounts.settle`).
+    When the amount is exactly what the month's purchases cost and another month
+    would cost something else, nobody can tell: it stays, and MITA asks once.
+    Never decide it from the figures, and never let a repeated amount count as a
+    new word. A price and days need no amount: `amount_is: purchases` alone. A
+    new schedule has to pass `test_every_schedule_in_every_month_of_a_leap_year`.
+  - **One spending is budgeted once** (`queries/same_spending.py`). A line of the
+    user's own with exactly the name or the code of one of MITA's IS that line
+    ("Fuel"); MITA says so. Everything else is asked, never joined: a word that
+    covers several lines ("Food", "Transport", "Gas"), two lines of their own for
+    one of MITA's, a saved payment of the same kind. A line with the name of a
+    payment due that month, or "Savings" beside a savings target, is refused with
+    what to do. MITA leaves out its own unconfirmed suggestion when a payment due
+    has that very name, and says it. It applies to previews and saves: a saved
+    double stays until the user saves the month again, and is asked about. A name
+    in another language is ChatGPT's to place (`replaces`). Being MITA's line, it
+    is spread like MITA's too: "Groceries" and "Coffee" get a period a week.
 - **Releasing to production** (added 2026-12-22; the checklist with its STOP
   conditions: `docs/release/production-runbook.md`; every way back:
   `docs/release/recovery.md`). Rules:
@@ -2310,7 +2372,11 @@ Rules:
     fictional people) runs in CI on PostgreSQL 17, production's version, when
     `alembic/`, `requirements.txt`, `start.sh` or `scripts/release/` change
     (`production-rehearsal.yml`). It must be green on the commit that is
-    released. When the recovery branch moves, change `RECOVERY` there.
+    released. When the recovery branch moves, change `RECOVERY` there. A change
+    that touches none of these starts no run: play the same script on a
+    PostgreSQL 17 of your own and say so. On a Mac with Apple's processor,
+    `main`'s requirements bring no `greenlet`, and every sign-up answers 500:
+    install the version the release pins.
   - **A command in the checklist or in `recovery.md` was run as it stands**,
     against a local database with fictional people. The rehearsal calls the
     scripts itself and cannot see a wrong folder in the text: on 2026-12-23
@@ -2544,7 +2610,8 @@ Rules:
   repo), and `bandit -r app/ -ll`, which reads `app/tests` too: no SQL built
   from strings there either (use SQLAlchemy's reflected tables). isort
   rejects a parenthesised import that black accepts.
-- **MCP tests live in `tests_mcp/`** (own env: `pip install -r requirements-mcp-dev.txt`;
+- **MCP tests live in `tests_mcp/`** (own env: `pip install -r requirements-mcp-dev.txt`,
+  then `python scripts/dev/project_tests_only.py`;
   run `PYTHONPATH=. pytest -c tests_mcp/pytest.ini tests_mcp`). Real PostgreSQL,
   one rolled-back transaction per test, tools driven through the SDK client
   over ASGI. Assert exact figures, not status codes. The session manager runs

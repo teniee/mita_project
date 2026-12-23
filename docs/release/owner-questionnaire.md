@@ -42,7 +42,7 @@ Open: 1, 3, 5 to 15, 18, and the check in the real ChatGPT.
 
 | # | Question | Proposal |
 |---|---|---|
-| 16 | May Claude put the final build on staging (no database step), and will you then play [the check in the real ChatGPT](../chatgpt-app/release-2.13.1/owner-steps.md), on the web and on the iPhone? | **First half done for 2.13.1**, on staging since 2026-12-23 08:03 UTC. 2.13.2 corrects two errors in the money ([README.md](README.md)) and needs your yes once more: push it into #294, then staging. **After that the check is yours** |
+| 16 | May Claude put the final build on staging (no database step), and will you then play [the check in the real ChatGPT](../chatgpt-app/release-2.13.1/owner-steps.md), on the web and on the iPhone? | **First half done for 2.13.1**, on staging since 2026-12-23 08:03 UTC. 2.13.2 corrects errors in the money ([README.md](README.md)) and is in #294 since the same day. It needs your yes once more, for staging. **After that the check is yours** |
 | 17 | On platform.openai.com: is the organisation verified as YAKOVLEV LTD, and does its project keep data globally (not in the EU)? | **Answered:** verified, and the project is global. One look is left: is the verified name YAKOVLEV LTD? The listing, the policy and the terms must name the same publisher |
 
 ## Later, before the app itself launches

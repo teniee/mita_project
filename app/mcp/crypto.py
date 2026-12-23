@@ -71,9 +71,9 @@ def _derive(secret: str, label: bytes, length: int) -> bytes:
     )
 
 
-# One requested budget line: (line key, amount as "200.00", replaced MITA
-# lines or None to keep the saved choice).
-DraftLine = Tuple[str, str, Optional[Tuple[str, ...]]]
+# One requested budget line: (line key, amount as "200.00" or None when MITA
+# counts it or it stays, replaced MITA lines or None to keep the saved choice).
+DraftLine = Tuple[str, Optional[str], Optional[Tuple[str, ...]]]
 # One requested spending pattern: (line key, kind, frequency, weekdays, days
 # of the month, times a month, anchor date "YYYY-MM-DD", typical amount).
 DraftPattern = Tuple[
@@ -102,6 +102,8 @@ class DraftClaims:
     patterns: Tuple[DraftPattern, ...] = ()
     # (line key, True: this month only | False: every month again)
     once: Tuple[Tuple[str, bool], ...] = ()
+    # (line key, what the user said its amount is)
+    amount_is: Tuple[Tuple[str, str], ...] = ()
 
     @property
     def has_request(self) -> bool:
@@ -231,6 +233,8 @@ class DataKeys:
             ]
         if claims.once:
             body["o"] = [[key, bool(flag)] for key, flag in claims.once]
+        if claims.amount_is:
+            body["a"] = [[key, meaning] for key, meaning in claims.amount_is]
         request = json.dumps(body, separators=(",", ":"), ensure_ascii=False).encode()
         sealed = self._draft_siv.encrypt(
             payload + request, [b"budget-draft/v2", user_id.bytes]
@@ -265,7 +269,7 @@ class DataKeys:
             lines = tuple(
                 (
                     str(key),
-                    str(amount),
+                    None if amount is None else str(amount),
                     tuple(str(c) for c in replaces) if replaces is not None else None,
                 )
                 for key, amount, replaces in request["l"]
@@ -287,6 +291,9 @@ class DataKeys:
                 )
             )
             once = tuple((str(key), bool(flag)) for key, flag in request.get("o", []))
+            amount_is = tuple(
+                (str(key), str(meaning)) for key, meaning in request.get("a", [])
+            )
         except (ValueError, KeyError, TypeError):
             return None
         return DraftClaims(
@@ -298,6 +305,7 @@ class DataKeys:
             remove,
             patterns,
             once,
+            amount_is,
         )
 
     def cursor(self, user_id: UUID, position: CursorPosition) -> str:

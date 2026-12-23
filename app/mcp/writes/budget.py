@@ -12,6 +12,8 @@ each line's kind is stamped on its rows, ``mcp_budget_lines`` records which
 of MITA's lines each user line replaces and ``spending_patterns`` keeps the
 patterns the preview asked for, in the caller's transaction. A line for this
 month only keeps its pattern in the month's plan, never as a monthly habit.
+What a line's amount is — the user's limit, or what the month's purchases cost
+— stays with the plan too, for the month after it (``counted_purchases``).
 """
 
 from __future__ import annotations
@@ -26,9 +28,10 @@ from sqlalchemy.orm import Session
 from app.db.models import DailyPlan, McpBudgetLine, User
 from app.mcp.crypto import DataKeys
 from app.mcp.errors import ValidationError
-from app.mcp.queries import budget_draft, budget_lines
+from app.mcp.queries import budget_draft, budget_lines, personalization
 from app.mcp.queries import plan as plan_queries
 from app.mcp.queries.periods import UserContext
+from app.services.core.engine.counted_purchases import AMOUNT_KEY, counted_mark
 from app.services.core.engine.expense_tracker import lock_user_ledger
 from app.services.core.engine.realtime_rebalancer import REALTIME_ADJUSTMENT_KEY
 from app.services.core.engine.spending_schedule import (
@@ -107,6 +110,10 @@ def save(
         and lines_saved
         and patterns_saved
         and view.kinds == draft.line_kinds
+        and all(
+            view.amounts.get(line) == own.mark
+            for line, own in draft.own_amounts.items()
+        )
         and dict(view.once) == draft.once
         and not any(line in saved_patterns for line in draft.once)
     ):
@@ -178,6 +185,19 @@ def _line_metadata(draft: budget_draft.BudgetDraft):
     }
     for line, pattern in draft.once.items():
         stamps.setdefault(line, {})[ONLY_THIS_MONTH_KEY] = pattern_json(pattern)
+    marks = {line: own.mark for line, own in draft.own_amounts.items()}
+    if draft.evidence is not None:
+        # a line of MITA's own with a price and days: fitted to the money
+        # left, the plan has what MITA put there
+        marks.update(
+            (line, counted_mark(draft.allocation.allocations[line]))
+            for line, evidence in draft.evidence.lines.items()
+            if evidence.basis == personalization.BASIS_PATTERN
+            and line in draft.allocation.discretionary
+        )
+    for line, mark in marks.items():
+        if mark is not None:
+            stamps.setdefault(line, {})[AMOUNT_KEY] = mark.json()
     return stamps
 
 

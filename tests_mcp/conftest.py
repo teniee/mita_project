@@ -62,6 +62,9 @@ from app.mcp.config import McpSettings  # noqa: E402
 from app.mcp.db import make_read_only  # noqa: E402
 from app.mcp.observability import configure_logging  # noqa: E402
 from app.mcp.server import McpService, build_service  # noqa: E402
+from scripts.dev.project_tests_only import reminder  # noqa: E402
+
+pytest_report_header = reminder
 
 # The same logging tree production gets (``python -m app.mcp``).
 configure_logging("INFO")

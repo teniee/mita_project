@@ -29,6 +29,7 @@ from app.services.core.engine.budget_forecast_engine import (
     ForecastResult,
     compute_forecast,
 )
+from app.services.core.engine.counted_purchases import AmountMark, amount_marks_of
 from app.services.core.engine.realtime_rebalancer import REALTIME_ADJUSTMENT_KEY
 from app.services.core.engine.spending_schedule import (
     SpendingPattern,
@@ -78,6 +79,9 @@ class MonthPlan:
     # the lines the user said are for this month only, each with how it is
     # bought this month (``spending_schedule.ONLY_THIS_MONTH_KEY``)
     once: Mapping[str, Optional[SpendingPattern]] = field(default_factory=dict)
+    # what each line's amount is — the user's limit, what its purchases cost,
+    # or not said (``counted_purchases.AMOUNT_KEY``)
+    amounts: Mapping[str, AmountMark] = field(default_factory=dict)
 
     def purchase_days(self, line: str) -> Tuple[date, ...]:
         """The dates the reviewed plan holds money on for ``line``."""
@@ -152,6 +156,7 @@ def month_plan(db: Session, ctx: UserContext, year: int, month: int) -> MonthPla
         saved_on=plan_saved_on(r for r in real if r.goal_id is None),
         schedule_since=schedule_since_of(r for r in real if r.goal_id is None),
         once=only_this_month_of(r for r in real if r.goal_id is None),
+        amounts=amount_marks_of(r for r in real if r.goal_id is None),
     )
 
 

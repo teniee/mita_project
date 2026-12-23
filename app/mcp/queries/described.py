@@ -17,16 +17,16 @@ from __future__ import annotations
 from dataclasses import dataclass
 from datetime import date
 from decimal import Decimal
-from typing import Collection, Dict, List, Mapping, Optional, Sequence, Tuple
+from typing import Collection, Dict, Mapping, Optional, Sequence, Tuple
 
-from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from app.db.models import ScheduledExpense
 from app.mcp.categories import EXPENSE_LABELS, label
 from app.mcp.queries import budget_lines
-from app.mcp.queries.periods import UserContext, month_days
+from app.mcp.queries.periods import UserContext
+from app.mcp.queries.same_spending import payments_called, saved_payments
 from app.mcp.today_words import say_day, say_money
+from app.services.core.engine.counted_purchases import another_cost
 from app.services.core.engine.spending_schedule import (
     KIND_NOT_APPLICABLE,
     KIND_PLANNED,
@@ -35,7 +35,6 @@ from app.services.core.engine.spending_schedule import (
     purchase_dates,
 )
 from app.services.core.engine.user_budget_lines import is_user_line
-from app.services.monthly_obligations import MONTHLY, WEEKLY, due_dates_in_month
 from app.services.obligation_lines import is_bill_key
 from app.services.spending_patterns import Statement
 
@@ -44,12 +43,13 @@ NO_AMOUNT = "no_amount"  # one of MITA's lines it has no figure of its own for
 OWN_LINE_WITHOUT_AMOUNT = "own_line_without_amount"
 NO_PURCHASE_THIS_MONTH = "no_purchase_this_month"
 
-# The categories a person has one payment in: "Rent" is the saved payment kept
-# there whatever it is called ("Maple Apartments"). "Subscriptions" beside a
-# saved Netflix, or "Utilities" beside Electricity, may be another expense:
-# only a payment of the very same name is it, otherwise MITA asks.
-ONE_PAYMENT = frozenset({"rent", "mortgage"})
 CATEGORY_NAMES = frozenset(name.casefold() for name in EXPENSE_LABELS.values())
+
+THEN_AMOUNT = " Then preview the month with the answer (budget_lines)."
+THEN_WHICH = (
+    " Then preview the month with the answer in budget_lines: amount_is purchases, "
+    "or their amount with amount_is monthly_limit."
+)
 
 
 @dataclass(frozen=True)
@@ -116,14 +116,23 @@ class DescribedLine:
                 if self.purchases == 1
                 else f"{self.purchases} purchases in {month} at {price} make"
             )
-            ask = f"{buys} {total}. Ask once: is {total} right?"
-        then = " Then preview the month with the answer (budget_lines)."
-        if name.casefold() in CATEGORY_NAMES:
-            then += (
-                " If one of their saved regular payments is this money already, it "
-                "is budgeted there: leave this line out instead (remove_lines)."
-            )
-        return f"{lead}{ask}{then}"
+            ask = f"{buys} {total}. Ask once: "
+            if another_cost(self.pattern, self.month.year, self.month.month):
+                ask += (
+                    "should MITA count each month's own purchases this way, or is "
+                    "there a limit for every month?"
+                )
+                return f"{lead}{ask}{THEN_WHICH}{self._payment_hint()}"
+            ask += f"is {total} right?"
+        return f"{lead}{ask}{THEN_AMOUNT}{self._payment_hint()}"
+
+    def _payment_hint(self) -> str:
+        if label(self.line).casefold() not in CATEGORY_NAMES:
+            return ""
+        return (
+            " If one of their saved regular payments is this money already, it is "
+            "budgeted there: leave this line out instead (remove_lines)."
+        )
 
 
 def described_line(
@@ -192,65 +201,22 @@ def own_lines(
         }
     if not out:
         return OwnLines({}, {})
-    called = _payments(db, ctx, year, month)
+    saved = saved_payments(db, ctx, year, month)
     waiting, payments = {}, {}
     for line, said in out.items():
-        name = label(line).casefold()
-        if name in called:
+        name = label(line)
+        if found := payments_called(saved, name):
             payments[line] = tuple(
-                terms if payment.casefold() == name else f"{payment}, {terms}"
-                for payment, terms in called[name]
+                (
+                    payment.terms
+                    if payment.name.casefold() == name.casefold()
+                    else f"{payment.name}, {payment.terms}"
+                )
+                for payment in found
             )
         else:
             waiting[line] = said.pattern
     return OwnLines(waiting, payments)
-
-
-def _payments(
-    db: Session, ctx: UserContext, year: int, month: int
-) -> Dict[str, List[Tuple[str, str]]]:
-    """The saved payments a budget of the month holds, or names as first due
-    later, by what they are called — their name, and the category of those in
-    ``ONE_PAYMENT`` — each as (name, terms). One that is over, or a single one
-    of another month, is nothing the user described."""
-    rows = db.execute(
-        select(
-            ScheduledExpense.merchant,
-            ScheduledExpense.category,
-            ScheduledExpense.amount,
-            ScheduledExpense.scheduled_date,
-            ScheduledExpense.recurrence,
-            ScheduledExpense.day_of_month,
-            ScheduledExpense.origin,
-            ScheduledExpense.ends_on,
-        )
-        .where(
-            ScheduledExpense.user_id == ctx.user_id,
-            ScheduledExpense.deleted_at.is_(None),
-            ScheduledExpense.status == "pending",
-        )
-        .order_by(ScheduledExpense.scheduled_date, ScheduledExpense.id)
-    ).all()
-    _first, last = month_days(year, month)
-    found: Dict[str, List[Tuple[str, str]]] = {}
-    for merchant, category, amount, begins, recurrence, *rule in rows:
-        begins_later = recurrence in (MONTHLY, WEEKLY) and begins > last
-        if not begins_later and not due_dates_in_month(
-            begins, recurrence, year, month, *rule
-        ):
-            continue
-        name = (merchant or "").strip() or label(category)
-        terms = (
-            say_money(amount, ctx.currency)
-            + {MONTHLY: " a month", WEEKLY: " a week"}.get(recurrence, "")
-            + (f" from {say_day(begins)}" if begins_later else "")
-        )
-        called = {name.casefold()}
-        if category in ONE_PAYMENT:
-            called.add(label(category).casefold())
-        for one in called:
-            found.setdefault(one, []).append((name, terms))
-    return found
 
 
 def say_payments(payments: Mapping[str, Sequence[str]]) -> str:

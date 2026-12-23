@@ -132,22 +132,26 @@ async def person(
         "country": "US",
     }
     await call(m, token, "update_financial_profile", profile)
-    await call(
-        m,
-        token,
-        "add_recurring_expense",
-        {
-            "name": "Rent",
-            "amount": rent,
-            "category": "rent",
-            "recurrence": "monthly",
-            "day_of_month": 1,
-            "idempotency_key": key(),
-        },
-    )
+    if rent is not None:
+        await call(
+            m,
+            token,
+            "add_recurring_expense",
+            {
+                "name": "Rent",
+                "amount": rent,
+                "category": "rent",
+                "recurrence": "monthly",
+                "day_of_month": 1,
+                "idempotency_key": key(),
+            },
+        )
     if described:
         answers = [
-            {"topic": "regular_payments", "answer": "described"},
+            {
+                "topic": "regular_payments",
+                "answer": "none" if rent is None else "described",
+            },
             {"topic": "everyday_spending", "answer": "described"},
         ]
         await call(m, token, "update_financial_profile", {"setup_answers": answers})
@@ -308,31 +312,27 @@ async def test_a_monthly_amount_answers_the_question_too(mcp, seed):
 @pytest.mark.parametrize("price", ["5.00", None])
 async def test_one_name_is_one_coffee_never_two(mcp, seed, price):
     """Coffee described in one conversation; its amount sent in another as a
-    line of the user's own, without saying it is MITA's Coffee: never asked
-    for again, never budgeted twice in silence."""
+    line of the user's own, without saying it is MITA's Coffee: the same name
+    is the same coffee - never asked for again, never budgeted twice."""
     m, token, _ = await person(mcp, seed)
     words = dict(COFFEE, typical_amount=price)
     await call(m, token, "save_spending_patterns", {"patterns": [words]})
     own = {"label": "Coffee", "amount": "60.00"}
     draft = await preview(m, token, budget_lines=[own])
-    assert line_of(draft, "my:Coffee")["amount"] == "60.00"
-    assert draft["described_not_budgeted"] == []
-    [note] = [w for w in draft["warnings"] if "replaces ['coffee']" in w]
-    if price is None:
-        assert where_is(draft, "coffee") is None
-    else:
-        assert where_is(draft, "coffee") == ("budgeted", "115.00")
-        assert "budgeted twice" in note
+    one = await preview(m, token, budget_lines=[dict(own, replaces=["coffee"])])
+    for shown in (draft, one):
+        assert shown["described_not_budgeted"] == []
+        assert where_is(shown, "coffee") is None
+        line = line_of(shown, "my:Coffee")
+        assert (line["amount"], len(line["purchases"])) == ("60.00", 23)
+    joined = [w for w in draft["warnings"] if "has the name of MITA's Coffee" in w]
+    assert len(joined) == 1  # said when MITA joins them by the name alone
+    assert not any("has the name of MITA's" in w for w in one["warnings"])
     await save(m, token, draft)
     status = await call(m, token, "get_setup_status")
     assert not any("not in" in n for n in status["notes"]), status["notes"]
-    one = await preview(
-        m, token, month="2026-12", budget_lines=[dict(own, replaces=["coffee"])]
-    )
-    assert where_is(one, "coffee") is None
-    line = line_of(one, "my:Coffee")
-    assert (line["amount"], len(line["purchases"])) == ("60.00", 23)
-    assert not any("replaces ['coffee']" in w for w in one["warnings"])
+    again = await preview(m, token)
+    assert again["changes"] == [] and where_is(again, "coffee") is None
 
 
 async def test_a_bill_described_as_spending_is_the_saved_bill(mcp, seed):
@@ -960,8 +960,8 @@ async def test_a_coffee_habit_in_the_records_is_no_longer_dropped(mcp, seed, des
 
 
 async def test_the_next_month_counts_its_own_days(mcp, seed, connection):
-    """January 2027 has 21 working days: 105.00 in the reviewed budget. The
-    app's own month change carries December's money, on January's days."""
+    """January 2027 has 21 working days: 105.00 in the reviewed budget and in
+    the month the app opens by itself (test_purchases_month_to_month.py)."""
     from sqlalchemy.orm import Session
 
     from app.services.monthly_plan_service import ensure_month_plan, month_base_plan
@@ -993,6 +993,6 @@ async def test_the_next_month_counts_its_own_days(mcp, seed, connection):
 
     rows = await connection.run_sync(roll)
     coffee = {day: amount for (day, line), amount in rows.items() if line == "coffee"}
-    assert sum(coffee.values(), D(0)) == D("115.00")
+    assert sum(coffee.values(), D(0)) == D("105.00")
     assert len(coffee) == 21 and all(day.weekday() < 5 for day in coffee)
     assert sum(a for (_d, line), a in rows.items() if line == "flights") == D("180.00")

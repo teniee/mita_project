@@ -410,19 +410,21 @@ async def test_a_users_line_month_from_the_old_rule_shows_no_phantom_line(
 async def test_a_replacement_saved_for_one_month_never_rekeys_another(
     mcp, seed, connection
 ):
-    """Finding 2: November keeps MITA's Fuel beside the user's own "Fuel"
-    (no replaces); December's budget makes "Fuel" replace it. November's €70
+    """Finding 2: November keeps MITA's Fuel beside the user's own "Petrol"
+    (no replaces); December's budget makes "Petrol" replace it. November's €70
     of 'gas' stays on MITA's Fuel line — in the reads and at a later write
-    in November — because a line present in a month was not replaced there."""
+    in November — because a line present in a month was not replaced there.
+    (Called "Fuel" it would be MITA's Fuel line since 2.13.2.)"""
     from datetime import datetime as dt
 
+    petrol = {"label": "Petrol", "amount": "200.00"}
     user, m, token = await person(mcp, seed, income=1500)
     nov20 = mcp.at(dt(2026, 11, 20, 10, 0, tzinfo=timezone.utc))
     draft = await call(
         nov20,
         token,
         "preview_monthly_budget",
-        {"budget_lines": [{"label": "Fuel", "amount": "200.00"}]},
+        {"budget_lines": [petrol]},
     )
     await save(nov20, token, draft)
     await call(
@@ -440,14 +442,16 @@ async def test_a_replacement_saved_for_one_month_never_rekeys_another(
         await call(nov20, token, "get_budget_status", {"year": 2026, "month": 11})
     )
     assert before["transport gas"]["spent"] == "70.00"
-    assert before["my:Fuel"]["spent"] == "0.00"
+    assert before["my:Petrol"]["spent"] == "0.00"
     dec1 = mcp.at(dt(2026, 12, 1, 10, 0, tzinfo=timezone.utc))
-    await save(dec1, token, await call(dec1, token, "preview_monthly_budget", OWN_FUEL))
+    replacing = {"budget_lines": [dict(petrol, replaces=["transport gas"])]}
+    draft = await call(dec1, token, "preview_monthly_budget", replacing)
+    await save(dec1, token, draft)
     after = lines_of(
         await call(dec1, token, "get_budget_status", {"year": 2026, "month": 11})
     )
     assert after["transport gas"]["spent"] == "70.00"
-    assert after["my:Fuel"]["spent"] == "0.00"
+    assert after["my:Petrol"]["spent"] == "0.00"
     # a backdated write in November re-derives it the same way
     await call(
         dec1,
@@ -464,7 +468,7 @@ async def test_a_replacement_saved_for_one_month_never_rekeys_another(
     again = lines_of(
         await call(dec1, token, "get_budget_status", {"year": 2026, "month": 11})
     )
-    assert (again["transport gas"]["spent"], again["my:Fuel"]["spent"]) == (
+    assert (again["transport gas"]["spent"], again["my:Petrol"]["spent"]) == (
         "70.00",
         "0.00",
     )
