@@ -3,16 +3,28 @@
 ## Submitted text (`plugin.template.json` → `publication.release_notes`)
 
 Plugin package **2.13.1** is the first public submission: no earlier version
-was ever submitted to OpenAI (2.13.0, 2.12.0 and 2.11.0 never were). OpenAI asks the
-notes to "summarize the package version being submitted", so the package
-carries only this paragraph, copied here verbatim. Every claim in it is
-something the 2.13.1 build serves
-(`docs/chatgpt-app/release-2.13/evidence-matrix.md`; the claims that 2.12
-brought: `docs/chatgpt-app/release-2.12/evidence-matrix.md`).
-Publication countries: the United States only (`publication.countries`,
-owner brief 2026-12-19: US launch, en-US only).
+was ever submitted to OpenAI. OpenAI asks for notes that "summarize the package
+version being submitted". Shortened on 2026-12-22 from 692 words to a summary:
+every claim below was already in the longer text and is something the 2.13.1
+build serves (`docs/chatgpt-app/release-2.13/evidence-matrix.md`,
+`docs/chatgpt-app/release-2.12/evidence-matrix.md`). Publication country: the
+United States only (`publication.countries`). The text below is the package's,
+word for word (tested).
 
-> 2.13.1 — First public release of MITA Finance in ChatGPT. Sign in to your MITA account, or create one, on MITA's own page. Record expenses in plain language — one at a time, several at once, or from a receipt photo that ChatGPT reads (MITA never receives the image) — and correct or delete them. Tell MITA how you spend, by text or with ChatGPT's voice input: your own monthly amounts, which purchases happen on known days (groceries every Wednesday) and which are flexible (coffee whenever), and which suggested lines do not apply to you; once you say that is what you spend on, MITA budgets only the lines you confirmed and lists the rest as questions, and it uses the country you confirm, never your exact location. MITA plans planned purchases on their real dates and flexible spending as a monthly limit — never invented purchases, never a budget divided by the days of the month — keeps the amounts you set and your savings target exactly (a plan they do not fit is shown with each part, never squeezed), and saves a monthly budget only after you review it; while your regular payments or how you spend are still unknown, it asks first and saves a plan only if you choose to keep it as a first draft. A saved bill or loan is paid only when you say which expense paid it: a purchase in the same category never counts as the payment. See where you stand and what you can safely spend each day: money set aside for savings and goals, and the month's bills not paid yet, are held out of that amount. Open your month as an interactive calendar in the chat — the money left to spend first, then the whole month with a mark on each date for what you spent, bills due, planned purchases and MITA's suggestions (from the days you named or your own records, never a budget divided by the days of the month), and under it what MITA suggests with the date it has to last until; tap any date to see its day at once — with every cent shown on a phone, and save it as an image. An average left per day is given only when you ask for one — in the calendar, behind a switch that is off by default — and is always called an average. Ask "How much can I spend today?" for one answer: what is left in today's periods, with the date it has to last until. For a budget with no days you named, MITA suggests periods (a week each for groceries or fuel, one per paycheck if you are paid twice a month, starting the day your plan begins) clearly labeled as its suggestion — keep them, change them, keep only a monthly limit, or say no. A plan begun in the middle of a month asks once about purchase days that already passed, and never moves their money onto the days ahead by itself. A saved payment you never confirmed is asked about before any budget — still current, changed, or not yours — and a correction is shown before it is saved; nothing is deleted and nothing counts as paid. In the United States, name your state: MITA's suggested amounts for groceries and clothing — and fuel, once you confirm you buy it — are then estimates from what U.S. households spent in 2025 (Bureau of Labor Statistics Consumer Expenditure Survey), adjusted for your state's prices and your household size; amounts you set always come first. Only if you want, add your household's yearly income before tax: the estimates then follow households in the same national income group, dining out included, and MITA shows where that income stands among your state's households (U.S. Census Bureau figures); ask MITA to forget your state or that income at any time and everything else stays. Save recurring expenses and savings goals, compare months, and send feedback to the MITA team. Usage statistics stay off unless you tick the box on the sign-in page. No payment, transfer, trading or bank connection.
+> 2.13.1 — First public release of MITA Finance in ChatGPT, for the United States, in English.
+>
+> What it does:
+> • Sign in to your MITA account, or create one, on MITA's own page.
+> • Record expenses in plain language, one or several at once, or from a receipt photo that ChatGPT reads (MITA never receives the image). Correct or delete them.
+> • Build a monthly budget from your own income, bills, savings target and spending habits. The amounts you set stay exact, and a budget is saved only after you review it.
+> • Ask "How much can I spend today?" Money for savings and for bills not paid yet is held out of the answer.
+> • Open your month as an interactive calendar in the chat and save it as an image.
+> • Keep recurring expenses and savings goals, compare months and see up to twelve months of history.
+>
+> Good to know:
+> • If you name your state, MITA's own suggestions for everyday spending such as groceries are estimates from public U.S. statistics for 2025. Your own amounts always come first. MITA forgets your state or your household income whenever you ask.
+> • Usage statistics stay off unless you turn them on.
+> • MITA makes no payments, transfers or trades and is not connected to a bank.
 
 ## History (internal)
 

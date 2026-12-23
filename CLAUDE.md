@@ -2333,6 +2333,8 @@ Rules:
   extension, so the validator strips it before the schema check. The
   listing never mentions pricing, trials or Premium, and never promises
   records "in the MITA app" while the app is not in the stores (tested).
+  Release notes are a summary (at most 250 words, tested) and stand word for
+  word in `docs/chatgpt-app/review/release-notes.md`.
   `tests_mcp/golden_prompts.json` (en/ru/bg,
   reviewer-authored, never from real users) must cover every published tool;
   its `description_mentions` pin trigger phrases in tool descriptions.
@@ -2439,9 +2441,20 @@ Rules:
 - **Deploy/package.** MCP image `deploy/mcp/Dockerfile`, Railway config
   `deploy/mcp/railway.json` (set as the `mita-mcp` service's config file).
   Plugin ZIP: `scripts/mcp/build_plugin.py --check` (CI) / `--release`
-  (refuses placeholders, example hosts and `mita.finance`). The review
-  seeder `scripts/mcp/seed_review_account.py` goes through `_target_guard`
-  and never writes to production. CI job `mcp-ci` runs all of it.
+  (refuses placeholders, example hosts and `mita.finance`). The seeder
+  `scripts/mcp/seed_review_account.py` fills a demo of the app's API, goes
+  through `_target_guard` and never writes to production; it is not OpenAI's
+  review account (next rule). CI job `mcp-ci` runs all of it.
+- **What OpenAI's reviewers see is played by a test**
+  (`tests_mcp/test_review_account.py`). It reads the account from
+  `docs/chatgpt-app/review/review-account.md`, enters it through the tools,
+  plays the five positive cases of the package and compares every figure on the
+  pages, the months that follow and the words the calendar shows. A prompt or a
+  figure changes in one place and the test names the others: the package's
+  template, `positive-test-cases.md`, `demo-script.md`. The account is entered
+  by hand in ChatGPT, on production, and has to be kept current: its page says
+  what to do on the 1st of a month. The guide to the submission:
+  `docs/release/openai-submission.md`.
 - **`requirements-mcp.lock` is the image's whole closure**, installed with
   `pip install --no-deps`, and CI's `pip-audit` of it gates every later MCP
   step (security gate, suite, image, container e2e). A new advisory turns

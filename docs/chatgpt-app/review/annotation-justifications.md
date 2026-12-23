@@ -1,12 +1,11 @@
 # Tool annotation justifications (MCP 2.13.1: the same 30 tools and values as 2.12.0)
 
 OpenAI's guidelines say annotation justifications are no longer required,
-while the submission-error list still has `justification_required`, and since
-2026-11 lists "a justification for each value on every MCP tool" among the
-final-submission checks (re-read 2026-11-17; release checklist G3-34, G3-36).
-Re-diffed against `tests_mcp/test_tool_contract.EXPECTED` on 2026-11-17. If the portal asks, paste the text
-below. The values are the server's own (`tests_mcp/test_tool_contract.EXPECTED`);
-a justification never overrides them (developers.openai.com/plugins/deploy/app-review).
+while the submission-error list still has `justification_required` (both read
+again on 2026-12-22). If the portal asks, paste the text below. The values are
+the server's own (`tests_mcp/test_tool_contract.EXPECTED`; compared on
+2026-12-23: 30 tools, every value the same); a justification never overrides
+them (developers.openai.com/plugins/deploy/app-review).
 
 Facts that hold for every tool:
 

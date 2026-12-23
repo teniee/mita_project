@@ -90,6 +90,8 @@ FORBIDDEN_HOSTS = re.compile(r"(^|\.)(example\.(invalid|com|org|test)|mita\.fina
 
 MAX_IMAGE_BYTES = 5 * 1024 * 1024
 MAX_LISTING_URL = 1024
+MAX_PACKAGE_URL = 2048
+MAX_KEYWORDS = 25
 # The dashboard's categories (submission-errors: plugin_category_unknown).
 CATEGORIES = (
     "Productivity",
@@ -112,6 +114,7 @@ SCREENSHOT_HEIGHTS = (400, 860)
 # Never in a package: reviewer access goes into the dashboard's form.
 FORBIDDEN_REVIEW_KEYS = ("test_credentials", "reviewer_instructions")
 HEX_COLOUR = re.compile(r"^#[0-9A-Fa-f]{6}$")
+PACKAGE_NAME = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$")
 
 
 class PluginError(Exception):
@@ -281,6 +284,47 @@ def _one_line(value: str) -> bool:
     )
 
 
+def _supported(value: str) -> bool:
+    """OpenAI's "supported text": line breaks allowed, no other control
+    character and no invisible formatting character."""
+    return bool(value.strip()) and not any(
+        unicodedata.category(ch) in ("Cc", "Cf", "Zl", "Zp")
+        for ch in value.replace("\n", "")
+    )
+
+
+def _https(value: str, limit: int) -> bool:
+    url = urlparse(value)
+    return (
+        url.scheme == "https"
+        and bool(url.hostname)
+        and "@" not in url.netloc
+        and len(value) <= limit
+    )
+
+
+def check_package_fields(plugin: dict) -> None:
+    """The fields outside ``interface`` (submission-errors, "Plugin manifest
+    errors"; the keyword limit is in "Submit plugins")."""
+    if not PACKAGE_NAME.fullmatch(plugin.get("name", "")):
+        raise PluginError("name must be 1..64 letters, digits, _ or -")
+    author = plugin.get("author") or {}
+    for key, limit in (("name", 120), ("email", 320)):
+        value = author.get(key, "")
+        if len(value) > limit or not (_one_line(value) and _supported(value)):
+            raise PluginError(f"author.{key} must be one line of 1..{limit} characters")
+    for key, value in (
+        ("author.url", author.get("url", "")),
+        ("homepage", plugin.get("homepage", "")),
+    ):
+        if not _https(value, MAX_PACKAGE_URL):
+            raise PluginError(
+                f"{key} must be https and <= {MAX_PACKAGE_URL} characters"
+            )
+    if len(plugin.get("keywords", [])) > MAX_KEYWORDS:
+        raise PluginError(f"at most {MAX_KEYWORDS} keywords")
+
+
 def _prompt_key(prompt: str) -> str:
     return " ".join(unicodedata.normalize("NFKC", prompt).split()).casefold()
 
@@ -386,6 +430,7 @@ def validate(plugin: dict, mcp: dict, tools: List[str]) -> None:
 
     if not re.fullmatch(r"\d+\.\d+\.\d+", plugin.get("version", "")):
         raise PluginError("version must be semantic (x.y.z)")
+    check_package_fields(plugin)
     if not plugin.get("description") or len(plugin["description"]) > 1024:
         raise PluginError("description must be 1..1024 characters")
     ext = plugin["extensions"]["com.openai"]
@@ -432,8 +477,7 @@ def validate(plugin: dict, mcp: dict, tools: List[str]) -> None:
         if len(f"{plugin['name']}:{skill.parent.name}") > 64:
             raise PluginError("plugin and skill name together must be <= 64 chars")
     for key in ("websiteURL", "supportURL", "privacyPolicyURL", "termsOfServiceURL"):
-        value = ui.get(key, "")
-        if urlparse(value).scheme != "https" or len(value) > MAX_LISTING_URL:
+        if not _https(ui.get(key, ""), MAX_LISTING_URL):
             raise PluginError(
                 f"interface.{key} must be https and <= {MAX_LISTING_URL} characters"
             )
@@ -447,6 +491,13 @@ def validate(plugin: dict, mcp: dict, tools: List[str]) -> None:
         raise PluginError("review.demo_recording_url must be an https URL")
     if not ext.get("publication", {}).get("release_notes", "").strip():
         raise PluginError("publication.release_notes is required for MCP review")
+    for where, text in (
+        ("description", plugin["description"]),
+        ("interface.longDescription", ui["longDescription"]),
+        ("publication.release_notes", ext["publication"]["release_notes"]),
+    ):
+        if not _supported(text):
+            raise PluginError(f"{where} holds a character OpenAI does not support")
     positive = review["test_cases"]["positive"]
     negative = review["test_cases"]["negative"]
     if len(positive) != 5 or len(negative) != 3:
