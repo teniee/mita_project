@@ -10,7 +10,7 @@ the engine since 2.11.0, the cause of the second in the calendar since 2.7.0
 | Branch | `fix/stated-spending-never-lost`, **local, not pushed**, on top of `ca39a8b5` (PR #294, whose code is the tested 2.13.1, `21a5a7eb`) |
 | Database | No migration. Schema 0047 as before |
 | Tools | The same 30. New: `described_not_budgeted` in the preview, the kind `unplanned` in the calendar, MITA's Coffee and Flights in `budget_line` |
-| Checks | On a Mac only (section 4). GitHub has not run this branch |
+| Checks | On a Mac only (section 4), on commit `6660f536`; after it only documents changed. GitHub has not run this branch |
 | Staging, ChatGPT | **Still 2.13.1, with both errors** |
 
 ## 1. A described expense disappeared
@@ -121,8 +121,10 @@ On a Mac, with made-up people.
 | 59 names for a line of one's own, each bought in four ways, 236 previews | 184 without a word | None |
 | All tests of the ChatGPT service, 1,399 | | All pass, none skipped |
 | The calendar drawn in Chromium and WebKit, with the accessibility check | | 28 of 28 |
+| A real server on the same Mac, connected with the restricted database role | | The release check 234 steps, the long conversation 86, the calendar 90, the answers and expenses of section 1 another 73: none failed. No error and nothing a person typed in its log |
 | All tests of the app's server in one run, 1,412 | The same two fail | 1,410 pass. Two compare the libraries of this Mac with the pinned ones |
 | The app's own onboarding, 69,984 answers | | The same as 2.13.1, byte for byte |
+| The website's sample month, played again | | The same figures |
 | Style, security scan, OpenAI package | | Clean, valid |
 
 The names were every category MITA knows, saved payments, payments that are

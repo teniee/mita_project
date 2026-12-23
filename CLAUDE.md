@@ -2231,7 +2231,8 @@ Rules:
   `docs/chatgpt-app/release-2.13.2/`).** Local branch
   `fix/stated-spending-never-lost`, on top of the tested code of `21a5a7eb`:
   not pushed, so no CI on GitHub, and not on staging, which still runs 2.13.1
-  with both defects. Rules:
+  with both defects. Tested on a Mac at `6660f536` (results: section 4 there);
+  after it only documents changed. Rules:
   - **Evidence reaches every MITA line** (`budget_logic`, `ENGINE_BUCKETS`).
     Until 2.13.1 only a line that already had a share took it, so an amount
     for coffee or flights (`LINES_WITHOUT_SHARE`) was lost on every schedule
