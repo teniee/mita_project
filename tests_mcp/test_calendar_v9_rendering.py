@@ -819,6 +819,130 @@ async def test_short_money_and_urgent_bills_stay_above_the_month(mcp, seed):
     )
 
 
+# --- spending the budget has no line for (2.13.2) ---------------------------------------------
+
+OLD_LAYOUT = "laid out before MITA asked"
+LINES = """() => [...document.querySelectorAll('.breakdown .line')].map(n => ({
+  name: n.querySelector('.nm').textContent.trim(), amount: n.querySelector('.val').textContent.trim(),
+  meta: n.querySelector('.meta').textContent.trim(), over: n.querySelector('.meta').classList.contains('over'),
+  said: n.getAttribute('aria-label') || ''}))"""
+
+
+def _drawn_line(host, name: str) -> dict:
+    (line,) = [x for x in host.frame.evaluate(LINES) if x["name"] == name]
+    return line
+
+
+async def test_an_unplanned_expense_is_drawn_as_that(mcp, seed):
+    """A flat tire, $60.00 of Transport on Dec 14 in a budget with no
+    Transport line. The card says what was spent and where the money came
+    from; it called the budget of December 1 an old one until 2.13.2."""
+    harness = _harness()
+    weekly = {"kind": "planned", "frequency": "weekly"}
+    _user, m, token = await december(
+        mcp,
+        seed,
+        14,
+        lines=(("Yoga", "100.00", []),),
+        patterns=[
+            {
+                "line": "groceries",
+                "weekdays": ["saturday"],
+                "typical_amount": "110.00",
+                **weekly,
+            },
+            {
+                "line": "dining out",
+                "weekdays": ["friday"],
+                "typical_amount": "70.00",
+                **weekly,
+            },
+        ],
+    )
+    await spend(
+        m,
+        token,
+        "2026-12-14",
+        "60.00",
+        category="transportation",
+        merchant="Tire shop",
+    )
+    bridge, result = await shown(m, token)
+    month = month_of(result)
+    (line,) = [c for c in month["categories"] if c["category_label"] == "Transport"]
+    assert (line["spending_type"], line["planned"]) == ("unplanned", "60.00")
+    words = "not in the plan, $60.00 covered from other budgets"
+
+    def look(host, width: int, where: str) -> None:
+        assert OLD_LAYOUT not in page_text(host), where
+        assert text_of(host, "#today-legacy") == "", where
+        assert "Transport" not in unfolded(host, "#today-suggestions"), where
+        host.frame.click("#mday-2026-12-14")
+        host.settle(200)
+        found = host.frame.evaluate(DAY)
+        assert dict(found["sections"])["Recorded spending"] == [
+            ["Transport", "$60.00", ""]
+        ], (where, found)
+        fits(harness, host, where)
+        keep(host, f"v9-unplanned-{where.replace(' ', '-')}", full=True)
+        accessible(host, where)
+        open_full(host)
+        assert OLD_LAYOUT not in page_text(host), where
+        assert "dates ahead show what is scheduled" in text_of(host, "#grid-caption")
+        drawn = _drawn_line(host, "Transport")
+        assert (drawn["amount"], drawn["meta"], drawn["over"]) == (
+            "$60.00 / $60.00",
+            words,
+            False,
+        ), (where, drawn)
+        assert drawn["said"] == (
+            f"Transport: spent $60.00, {words}. Filter the calendar."
+        ), where
+        host.frame.click("#line-transportation")
+        host.settle(250)
+        banner = text_of(host, "#filter-banner")
+        assert f"spent $60.00 this month · {words}" in banner, (where, banner)
+        assert "left" not in banner, (where, banner)
+        fits(harness, host, where + ", its line")
+        keep(host, f"v9-unplanned-line-{where.replace(' ', '-')}", full=True)
+        accessible(host, where + ", its line")
+
+    await asyncio.to_thread(
+        each, harness, bridge, result, look, widths=(320, 390, 1280), themes=("light",)
+    )
+
+
+async def test_a_month_that_really_is_old_still_says_so(mcp, seed):
+    """October 2026 as the app laid it out before 2.7.0, with an expense it
+    has no line for: the note names its own lines, the caption its old plan."""
+    from tests_mcp import test_money_consistency as old
+
+    harness = _harness()
+    user = await old.base_month(seed)
+    m = mcp.at(old.NOW)
+    token = m.token(user)
+    await old.spend(m, token, 19, "15.00", "transportation")
+    bridge, result = await shown(m, token)
+
+    def look(host, width: int, where: str) -> None:
+        note = text_of(host, "#today-legacy")
+        assert note.startswith("Groceries and Dining out: this month was laid out"), (
+            where,
+            note,
+        )
+        assert "Transport" not in note, where
+        fits(harness, host, where)
+        open_full(host)
+        assert "dates ahead show MITA’s plan" in text_of(host, "#grid-caption"), where
+        assert _drawn_line(host, "Transport")["meta"].startswith("not in the plan")
+        fits(harness, host, where + ", open")
+        keep(host, f"v9-old-month-{where.replace(' ', '-')}", full=True)
+
+    await asyncio.to_thread(
+        each, harness, bridge, result, look, widths=(320, 1280), themes=("light",)
+    )
+
+
 # --- no plan, a new account, a month that does not load ---------------------------------------
 
 

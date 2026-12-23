@@ -1,4 +1,5 @@
-"""The user's own budget lines (F-11): what ChatGPT can refer to by name.
+"""The budget lines ChatGPT can refer to by name: the user's own (F-11) and,
+for recording an expense, MITA's (``recorded_under``, 2.13.2).
 
 A line is ``"my:<label>"`` in the plan and the ledger
 (``app/services/core/engine/user_budget_lines.py``); ``mcp_budget_lines``
@@ -10,13 +11,14 @@ matched case-insensitively against the user's existing lines, so "fuel" and
 from __future__ import annotations
 
 from dataclasses import dataclass
+from datetime import date, datetime
 from typing import Dict, Iterable, Optional, Set, Tuple
 
 from sqlalchemy import func, or_, select
 from sqlalchemy.orm import Session
 
 from app.db.models import McpBudgetLine, Transaction
-from app.mcp.categories import EXPENSE_LABELS
+from app.mcp.categories import EXPENSE_LABELS, PLAN_LABELS
 from app.mcp.errors import ValidationError
 from app.mcp.queries.periods import UserContext
 from app.services.core.engine.user_budget_lines import (
@@ -26,7 +28,11 @@ from app.services.core.engine.user_budget_lines import (
     label_of,
     line_key,
 )
-from app.services.expense_lines import PAIRED_PLAN_LINE, mita_line_of
+from app.services.expense_lines import PAIRED_PLAN_LINE, line_map, mita_line_of
+from app.services.monthly_plan_service import month_base_plan
+
+# The category that stands for one of MITA's lines, where there is one.
+CATEGORY_OF_LINE = {line: category for category, line in PAIRED_PLAN_LINE.items()}
 
 
 def stored_lines(db: Session, ctx: UserContext) -> Dict[str, Tuple[str, ...]]:
@@ -40,6 +46,17 @@ def stored_lines(db: Session, ctx: UserContext) -> Dict[str, Tuple[str, ...]]:
         key: tuple(code for code in (replaces or []) if code in ENGINE_BUCKETS)
         for key, replaces in rows
     }
+
+
+def changed_at(db: Session, ctx: UserContext) -> Dict[str, datetime]:
+    """``{line key: when}`` for every line the user ever set an amount for:
+    when it was saved, or — once they took it out of a plan — taken out."""
+    rows = db.execute(
+        select(McpBudgetLine.line_key, McpBudgetLine.updated_at).where(
+            McpBudgetLine.user_id == ctx.user_id
+        )
+    ).all()
+    return {key: at for key, at in rows}
 
 
 def key_for(name: str, known: Iterable[str]) -> str:
@@ -64,6 +81,42 @@ def existing_key(db: Session, ctx: UserContext, name: str) -> Optional[str]:
     lines = stored_lines(db, ctx)
     key = key_for(name, lines)
     return key if key in lines else None
+
+
+def recorded_under(
+    db: Session, ctx: UserContext, name: str, day: date
+) -> Optional[str]:
+    """The category an expense on the budget line called ``name`` is stored
+    under, or None when there is no such line:
+
+    * a line of the user's own: its key, in any month (F-11);
+    * one of MITA's lines, by name or code, that the budget of ``day``'s month
+      has: the category that stands for it (``gas`` for Fuel), or its own code
+      where none does. Coffee and Flights are such lines: once the user's
+      words put them in the budget, what they buy must be able to count on
+      them (2.13.2). One the user's own line takes the place of is that line.
+    """
+    own = existing_key(db, ctx, name)
+    if own is not None:
+        return own
+    folded = " ".join(str(name or "").split()).casefold()
+    code = next(
+        (
+            code
+            for code in sorted(ENGINE_BUCKETS)
+            if folded in (code.casefold(), PLAN_LABELS[code].casefold())
+        ),
+        None,
+    )
+    if code is None:
+        return None
+    lines = {
+        line for _day, line in month_base_plan(db, ctx.user_id, day.year, day.month)
+    }
+    line = line_map(lines, stored_lines(db, ctx)).line_of(code)
+    if line not in lines:
+        return None
+    return line if is_user_line(line) else CATEGORY_OF_LINE.get(line, line)
 
 
 @dataclass(frozen=True)

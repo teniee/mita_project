@@ -46,7 +46,7 @@ DEVELOPER_NAME="<the verified name>" CATEGORY=Finance \
 DEMO_RECORDING_URL=<the video> python scripts/mcp/build_plugin.py --release
 ```
 
-It writes `dist/plugin/mita-finance-2.13.1.zip`: 7 files, about 18 KB. It
+It writes `dist/plugin/mita-finance-2.13.2.zip`: 7 files, about 18 KB. It
 refuses to build when a value is missing, a placeholder or a test address is
 left, a text is too long, or a tool, a case or an icon does not fit OpenAI's
 rules. On 2026-12-23 a trial package with the addresses above was built and
@@ -135,7 +135,7 @@ sections 3, 4 and 6.
 | Permissions shown, and only the needed ones (4.4) | MITA's page lists them before the person agrees | – |
 | Location only roughly, from the system (6.4) | ChatGPT's hint is reduced to a country, offered as a question and never stored | – |
 | No payments, transfers or trades (5.2) | No tool does any of them; a negative case shows it | – |
-| Nothing digital sold, no plans or upgrades shown (5.1) | MITA in ChatGPT is free and names no plan. The paid plan of the app is on the website only | Keep it so |
+| Nothing digital sold, no plans or upgrades shown (5.1) | MITA in ChatGPT sells nothing and names no price or plan. What MITA will cost is not decided (the owner, 2026-12-23), so neither the listing nor the website promises that it is free | Keep it so |
 | Suitable for ages 13–17 (3.2) | The drafts say 18+ | **Owner:** [the 13+ option](age-13-plus.md) |
 | A way to reach a person (2.2) | `/support` and its mailbox | The mailboxes work (the owner, 2026-12-23); the page itself is a draft |
 

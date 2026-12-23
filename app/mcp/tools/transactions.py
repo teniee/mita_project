@@ -56,11 +56,18 @@ from app.services.core.engine.user_budget_lines import MAX_LABEL_CHARS
 MAX_BATCH = 25
 
 BUDGET_LINE_HELP = (
-    "One of the user's own budget lines (a line of theirs with source set_by_you "
-    "and category 'my:<label>' in get_budget_status or the budget preview), by "
-    "its id ('my:Cigarettes') or its name: the expense counts against that line. "
-    "Send it instead of category when the expense belongs to such a line."
+    "The budget line this expense counts against, by its id or name, when no "
+    "category is that line: one of the user's own (source set_by_you and category "
+    "'my:<label>' in get_budget_status or the budget preview: 'my:Cigarettes' or "
+    "'Cigarettes'), or MITA's Coffee or Flights when the month's budget has it. "
+    "Send it instead of category."
 )
+# Categories an expense on one of these two MITA lines may be recorded under
+# by mistake: none stands for the line itself.
+COULD_BE_ON = {
+    "coffee": ("dining", "food", "groceries"),
+    "flights": ("travel", "transportation"),
+}
 
 BudgetLine = Annotated[
     Optional[str],
@@ -165,7 +172,9 @@ ADD_DESCRIPTION = (
     "receives the image. The result includes a `ref` to correct the expense with "
     "update_transaction. If the user has their own budget line for this spending "
     "(e.g. their 'Cigarettes' line), record it with budget_line instead of "
-    "category so it counts against that line. If the user says it paid one of "
+    "category so it counts against that line; the same for a coffee or a flight "
+    "when the month's budget has MITA's Coffee or Flights line. If the user says "
+    "it paid one of "
     "their saved regular payments ('I paid the car loan'), pass that payment's "
     "obligation_ref: only then is the bill paid in MITA — spending in the same "
     "category (a car part) never pays it. " + NO_MONEY_MOVEMENT
@@ -182,7 +191,8 @@ ADD_MANY_DESCRIPTION = (
     "medicine (healthcare). MITA has no alcohol or tobacco category: drinks bought "
     "in a shop count as groceries unless the user picks another category; an item "
     "that belongs to one of the user's own budget lines (e.g. their 'Cigarettes' "
-    "line) takes budget_line instead of category, and an item that paid one of "
+    "line), or to MITA's Coffee or Flights line when the month's budget has it, "
+    "takes budget_line instead of category, and an item that paid one of "
     "their saved regular payments takes its obligation_ref. " + NO_MONEY_MOVEMENT
 )
 
@@ -190,7 +200,8 @@ UPDATE_DESCRIPTION = (
     "Correct one recorded expense the user says is wrong — amount, category, date or "
     "merchant — identified by its `ref`. Changes only the fields sent and overwrites "
     "their previous values; the month's budget plan is recalculated. To move it to "
-    "one of the user's own budget lines, send budget_line instead of category. "
+    "one of the user's own budget lines (or MITA's Coffee or Flights line), send "
+    "budget_line instead of category. "
     "When the user says an expense already recorded paid one of their saved "
     "regular payments, send that payment's obligation_ref (an empty string "
     "removes such a link). Confirm which expense the user means first (use "
@@ -243,16 +254,43 @@ def check_target(category, budget_line, obligation_ref, due) -> None:
         raise ValueError(LINE_OR_CATEGORY)
 
 
-def _line_key(session, user_ctx, name: str) -> str:
-    """The key of the user's budget line called ``name`` (F-11)."""
-    key = budget_lines.existing_key(session, user_ctx, name)
+def _line_key(session, user_ctx, name: str, day: Optional[date]) -> str:
+    """What an expense on the budget line called ``name`` is stored under
+    (``budget_lines.recorded_under``)."""
+    # a future date is refused where the expense is built
+    day = min(day or user_ctx.today, user_ctx.today)
+    key = budget_lines.recorded_under(session, user_ctx, name, day)
     if key is None:
         raise ValidationError(
-            f"The user has no budget line called '{name}'. Their lines are in "
-            "get_budget_status (source set_by_you); a new one is set with "
-            "preview_monthly_budget."
+            f"The user has no budget line called '{name}', and the budget of "
+            f"{day.year:04d}-{day.month:02d} has none of MITA's by that name. The "
+            "lines are in get_budget_status; a new one is set with "
+            "preview_monthly_budget. Otherwise record the expense by category."
         )
     return key
+
+
+def _own_line_notes(session, user_ctx, rows, items) -> List[str]:
+    """What to say about an expense recorded by a category that could belong on
+    a Coffee or Flights line of its month's budget. MITA never moves it."""
+    notes = []
+    for line, categories in COULD_BE_ON.items():
+        if any(
+            item.budget_line is None
+            and row.category in categories
+            and budget_lines.recorded_under(
+                session, user_ctx, line, writes.local_day(user_ctx, row)
+            )
+            == line
+            for row, item in zip(rows, items)
+        ):
+            name = category_label(line)
+            notes.append(
+                f"The month's budget has a line of its own for {name}. If one of "
+                "these expenses belongs there, move it: update_transaction with "
+                f"budget_line '{line}'."
+            )
+    return notes
 
 
 def _filter_digest(start, end, category, merchant) -> bytes:
@@ -466,7 +504,7 @@ def register(server: MCPServer, runtime: McpRuntime) -> None:
                         payments.require_category(obligation, item.category)
                         if obligation is not None
                         else (
-                            _line_key(s, user_ctx, item.budget_line)
+                            _line_key(s, user_ctx, item.budget_line, item.date)
                             if item.budget_line is not None
                             else item.category
                         )
@@ -601,6 +639,7 @@ def register(server: MCPServer, runtime: McpRuntime) -> None:
                         "else the user says belongs there, move it with "
                         "update_transaction."
                     )
+                notes.extend(_own_line_notes(s, user_ctx, rows, items))
             total = sum((Decimal(str(r.amount)) for r in rows), Decimal("0.00"))
             return TransactionsRecordedOut(
                 status=status,
@@ -785,7 +824,16 @@ def register(server: MCPServer, runtime: McpRuntime) -> None:
                 before_paid = _paid_of(s, user_ctx, row)
                 before = _recorded(keys, user_ctx, row, before_paid)
                 new_category = (
-                    _line_key(s, user_ctx, budget_line)
+                    _line_key(
+                        s,
+                        user_ctx,
+                        budget_line,
+                        (
+                            writes.resolve_day(user_ctx, date)
+                            if date
+                            else writes.local_day(user_ctx, row)
+                        ),
+                    )
                     if budget_line is not None
                     else category
                 )

@@ -5,8 +5,8 @@ one message to Claude. "1–18 ok" is a possible answer** wherever there is a
 proposal. Not here: this repository is public. And never a password or a key,
 in either place.
 
-**Answered on 2026-12-23: 2, 4, 17 and the first half of 16.** Open: 1, 3, 5 to
-15, 18, and the check in the real ChatGPT.
+**Answered on 2026-12-23: 2, 4, 17, the first half of 16, and the price in 10.**
+Open: 1, 3, 5 to 15, 18, and the check in the real ChatGPT.
 
 ## Company, mail, website
 
@@ -26,7 +26,7 @@ in either place.
 | 7 | The law that applies, and the limit of our liability | Bulgarian law, and consumers keep the protection of their own. What the person paid in the 12 months before, or $100 if that is more |
 | 8 | How long everything is kept | The column "Proposed" in [data-retention.md](data-retention.md). After your yes: one daily job that deletes what is too old |
 | 9 | Information of people in the EU goes to servers in the US. Which agreements on data processing are signed: with Railway, IONOS (mail) and Cloudflare (website)? (Before the app launches also Google and OpenAI) | Sign them. The policy then names their standard contractual clauses |
-| 10 | Can we keep these promises? MITA in ChatGPT is free. The app gets a free version and an optional paid plan. The waitlist hears first, and its addresses are used for nothing else. 30 days' notice before an important change or the end of MITA. A copy of one's data within a month. No action against people who report a security problem in good faith | Yes to all |
+| 10 | Can we keep these promises? The waitlist costs nothing (**answered:** what MITA itself will cost is not decided, so nothing promises that MITA in ChatGPT is free or names a plan of the app). The waitlist hears first, and its addresses are used for nothing else. 30 days' notice before an important change or the end of MITA. A copy of one's data within a month. No action against people who report a security problem in good faith | Yes to all |
 
 ## Production (look them up, change nothing yet)
 
@@ -42,7 +42,7 @@ in either place.
 
 | # | Question | Proposal |
 |---|---|---|
-| 16 | May Claude put the final build on staging (no database step), and will you then play [the check in the real ChatGPT](../chatgpt-app/release-2.13.1/owner-steps.md), on the web and on the iPhone? | **First half done:** staging runs it since 2026-12-23 08:03 UTC. **The check is yours** |
+| 16 | May Claude put the final build on staging (no database step), and will you then play [the check in the real ChatGPT](../chatgpt-app/release-2.13.1/owner-steps.md), on the web and on the iPhone? | **First half done for 2.13.1**, on staging since 2026-12-23 08:03 UTC. 2.13.2 corrects two errors in the money ([README.md](README.md)) and needs your yes once more: push it into #294, then staging. **After that the check is yours** |
 | 17 | On platform.openai.com: is the organisation verified as YAKOVLEV LTD, and does its project keep data globally (not in the EU)? | **Answered:** verified, and the project is global. One look is left: is the verified name YAKOVLEV LTD? The listing, the policy and the terms must name the same publisher |
 
 ## Later, before the app itself launches

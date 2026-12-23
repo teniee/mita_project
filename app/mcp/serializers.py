@@ -272,8 +272,8 @@ def financial_summary_out(
     )
 
 
-def _category_state(planned: Decimal, spent: Decimal) -> str:
-    if planned > 0:
+def _category_state(planned: Decimal, spent: Decimal, budgeted: bool = True) -> str:
+    if planned > 0 and budgeted:
         return "over_budget" if spent > planned else "within_budget"
     return "unplanned_spending" if spent > 0 else "not_started"
 
@@ -317,8 +317,14 @@ def budget_status_out(ctx: UserContext, status: BudgetStatus) -> BudgetStatusOut
                 planned=planned_money(c.planned),
                 spent=money(c.spent),
                 remaining=planned_money(c.remaining),
-                percent_used=percent(c.spent, c.planned) if c.planned > 0 else None,
-                state=_category_state(c.planned, c.spent),  # type: ignore[arg-type]
+                percent_used=(
+                    percent(c.spent, c.planned)
+                    if c.planned > 0 and c.budgeted
+                    else None
+                ),
+                state=_category_state(  # type: ignore[arg-type]
+                    c.planned, c.spent, c.budgeted
+                ),
                 source=c.source,  # type: ignore[arg-type]
             )
             for c in status.categories
@@ -403,8 +409,11 @@ def forecast_out(
                 days_until_exhausted=c.days_until_exhausted,
             )
             for c in result.categories_at_risk
-            # a bill paid on its due date is not spending fast
+            # a bill paid on its due date is not spending fast; neither is
+            # spending with no budget line that other budgets covered in full:
+            # what MITA moved there is no plan to be ahead of
             if not is_bill_key(c.category)
+            and (c.category in forecast.budgeted or c.monthly_spent > c.monthly_planned)
         ],
         notes=_currency_notes(ctx, others),
     )

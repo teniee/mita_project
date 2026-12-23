@@ -1,4 +1,4 @@
-# Tool annotation justifications (MCP 2.13.1: the same 30 tools and values as 2.12.0)
+# Tool annotation justifications (MCP 2.13.2: the same 30 tools and values as 2.12.0)
 
 OpenAI's guidelines say annotation justifications are no longer required,
 while the submission-error list still has `justification_required` (both read

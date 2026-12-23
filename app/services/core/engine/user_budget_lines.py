@@ -50,6 +50,9 @@ ENGINE_BUCKETS: FrozenSet[str] = frozenset(
         "coffee",
     }
 )
+# Of these, the lines the engine has no share of its own for: they are budgeted
+# from the user's price or records (or the app's onboarding answers) only.
+LINES_WITHOUT_SHARE: FrozenSet[str] = frozenset({"coffee", "flights"})
 
 _CONTROL = re.compile(r"[\x00-\x1f\x7f]")
 

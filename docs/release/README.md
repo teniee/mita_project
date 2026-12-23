@@ -3,6 +3,20 @@
 MITA 2.13.1. Product features are frozen. **Nothing here has touched
 production, `main` or the public website, and nothing was submitted.**
 
+## 2.13.2 waits: two errors in the money, corrected on a Mac only
+
+On 2026-12-23 playing the website's example found two errors in 2.13.1: a
+coffee described for every working day never reached the budget, and an expense
+the budget has no line for was called an old budget. Both are corrected on the
+local branch `fix/stated-spending-never-lost`
+([causes, results, limits](../chatgpt-app/release-2.13.2/README.md)). No
+database step. **Staging still runs 2.13.1 with both errors.**
+
+It should be what is released, and what the owner checks in the real ChatGPT.
+Until then the rest of this page describes `21a5a7eb`. What is missing, in this
+order: the owner's yes to push the branch into #294; CI and the rehearsal on
+its new head; staging (no database step); a Refresh of the tools in ChatGPT.
+
 ## What was tested
 
 The release is `21a5a7eb`. Later commits change documents only, and CI does not

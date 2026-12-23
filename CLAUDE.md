@@ -1637,7 +1637,8 @@ Rules:
     are decided before evidence and never touched by it; evidence sets a
     MITA line up or down from its generic share, so what stays unallocated
     changes with it (the engine never fills it). A line cut to nothing is
-    listed (`unfunded_lines`), never dropped silently; `not_included` lists
+    listed (`unfunded_lines`), never dropped silently (coffee and flights
+    were, until 2.13.2 below); `not_included` lists
     a left-out line even when it would get 0.00. The engine is pure: the draft
     reads the evidence and passes it as the engine's `evidence=` keyword
     (never inside `answers`, which the app's routes take from a client),
@@ -2225,6 +2226,55 @@ Rules:
     Proposals A, B (both touch the mobile app's ledger) and C (the driver's
     statement memory, half the trips of every call) wait for the owner. Never
     slip one into another change.
+- **2.13.2: nothing the user described leaves the budget without a word (the
+  owner's brief of 2026-12-23, no migration;
+  `docs/chatgpt-app/release-2.13.2/`).** Local branch
+  `fix/stated-spending-never-lost`, on top of the tested code of `21a5a7eb`:
+  not pushed, so no CI on GitHub, and not on staging, which still runs 2.13.1
+  with both defects. Rules:
+  - **Evidence reaches every MITA line** (`budget_logic`, `ENGINE_BUCKETS`).
+    Until 2.13.1 only a line that already had a share took it, so an amount
+    for coffee or flights (`LINES_WITHOUT_SHARE`) was lost on every schedule
+    and at every income, and was missing from `unfunded_lines` too: a $5
+    coffee on every working day, $115.00 in December 2026. The app's
+    onboarding passes no evidence and answers exactly as before.
+  - **A described line is budgeted, or named as left without money, or asked
+    about.** One rule, `queries/described.py`: `no_amount` (coffee or flights
+    without a price), `own_line_without_amount`, `no_purchase_this_month`. It
+    shows in the preview (`described_not_budgeted` and `warnings`), in the
+    notes of the save and of `get_setup_status`, and at once in those of
+    `save_spending_patterns`. MITA invents no price; for a line of the user's
+    own it works out purchases times price and ASKS, never adds it. None of
+    it is stored or part of a draft's digest. A new line, schedule or kind of
+    pattern has to pass
+    `test_every_line_on_every_schedule_is_budgeted_or_asked_about`.
+  - **Never asked about:** a line that does not apply; a line the user took
+    out (`remove_lines`, which now also answers the question about a line
+    that never had an amount; `mcp_budget_lines.updated_at` says when a line
+    was set or taken out) until they describe it again; one of MITA's lines
+    that has the name of a line of their own in the budget ("Coffee" is one
+    coffee); what is a saved payment, and then MITA says which one it took
+    (`say_payments`, in `assumptions` and the notes of
+    `save_spending_patterns`). A payment is that only by its very name, or by
+    the category of the two a person has one of (`ONE_PAYMENT`: rent and
+    mortgage), and only when the month's budget holds it or names it as first
+    due later. Never by category alone: "Subscriptions, $30" beside a saved
+    Netflix is asked about, and the question says what to do if they are one.
+  - **Coffee and Flights are recorded with `budget_line`**: no category
+    stands for them (`budget_lines.recorded_under`, only where that month's
+    budget has the line). A café purchase recorded as dining out gets a note;
+    MITA never moves it.
+  - **Spending the budget has no line for is `unplanned`, never `legacy`.**
+    What tells them apart is the reviewed plan (`plan.budgeted_lines`, one
+    rule for the status, the forecast and the calendar), never the money on
+    the line's rows, which MITA moved there to cover the spending. It has no
+    source, no percentage, nothing scheduled, no suggestion and no period, and
+    is in `categories_at_risk` only while part of it is not covered. "Laid
+    out before MITA asked how you spend" is said only of a month really saved
+    before 2.7.0, and only of its own lines.
+  - **No saved month changes by itself.** A budget that lost its coffee stays
+    as it was saved until the user previews that month and saves it again;
+    MITA says so (`plans_to_review`, `get_setup_status`).
 - **Releasing to production** (added 2026-12-22; the checklist with its STOP
   conditions: `docs/release/production-runbook.md`; every way back:
   `docs/release/recovery.md`). Rules:
@@ -2335,7 +2385,8 @@ Rules:
   month has it; else its own category. Categories that could be several
   lines (transportation, food, shopping…) are never guessed. Nothing stored
   is rewritten by a read; `category_codes` still names the expense category
-  (`SpendByLine.sources`). The save writes `mcp_budget_lines` BEFORE
+  (`SpendByLine.sources`). No category stands for MITA's Coffee and Flights:
+  an expense reaches them by `budget_line` (2.13.2 above). The save writes `mcp_budget_lines` BEFORE
   `replace_month_plan`. A legacy month keeps its per-date rule (owner
   decision 2026-11-03). Tests: `tests_mcp/test_category_accounting.py`,
   `app/tests/test_expense_lines_ledger.py`.

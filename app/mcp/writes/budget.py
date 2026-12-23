@@ -90,6 +90,8 @@ def save(
     """Write the draft as the month's base plan, with the spending patterns
     the preview asked for. Does not commit."""
     now = now or datetime.now(timezone.utc)
+    for key in draft.request.remove:
+        _take_out(db, ctx, key, now)
     view = plan_queries.month_plan(db, ctx, draft.year, draft.month)
     current = view.base
     stored = budget_lines.stored_lines(db, ctx) if draft.user_lines else {}
@@ -116,9 +118,18 @@ def save(
         replaces = list(draft.replaces.get(key, ()))
         row = db.get(McpBudgetLine, (ctx.user_id, key))
         if row is None:
-            db.add(McpBudgetLine(user_id=ctx.user_id, line_key=key, replaces=replaces))
+            db.add(
+                McpBudgetLine(
+                    user_id=ctx.user_id,
+                    line_key=key,
+                    replaces=replaces,
+                    created_at=now,
+                    updated_at=now,
+                )
+            )
         elif list(row.replaces or []) != replaces:
             row.replaces = replaces
+            row.updated_at = now
     db.flush()
     replace_month_plan(
         db,
@@ -146,6 +157,17 @@ def save(
         draft,
         redistributed=_has_realtime_adjustment(db, ctx, draft.year, draft.month),
     )
+
+
+def _take_out(db: Session, ctx: UserContext, key: str, now: datetime) -> None:
+    """The user took one of their own lines out. Its row says when, so what
+    they said of it earlier is not asked about again (``queries/described``);
+    a line that was only described, never given an amount, is forgotten."""
+    row = db.get(McpBudgetLine, (ctx.user_id, key))
+    if row is None:
+        forget_pattern(db, ctx.user_id, key)
+    else:
+        row.updated_at = now
 
 
 def _line_metadata(draft: budget_draft.BudgetDraft):

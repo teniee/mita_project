@@ -2,7 +2,11 @@ from decimal import ROUND_HALF_UP, Decimal, InvalidOperation
 from typing import Optional
 
 from app.config.country_profiles_loader import get_profile
-from app.services.core.engine.user_budget_lines import PlanDoesNotFit, check_fits
+from app.services.core.engine.user_budget_lines import (
+    ENGINE_BUCKETS,
+    PlanDoesNotFit,
+    check_fits,
+)
 from app.services.core.income_classification_service import (
     IncomeTier,
     classify_income,
@@ -272,9 +276,13 @@ def generate_budget_from_answers(
 
     # Evidence for MITA's own lines (2.11): an amount from what the user said,
     # their history or official statistics takes the place of the tier share.
-    # Only lines the engine has; never a new line, never a user line.
+    # Only MITA's lines (ENGINE_BUCKETS), never a line of the user's own.
+    # Coffee and flights are among them without a share of their own: only the
+    # onboarding answers above give them one, so until 2.13.2 an amount the
+    # user described for them was dropped here, from the budget and from what
+    # no money was left for alike.
     for bucket, amount in ((evidence or {}).get("line_amounts") or {}).items():
-        if bucket in base_allocations:
+        if bucket in ENGINE_BUCKETS:
             base_allocations[bucket] = amount
 
     # MITA's own lines that a line of the user's takes the place of.

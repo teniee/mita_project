@@ -78,8 +78,9 @@ same day.
 3. Which states' rules on the data of people aged 13 to 17 apply to a company
    of this size, and does any of them ask for more than MITA does (no sale, no
    advertising, no profiling)?
-4. Is "a parent or guardian must agree" enough for a contract about a free
-   service, or must MITA be able to show that agreement?
+4. Is "a parent or guardian must agree" enough for this contract (nothing is
+   charged today, later prices are not decided), or must MITA be able to show
+   that agreement?
 5. The usage statistics rest on consent. Are they allowed for a 13-year-old
    without a parent, or should they be left out for minors?
 6. App Store and Google Play: which age rating and which answers in their

@@ -1,4 +1,4 @@
-# Demo video script — 2.13.1, en-US
+# Demo video script — 2.13.2, en-US
 
 OpenAI asks for "a video walkthrough. Demonstrate the test cases and plugin
 functionality, and provide an accessible recording URL." This script plays all
@@ -12,7 +12,7 @@ stands in this script.
 
 How to record:
 
-* Record only after 2.13.1 is in production, on the production MITA server,
+* Record only after 2.13.2 is in production, on the production MITA server,
   about ten minutes in all.
 * Part 1 uses a **fresh fictional account** created on camera. Part 2 uses the
   **second account** built as `review-account.md` says, never the review
@@ -128,7 +128,7 @@ dates it proposes. Some are before today, so it asks once whether those
 purchases were made. Answer that they were, and record them. MITA never moves
 their money onto the days ahead by itself.
 
-Not shown, because 2.13.1 does not claim it: bank balances, payments, local
+Not shown, because 2.13.2 does not claim it: bank balances, payments, local
 prices, and any personalized daily amount.
 
 Upload the video unlisted (no sign-in needed to watch). Put its URL in

@@ -155,6 +155,20 @@ def month_plan(db: Session, ctx: UserContext, year: int, month: int) -> MonthPla
     )
 
 
+def budgeted_lines(
+    base: Mapping[Tuple[date, str], Decimal], buckets: Set[str]
+) -> Set[str]:
+    """The lines the month's budget has money for, as they are shown: those of
+    the reviewed plan (``MonthPlan.base``), and what is set aside for goals,
+    whose reservation is a plan of its own outside the base. Any other line
+    holds only what MITA moved there from other budgets to cover spending the
+    budget has no line for — never a plan, whatever its rows add up to. One
+    rule for the status, the forecast's warnings and the calendar."""
+    return {line_key(code, buckets) for (_, code), a in base.items() if a > ZERO} | {
+        code for code in buckets if is_set_aside(code)
+    }
+
+
 @dataclass(frozen=True)
 class CategoryStatus:
     category: str
@@ -163,8 +177,11 @@ class CategoryStatus:
     label: str = ""
     codes: Tuple[str, ...] = ()
     # Who decides the line's amount (categories.line_source); None for
-    # spending with nothing planned.
+    # spending the budget has no line for.
     source: Optional[str] = None
+    # False for spending with no budget line: ``planned`` is then what MITA
+    # moved there from other budgets to cover it (``budgeted_lines``)
+    budgeted: bool = True
 
     @property
     def remaining(self) -> Decimal:
@@ -243,6 +260,7 @@ def budget_status(
         spent_by_cat[category] += amount
 
     names = obligation_names(db, ctx)
+    in_budget = budgeted_lines(view.base, set(planned_by_cat))
     categories = sorted(
         (
             CategoryStatus(
@@ -251,7 +269,8 @@ def budget_status(
                 spent=line_spent,
                 label=name,
                 codes=tuple(codes),
-                source=line_source(codes, line_planned),
+                source=line_source(codes, line_planned) if key in in_budget else None,
+                budgeted=key in in_budget,
             )
             for key, name, codes, line_planned, line_spent in group_lines(
                 planned_by_cat,
@@ -322,6 +341,8 @@ class MonthForecast:
     result: Optional[ForecastResult]
     # without a plan: what was recorded in the month (a fact, never a balance)
     spent_total: Optional[Decimal] = None
+    # the lines the budget has money for (``budgeted_lines``)
+    budgeted: frozenset = frozenset()
 
 
 def month_forecast(
@@ -347,7 +368,16 @@ def month_forecast(
     result = forecast_from_rows(
         view.planned, spent, year, month, ctx.today, commitments, paid
     )
-    return MonthForecast(year, month, position, True, result)
+    return MonthForecast(
+        year,
+        month,
+        position,
+        True,
+        result,
+        budgeted=frozenset(
+            budgeted_lines(view.base, {category for _, category in view.planned})
+        ),
+    )
 
 
 def commitments_from(

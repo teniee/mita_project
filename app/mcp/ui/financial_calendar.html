@@ -2367,7 +2367,8 @@ h1,h2,h3,h4,p,dl,dd,ul{margin:0}
     if (!line) return null;
     var cur = month.currency;
     var words = line.category_label + " only";
-    if (line.group === "everyday" && cents(line.planned) > 0) {
+    if (line.spending_type === "unplanned") words += " · " + unplannedWords(line, cur);
+    else if (line.group === "everyday" && cents(line.planned) > 0) {
       words += " · " + (cents(line.remaining) < 0 ? moneyCents(-cents(line.remaining), cur) + " over " : money(line.remaining, cur) + " left of ") + money(line.planned, cur) + " this month";
     }
     return el("p", { class: "ifilter", id: "inline-filter" }, [
@@ -2842,6 +2843,8 @@ h1,h2,h3,h4,p,dl,dd,ul{margin:0}
         (hasDay ? " · ≈ " + money(line.left_per_day, cur) + " a day on average" : "") + " · no purchase dates" +
         (openPeriod ? " · " + periodWho(openPeriod) + " " + money(openPeriod.remaining, cur) + " until " + periodDate.format(parseDate(openPeriod.local_end)) : "") +
         (hasDay && guideCapped(month) ? " · all flexible budgets together ≈ " + money(month.summary.flexible_per_day, cur) + " a day (the safe average)" : "");
+    } else if (line.spending_type === "unplanned") {
+      text = "spent " + money(line.spent, cur) + " this month · " + unplannedWords(line, cur);
     } else {
       text = "spent " + money(line.spent, cur) + " of " + money(line.planned, cur) + " planned · " + left;
     }
@@ -2874,11 +2877,21 @@ h1,h2,h3,h4,p,dl,dd,ul{margin:0}
     return box;
   }
 
+  // A month laid out by how you buy: dates hold planned purchases and bills.
+  // A month saved before that keeps MITA's older per-date plan; spending with
+  // no budget line says nothing about either.
+  function laidOutByHabit(month) {
+    return month.categories.some(function (c) { return c.spending_type !== "legacy" && c.spending_type !== "unplanned"; });
+  }
+  // Spending the budget has no line for: the money on it came from other
+  // budgets to cover it, so nothing of it is planned, left or over.
+  function unplannedWords(line, cur) {
+    return "not in the plan" + (cents(line.planned) > 0 ? ", " + money(line.planned, cur) + " covered from other budgets" : "");
+  }
+
   function gridCaption(month) {
     if (month.month_position === "past") return "Each date shows what you recorded.";
-    // A month laid out by how you buy: dates hold planned purchases and bills.
-    // A month saved before that keeps MITA's older per-date plan.
-    var scheduled = month.categories.some(function (c) { return c.spending_type !== "legacy"; });
+    var scheduled = laidOutByHabit(month);
     var base;
     if (month.month_position === "future") base = scheduled ? "Each date shows what is scheduled for it: planned purchases and bills." : "Each date shows MITA’s plan for it.";
     else base = scheduled ? "Dates so far show what you spent; dates ahead show what is scheduled: planned purchases and bills." : "Dates so far show what you spent; dates ahead show MITA’s plan.";
@@ -2987,7 +3000,7 @@ h1,h2,h3,h4,p,dl,dd,ul{margin:0}
 
   // The legend names what is on the grid now and nothing else.
   function legend(month, seen) {
-    var scheduled = month.categories.some(function (c) { return c.spending_type !== "legacy"; });
+    var scheduled = laidOutByHabit(month);
     var items = [
       seen.spent ? [el("i", { class: "sw" }), "Spent"] : null,
       seen.scheduled ? [el("i", { class: "sw plan" }), scheduled ? "Planned purchases and bills" : "Dates ahead: MITA’s plan, not a forecast"] : null,
@@ -3242,7 +3255,7 @@ h1,h2,h3,h4,p,dl,dd,ul{margin:0}
     // as of today) — the same on every date, never an amount for this date.
     // With the daily average on, a flexible budget's own average (exact).
     var budgets = month.categories.filter(function (c) {
-      return c.group === "everyday" && cents(c.planned) > 0 && (!state.filter || c.category === state.filter);
+      return c.group === "everyday" && c.spending_type !== "unplanned" && cents(c.planned) > 0 && (!state.filter || c.category === state.filter);
     });
     if (budgets.length && month.month_position !== "past") {
       var leftList = el("ul", { class: "rows" });
@@ -3451,7 +3464,9 @@ h1,h2,h3,h4,p,dl,dd,ul{margin:0}
         var p = cents(line.planned), s = cents(line.spent);
         var over = s > p && p > 0;
         var meta;
+        var unplanned = line.spending_type === "unplanned";
         if (setAside) meta = "kept out of everyday spending";
+        else if (unplanned) meta = unplannedWords(line, cur);
         else if (p === 0) meta = "not in the plan";
         else if (over) meta = moneyCents(s - p, cur) + " over";
         else meta = money(line.remaining, cur) + " left";
@@ -3468,7 +3483,7 @@ h1,h2,h3,h4,p,dl,dd,ul{margin:0}
           el("span", { class: "nm" }, [setAside ? icon("shield", "shield") : catIcon(line.category), el("span", { text: line.category_label })]),
           el("span", { class: "val num", text: setAside ? money(line.planned, cur) : money(line.spent, cur) + " / " + money(line.planned, cur) }),
           setAside ? null : bar(p > 0 ? s / p : (s > 0 ? 1 : 0), over || (p === 0 && s > 0)),
-          el("span", { class: "meta" + (over ? " over" : line.pace_status === "faster_than_pace" ? " fast" : ""), text: meta })
+          el("span", { class: "meta" + (over && !unplanned ? " over" : line.pace_status === "faster_than_pace" ? " fast" : ""), text: meta })
         ];
         if (setAside) {
           holder.appendChild(el("div", { class: "line static" }, content));
@@ -3476,7 +3491,7 @@ h1,h2,h3,h4,p,dl,dd,ul{margin:0}
           holder.appendChild(el("button", {
             class: "line", type: "button", id: "line-" + line.category.replace(/[^a-z0-9]+/gi, "-"),
             "aria-pressed": state.filter === line.category ? "true" : "false",
-            "aria-label": line.category_label + ": spent " + money(line.spent, cur) + " of " + money(line.planned, cur) + " planned, " + meta + ". Filter the calendar.",
+            "aria-label": line.category_label + ": spent " + money(line.spent, cur) + (unplanned ? "" : " of " + money(line.planned, cur) + " planned") + ", " + meta + ". Filter the calendar.",
             onclick: function () { setFilter(state.filter === line.category ? null : line.category); }
           }, content));
         }

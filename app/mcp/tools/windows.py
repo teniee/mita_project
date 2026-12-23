@@ -386,6 +386,15 @@ def register(server: MCPServer, runtime: McpRuntime) -> None:
                         f"{y:04d}-{m:02d}. Use a line from get_calendar_month.windows."
                     )
                 key = found.key
+                if found.spending_type == "unplanned" and decision != "reset":
+                    raise ValidationError(
+                        f"The user's budget for {y:04d}-{m:02d} has no budget "
+                        f"line for {category_label(key)}: what is on it is "
+                        "spending already recorded, with nothing left to split "
+                        "into periods. To budget for it, the user sets a monthly "
+                        "amount (preview_monthly_budget budget_lines) and saves "
+                        "the month again."
+                    )
                 if decision in ("change", "limit_only", "reject"):
                     # an answer MITA would not apply is refused, never kept and
                     # silently ignored (independent review 2026-12-21)

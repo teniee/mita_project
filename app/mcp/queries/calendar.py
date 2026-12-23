@@ -48,7 +48,17 @@ the groups always add up to the plan (owner decision 2026-10-24):
   Other SACRED names — the budget engine's medical-insurance allowance,
   school fees, debt repayment, online courses — are never recorded against,
   so they are everyday lines (still never a rebalancing donor).
-* **everyday** — every other line, including spending with no plan behind it.
+* **everyday** — every other line, including spending with no budget line.
+
+**Spending with no budget line** (2.13.2). A flat tire in a budget without a
+Transport line: the ledger keeps it on a row of its own and MITA moves money
+onto that row from other budgets to cover it. That money is no plan of the
+user's, so the line is ``unplanned``, has no source, puts nothing on its date
+as scheduled and is no budget the suggestions or periods could split. What
+tells it apart is the reviewed plan (``plan.budgeted_lines``): a line of a
+month laid out before 2.7.0 (``legacy``) has money there, this one never
+does. Until 2.13.2 both were called ``legacy``, and MITA said of a budget
+saved that morning that it "was laid out before MITA asked how you spend".
 
 A day's ``over`` / ``within`` state compares EVERYDAY spending with that
 date's everyday plan: rent planned on the 1st and paid on the 3rd is a
@@ -116,7 +126,7 @@ from app.services.core.engine.spending_windows import (
     month_windows,
 )
 from app.services.monthly_obligations import due_dates_in_month, due_in_month
-from app.services.obligation_lines import bill_key, month_is_keyed
+from app.services.obligation_lines import bill_key, is_bill_key, month_is_keyed
 from app.services.spending_patterns import (
     LinePatterns,
     line_patterns,
@@ -186,7 +196,8 @@ class DayLine:
     # What is scheduled on the date for the line: a bill due, a planned
     # purchase, a legacy line's layout, money set aside. Always 0 for a
     # flexible budget — a monthly limit has no dates, so the share of it
-    # the plan rows keep on a date is never a plan for that date.
+    # the plan rows keep on a date is never a plan for that date — and for
+    # spending with no budget line, which nobody planned.
     scheduled: Decimal = ZERO
 
 
@@ -213,8 +224,9 @@ class CalendarDay:
     spent_everyday: Decimal
     lines: Tuple[DayLine, ...]
     # The share of the flexible budgets' monthly money the plan rows keep on
-    # this date: bookkeeping, never a plan, a purchase or a limit for the
-    # date. The rest of ``planned`` is what is scheduled on it.
+    # this date, and what MITA moved to it to cover spending with no budget
+    # line: bookkeeping, never a plan, a purchase or a limit for the date.
+    # The rest of ``planned`` is what is scheduled on it.
     planned_flexible: Decimal = ZERO
     purchases: Tuple[Purchase, ...] = ()
     # The everyday part of what is scheduled on this date (planned purchases,
@@ -278,8 +290,9 @@ class CalendarLine:
     source: Optional[str] = None  # categories.line_source
     # a user line's stored MITA lines it takes the place of (mcp_budget_lines)
     replaces: Tuple[str, ...] = ()
-    # obligation | planned | flexible | set_aside, or legacy for a month laid
-    # out before spending patterns existed (and spending with no plan)
+    # obligation | planned | flexible | set_aside; legacy for a month laid out
+    # before spending patterns existed; unplanned for spending with no budget
+    # line (``_spending_type``)
     spending_type: str = "legacy"
     pattern: Optional[str] = None
     purchases: Tuple[Purchase, ...] = ()
@@ -341,7 +354,9 @@ PACE_OVER_LIMIT = "over_limit"
 class CalendarBill:
     occurrence: BillOccurrence
     line: str
-    in_plan: bool  # the month's plan holds money on this bill's line
+    # the month's budget has money for this bill's line — not what MITA moved
+    # onto it from other budgets once a bill the plan leaves out was paid
+    in_plan: bool
     # The expenses the user linked to this due date (obligation_payments),
     # whenever they were recorded.
     paid: Decimal = ZERO
@@ -713,6 +728,32 @@ def _day_kind(day: date, today: date) -> str:
     return "today" if day == today else "future"
 
 
+def _spending_type(
+    key: str,
+    codes: Sequence[str],
+    group: str,
+    kinds: Mapping[str, str],
+    budgeted: Optional[Set[str]],
+) -> str:
+    """How a line's money is laid out in the month: the kind stamped on its
+    rows when the budget was saved, else what the reviewed plan says of it.
+
+    A line with no stamp is a month laid out before 2.7.0 (``legacy``) only
+    when the reviewed plan has money on it. Without any it is spending the
+    budget has no line for (``unplanned``) or the line of a saved payment the
+    plan leaves out (``obligation``: a bill saved after the budget). Goal
+    reservations carry no stamp in any month: ``set_aside`` beside stamped
+    lines. ``budgeted`` None: the caller gave no reviewed plan."""
+    stamped = next((kinds[c] for c in codes if c in kinds), None)
+    if stamped is not None:
+        return stamped
+    if group == GROUP_SET_ASIDE:
+        return "set_aside" if kinds else "legacy"
+    if budgeted is None or key in budgeted:
+        return "legacy"
+    return "obligation" if is_bill_key(key) else "unplanned"
+
+
 def build_calendar(
     *,
     year: int,
@@ -753,7 +794,9 @@ def build_calendar(
     payments' categories, as before obligations had lines of their own.
     ``names``: the user's names for their saved payments' lines. ``kinds``:
     each line's kind as the month's rows say (``spending_schedule``); ``base``:
-    the month's reviewed plan per (date, line) — a planned line's purchases;
+    the month's reviewed plan per (date, line) — a planned line's purchases,
+    and what tells a budget line from spending without one (None: not given,
+    every line with money is taken for a budget line);
     ``patterns``: each planned line's pattern in words. ``history``: each
     line's cadence in the user's own complete months
     (``personalization.line_history``) — with the month's plan it gives the
@@ -762,7 +805,6 @@ def build_calendar(
     replaces = replaces or {}
     paid = paid or {}
     kinds = kinds or {}
-    base = base or {}
     patterns = patterns or {}
     stated_dates = stated_dates or {}
     first, last = month_days(year, month)
@@ -773,6 +815,8 @@ def build_calendar(
     for (_, category), amount in spent.items():
         spent_by_cat[category] += amount
     buckets: Set[str] = set(planned_by_cat)
+    budgeted = None if base is None else plan.budgeted_lines(base, buckets)
+    base = base or {}
     since = {
         line_key(code, buckets): day
         for code, day in (schedule_since or {}).items()
@@ -832,6 +876,9 @@ def build_calendar(
     )
     lines: List[CalendarLine] = []
     group_of: Dict[str, str] = {}
+    # the lines the budget has no money for: what is on their rows MITA moved
+    # there from other budgets, after the money was spent
+    unbudgeted: Set[str] = set()
     for key, name, codes, line_planned, line_spent in grouped:
         if any(is_set_aside(c) for c in codes):
             group = GROUP_SET_ASIDE
@@ -840,7 +887,8 @@ def build_calendar(
         else:
             group = GROUP_EVERYDAY
         group_of[key] = group
-        kind = next((kinds[c] for c in codes if c in kinds), "legacy")
+        if budgeted is not None and key not in budgeted and group != GROUP_SET_ASIDE:
+            unbudgeted.add(key)
         purchases = tuple(purchases_of.get(key, ()))
         lines.append(
             CalendarLine(
@@ -850,9 +898,11 @@ def build_calendar(
                 group=group,
                 planned=line_planned,
                 spent=line_spent,
-                source=line_source(codes, line_planned),
+                source=(
+                    None if key in unbudgeted else line_source(codes, line_planned)
+                ),
                 replaces=tuple(replaces.get(key, ())),
-                spending_type=kind,
+                spending_type=_spending_type(key, codes, group, kinds, budgeted),
                 pattern=patterns.get(key),
                 purchases=purchases,
                 # the first still ahead: a purchase made today is not upcoming
@@ -875,7 +925,11 @@ def build_calendar(
             )
         )
     lines.sort(key=lambda line: (-line.planned, -line.spent, line.key))
-    flexible_lines = {line.key for line in lines if line.spending_type == "flexible"}
+    # money that is on no date of its own: a flexible budget's share, and what
+    # covers spending with no budget line
+    undated_money = {
+        line.key for line in lines if line.spending_type == "flexible"
+    } | unbudgeted
     purchases_by_day: Dict[date, List[Purchase]] = defaultdict(list)
     for line in lines:
         for p in line.purchases:
@@ -905,13 +959,13 @@ def build_calendar(
                 spent=_total(entries, group_of, 1, ALL_GROUPS),
                 spent_everyday=_total(entries, group_of, 1, (GROUP_EVERYDAY,)),
                 planned_flexible=sum(
-                    (v[0] for k, v in entries.items() if k in flexible_lines), ZERO
+                    (v[0] for k, v in entries.items() if k in undated_money), ZERO
                 ),
                 scheduled_everyday=sum(
                     (
                         v[0]
                         for k, v in entries.items()
-                        if k not in flexible_lines
+                        if k not in undated_money
                         and group_of.get(k, GROUP_EVERYDAY) == GROUP_EVERYDAY
                     ),
                     ZERO,
@@ -924,10 +978,8 @@ def build_calendar(
                                 line=key,
                                 planned=values[0],
                                 spent=values[1],
-                                # a flexible budget has no dates
-                                scheduled=(
-                                    ZERO if key in flexible_lines else values[0]
-                                ),
+                                # neither has a date of its own
+                                scheduled=(ZERO if key in undated_money else values[0]),
                             )
                             for key, values in entries.items()
                             if values[0] != ZERO or values[1] != ZERO
@@ -941,7 +993,11 @@ def build_calendar(
         )
         day += timedelta(days=1)
 
-    planned_lines = {line.key for line in lines if line.planned > ZERO}
+    planned_lines = (
+        {line.key for line in lines if line.planned > ZERO}
+        if budgeted is None
+        else budgeted
+    )
     bills = _settled_bills(occurrences, paid, buckets, planned_lines, today, keyed)
     reminders = _reminders(
         bills,
@@ -1015,7 +1071,9 @@ def build_calendar(
                 spent_before_start=before_start(line.key),
             )
             for line in lines
-            if line.group == GROUP_EVERYDAY and line.planned > ZERO
+            if line.group == GROUP_EVERYDAY
+            and line.planned > ZERO
+            and line.key not in unbudgeted
         ]
         limit = forecast.left_to_spend if forecast is not None else None
         suggestions = month_suggestions(items, year, month, today, limit)

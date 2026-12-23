@@ -1,7 +1,7 @@
 {
   "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
   "name": "mita-finance",
-  "version": "2.13.1",
+  "version": "2.13.2",
   "description": "Your MITA budget in ChatGPT: record and correct expenses, build a monthly budget, track recurring costs and savings goals, and see your spending history - kept in your MITA account.",
   "author": {
     "name": "{{DEVELOPER_NAME}}",
@@ -112,7 +112,7 @@
       },
       "publication": {
         "countries": ["US"],
-        "release_notes": "2.13.1 — First public release of MITA Finance in ChatGPT, for the United States, in English.\n\nWhat it does:\n• Sign in to your MITA account, or create one, on MITA's own page.\n• Record expenses in plain language, one or several at once, or from a receipt photo that ChatGPT reads (MITA never receives the image). Correct or delete them.\n• Build a monthly budget from your own income, bills, savings target and spending habits. The amounts you set stay exact, and a budget is saved only after you review it.\n• Ask \"How much can I spend today?\" Money for savings and for bills not paid yet is held out of the answer.\n• Open your month as an interactive calendar in the chat and save it as an image.\n• Keep recurring expenses and savings goals, compare months and see up to twelve months of history.\n\nGood to know:\n• If you name your state, MITA's own suggestions for everyday spending such as groceries are estimates from public U.S. statistics for 2025. Your own amounts always come first. MITA forgets your state or your household income whenever you ask.\n• Usage statistics stay off unless you turn them on.\n• MITA makes no payments, transfers or trades and is not connected to a bank."
+        "release_notes": "2.13.2 — First public release of MITA Finance in ChatGPT, for the United States, in English.\n\nWhat it does:\n• Sign in to your MITA account, or create one, on MITA's own page.\n• Record expenses in plain language, one or several at once, or from a receipt photo that ChatGPT reads (MITA never receives the image). Correct or delete them.\n• Build a monthly budget from your own income, bills, savings target and spending habits. The amounts you set stay exact, and a budget is saved only after you review it.\n• Ask \"How much can I spend today?\" Money for savings and for bills not paid yet is held out of the answer.\n• Open your month as an interactive calendar in the chat and save it as an image.\n• Keep recurring expenses and savings goals, compare months and see up to twelve months of history.\n\nGood to know:\n• If you name your state, MITA's own suggestions for everyday spending such as groceries are estimates from public U.S. statistics for 2025. Your own amounts always come first. MITA forgets your state or your household income whenever you ask.\n• Usage statistics stay off unless you turn them on.\n• MITA makes no payments, transfers or trades and is not connected to a bank."
       },
       "onboardingSkill": "./skills/setup/SKILL.md"
     }

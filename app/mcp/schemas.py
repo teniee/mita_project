@@ -29,6 +29,9 @@ SOURCE_DESCRIPTION = (
 )
 
 
+NO_LINE_NULL = " Null when the month's budget has no line for it."
+
+
 class _Out(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
@@ -236,7 +239,11 @@ class CategoryBudgetOut(_Out):
         )
     )
     planned: Optional[Money] = Field(
-        description="Budget allocated to this category for the month." + NO_PLAN_NULL,
+        description=(
+            "Budget allocated to this category for the month; for "
+            "unplanned_spending, only what MITA moved there from other budgets "
+            "to cover it." + NO_PLAN_NULL
+        ),
         pattern=MONEY_PATTERN,
     )
     spent: Money = money_field("Recorded spending in this category this month.")
@@ -245,13 +252,22 @@ class CategoryBudgetOut(_Out):
         pattern=MONEY_PATTERN,
     )
     percent_used: Optional[str] = Field(
-        description="spent / planned × 100, one decimal place. Null when nothing was planned.",
+        description=(
+            "spent / planned × 100, one decimal place. Null when the budget has "
+            "no line for it."
+        ),
         pattern=r"^\d+\.\d$",
     )
-    state: Literal["within_budget", "over_budget", "unplanned_spending", "not_started"]
-    source: Optional[LineSource] = Field(
-        description=SOURCE_DESCRIPTION + " Null when nothing was planned on the line."
+    state: Literal[
+        "within_budget", "over_budget", "unplanned_spending", "not_started"
+    ] = Field(
+        description=(
+            "unplanned_spending: the user spent on something the month's budget "
+            "has no line for. MITA covers it from other budgets where it can; it "
+            "is not a line that is used up."
+        )
     )
+    source: Optional[LineSource] = Field(description=SOURCE_DESCRIPTION + NO_LINE_NULL)
 
 
 class DayBudgetOut(_Out):
@@ -312,7 +328,10 @@ class CategoryRiskOut(_Out):
         description="Stored code of the budget line (see get_budget_status)."
     )
     category_label: str = category_label_field()
-    monthly_planned: Money = money_field("Category allocation for the month.")
+    monthly_planned: Money = money_field(
+        "Category allocation for the month; for spending with no budget line, "
+        "what MITA moved there from other budgets to cover it."
+    )
     monthly_spent: Money = money_field("Category spending so far.")
     daily_pace: Money = money_field("Average spent per elapsed day.")
     planned_per_day: Money = money_field("Allocation divided by days in the month.")
@@ -379,7 +398,11 @@ class ForecastOut(_Out):
         pattern=MONEY_PATTERN,
     )
     categories_at_risk: List[CategoryRiskOut] = Field(
-        description="Categories spending at 1.2× or more of their planned daily rate, worst first."
+        description=(
+            "Categories spending at 1.2× or more of their planned daily rate, "
+            "worst first. Spending the budget has no line for is here only while "
+            "other budgets have not covered all of it."
+        )
     )
     notes: List[str]
 
@@ -965,8 +988,9 @@ class SpendingPatternsOut(_Out):
     plans_to_review: List[str] = Field(
         description=(
             "Saved monthly plans (YYYY-MM) that still use the earlier way of "
-            "spending: they change only when the user previews that month "
-            "(preview_monthly_budget) and saves it."
+            "spending or have no budget for a line described here: they change "
+            "only when the user previews that month (preview_monthly_budget) and "
+            "saves it."
         )
     )
     notes: List[str]
@@ -1922,6 +1946,41 @@ class UnfundedLineOut(_Out):
     ] = Field(description="What that request rested on (see amount_basis).")
 
 
+class DescribedLineOut(_Out):
+    """What the user described and the previewed budget has no money for."""
+
+    category: str = Field(
+        description="The line's code ('my:<label>' for a line of the user's own)."
+    )
+    category_label: str = category_label_field()
+    pattern: str = Field(description="How the user said they buy it, in plain words.")
+    purchases: int = Field(
+        description="How many purchases that gives in the month (0 without days)."
+    )
+    typical_amount: Optional[Money] = Field(
+        description="The price of one purchase, when the user gave it.",
+        pattern=MONEY_PATTERN,
+    )
+    proposed_amount: Optional[Money] = Field(
+        description=(
+            "purchases x typical_amount: the month's amount to ask the user "
+            "about. MITA never adds it by itself."
+        ),
+        pattern=MONEY_PATTERN,
+    )
+    reason: Literal[
+        "no_amount", "own_line_without_amount", "no_purchase_this_month"
+    ] = Field(
+        description=(
+            "no_amount: one of MITA's lines it has no figure of its own for, and "
+            "the user gave no price; own_line_without_amount: a line of the "
+            "user's own needs its monthly amount from them; "
+            "no_purchase_this_month: the next purchase they gave is later."
+        )
+    )
+    question: str = Field(description="What to say and ask, once (also in warnings).")
+
+
 class PersonalizationOut(_Out):
     level: Literal["preliminary", "personalized"] = Field(
         description=(
@@ -2170,6 +2229,16 @@ class BudgetPreviewOut(_Out):
             "user's lines, the money left went to lines with stronger evidence "
             "first (the user's purchases, their history, official figures). Not "
             "in category_allocations; tell the user and ask what matters to them."
+        ),
+    )
+    described_not_budgeted: List[DescribedLineOut] = Field(
+        default_factory=list,
+        description=(
+            "What the user described that this budget has no money for, each with "
+            "the question that would add it: say it before they confirm — a "
+            "budget that leaves it out is not complete. If they do not want it "
+            "budgeted: not_applicable for one of MITA's lines "
+            "(spending_patterns), remove_lines for a line of their own."
         ),
     )
     not_included_money: Optional[UnconfirmedMoneyOut] = Field(
@@ -2612,7 +2681,7 @@ class CalendarPurchaseOut(_Out):
 PaceStatus = Literal["not_started", "on_pace", "faster_than_pace", "over_limit"]
 
 CalendarSpendingType = Literal[
-    "obligation", "planned", "flexible", "set_aside", "legacy"
+    "obligation", "planned", "flexible", "set_aside", "legacy", "unplanned"
 ]
 
 
@@ -2625,12 +2694,13 @@ class CalendarLineOut(_Out):
     group: CalendarGroup = Field(
         description="commitment, set_aside or everyday: every line is in exactly one group, so the groups add up to total_planned."
     )
-    planned: Money = money_field("Planned for this line in the month.")
+    planned: Money = money_field(
+        "Planned for this line in the month; for an unplanned line (spending_type), "
+        "what MITA moved there from other budgets to cover the spending."
+    )
     spent: Money = money_field("Recorded on this line in the month.")
     remaining: Money = money_field("planned minus spent; negative means over.")
-    source: Optional[LineSource] = Field(
-        description=SOURCE_DESCRIPTION + " Null when nothing was planned on the line."
-    )
+    source: Optional[LineSource] = Field(description=SOURCE_DESCRIPTION + NO_LINE_NULL)
     replaces: List[str] = Field(
         description="For a line the user set: MITA's own lines it takes the place of, as saved. Empty otherwise."
     )
@@ -2642,8 +2712,11 @@ class CalendarLineOut(_Out):
             "the calendar; its figures are this line's planned, spent and remaining, "
             "and left_per_day is an average. Never say a flexible budget is planned or "
             "due on a date, and never turn its monthly amount into daily purchases; "
-            "set_aside: savings; legacy: a month saved before MITA knew how the user "
-            "buys (laid out by MITA's old pattern), or spending with no plan."
+            "set_aside: savings; legacy: a line of a month saved before MITA knew "
+            "how the user buys (laid out by MITA's old pattern); unplanned: "
+            "spending the budget has no line for — `planned` is then only what "
+            "MITA moved there from other budgets to cover it, never a budget, a "
+            "schedule or an old plan."
         )
     )
     pattern: Optional[str] = Field(
@@ -2768,7 +2841,8 @@ class CalendarDayOut(_Out):
     planned_flexible: Money = money_field(
         "Bookkeeping, not a schedule: the share of the flexible budgets' monthly "
         "money that the stored plan rows keep on this date (MITA stores a monthly "
-        "limit evenly over the month and moves it to the dates it is spent on). It "
+        "limit evenly over the month and moves it to the dates it is spent on), "
+        "and what MITA moved here to cover spending with no budget line. It "
         "is never a purchase, a bill, a limit or a target for this date — do not "
         "present it as planned, due or allowed on the date, and do not add it to "
         "planned_scheduled. A flexible budget's own figures are on its line in "
@@ -2804,7 +2878,11 @@ class CalendarBillOut(_Out):
         description="Repeat rule the user saved; null for a one-time payment."
     )
     in_plan: bool = Field(
-        description="True when the month's plan holds money on this payment's line."
+        description=(
+            "True when the month's budget has money for this payment. False for "
+            "one saved after the budget, also once it is paid: the plan covers "
+            "it only when the month is saved again."
+        )
     )
     state: BillState = Field(
         description=(

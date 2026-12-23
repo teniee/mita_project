@@ -53,7 +53,9 @@ of them, stamped on its rows (`plan_json["_mita_line_kind_v1"]`):
 
 A month without the marker is a **legacy** layout (saved before 2.7.0, or by
 the mobile onboarding): it keeps its layout and per-date rebalancing until the
-user saves it again — no silent rewrite.
+user saves it again — no silent rewrite. Since 2.13.2 `legacy` is said only of
+such a month's own lines: spending the budget has no line for is `unplanned`
+(`release-2.13.2/README.md`).
 
 ### 3.1 Payment identity (`app/services/obligation_lines.py`)
 

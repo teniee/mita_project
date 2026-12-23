@@ -487,6 +487,13 @@ def setup_status_out(
         )
     if state.suggested_next_step == "describe_spending":
         notes.append(DESCRIBE_SPENDING)
+    if profile is not None and profile.not_in_plan:
+        names = ", ".join(category_label(line) for line in profile.not_in_plan)
+        notes.append(
+            f"Described by the user but not in this month's saved plan: {names}. "
+            "Nothing is budgeted for it there. Say so once and offer to preview "
+            "the month with it (preview_monthly_budget)."
+        )
     if profile is not None and profile.plan_exists and profile.missing:
         notes.append(
             f"MITA does not know when the user buys for {len(profile.missing)} "

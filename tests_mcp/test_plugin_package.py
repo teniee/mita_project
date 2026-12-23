@@ -413,6 +413,8 @@ def test_skill_names_only_published_tools():
         "personalized",  # a personalization level
         "preliminary",  # a personalization level
         "not_included",  # a field of preview_monthly_budget's result
+        "described_not_budgeted",  # a field of preview_monthly_budget's result (2.13.2)
+        "notes",  # a field of save_spending_patterns' result (2.13.2)
         "variable_income",  # a field of preview_monthly_budget's result
         "calculated_by_mita",  # a source value
         "mita_suggested",  # a line_status value

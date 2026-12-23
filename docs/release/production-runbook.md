@@ -44,6 +44,9 @@ time. All of it was rehearsed: [recovery.md](recovery.md), "What was rehearsed".
       (`../chatgpt-app/release-2.13.1/owner-steps.md` §1).
       `python scripts/mcp/build_fingerprint.py --base-url <staging>
       --expect-commit <sha>` says MATCH.
+      **Not the final build yet:** 2.13.2 corrects two errors in the money
+      ([README.md](README.md)). It has to pass step 1 and run on staging before
+      the owner's check.
       (2026-12-23: staging runs `21a5a7eb` since 08:03 UTC, MATCH, and every
       check from outside passed: `../chatgpt-app/staging.md`. The owner's
       acceptance is what is missing.)

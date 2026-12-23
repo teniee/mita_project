@@ -2,16 +2,16 @@
 
 ## Submitted text (`plugin.template.json` → `publication.release_notes`)
 
-Plugin package **2.13.1** is the first public submission: no earlier version
+Plugin package **2.13.2** is the first public submission: no earlier version
 was ever submitted to OpenAI. OpenAI asks for notes that "summarize the package
 version being submitted". Shortened on 2026-12-22 from 692 words to a summary:
-every claim below was already in the longer text and is something the 2.13.1
+every claim below was already in the longer text and is something the 2.13.2
 build serves (`docs/chatgpt-app/release-2.13/evidence-matrix.md`,
 `docs/chatgpt-app/release-2.12/evidence-matrix.md`). Publication country: the
 United States only (`publication.countries`). The text below is the package's,
 word for word (tested).
 
-> 2.13.1 — First public release of MITA Finance in ChatGPT, for the United States, in English.
+> 2.13.2 — First public release of MITA Finance in ChatGPT, for the United States, in English.
 >
 > What it does:
 > • Sign in to your MITA account, or create one, on MITA's own page.
@@ -27,6 +27,24 @@ word for word (tested).
 > • MITA makes no payments, transfers or trades and is not connected to a bank.
 
 ## History (internal)
+
+**2.13.2 — nothing the user described leaves the budget without a word**
+(local branch `fix/stated-spending-never-lost`; no migration;
+`docs/chatgpt-app/release-2.13.2/`)
+
+* Coffee and flights are budgeted like every other line. "A $5 coffee every
+  working day" was accepted and then missing from the budget: $115.00 in
+  December 2026.
+* What still needs an answer is asked: a line MITA has no figure of its own for
+  and no price, an own line without a monthly amount, a line the saved plan
+  does not hold (`described_not_budgeted` and the notes of the save, of
+  `save_spending_patterns` and of `get_setup_status`).
+* A coffee or a flight can be recorded on MITA's Coffee or Flights line
+  (`budget_line`); no category stands for these two.
+* An expense with no budget line is said to be that. It was called a month
+  "laid out before MITA asked how you spend", in the chat and in the calendar.
+  Months that really are old keep that sentence, for their own lines.
+* No saved budget changes until the user saves it again.
 
 **2.13.1 — the US state can be forgotten alone** (branch
 `feat/chatgpt-release-2.12`, PR #289; no migration;

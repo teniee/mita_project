@@ -17,7 +17,14 @@ from app.mcp.categories import source_of
 from app.mcp.countries import country_name
 from app.mcp.crypto import MAX_DRAFT_TOKEN_CHARS
 from app.mcp.errors import ValidationError
-from app.mcp.queries import budget_draft, ledger, personalization, plan, regional
+from app.mcp.queries import (
+    budget_draft,
+    described,
+    ledger,
+    personalization,
+    plan,
+    regional,
+)
 from app.mcp.queries import setup as setup_queries
 from app.mcp.queries.periods import load_user_context, month_days, resolve_month
 from app.mcp.runtime import McpRuntime
@@ -30,6 +37,7 @@ from app.mcp.schemas import (
     CarriedLineOut,
     CarriedOverOut,
     DataSourceOut,
+    DescribedLineOut,
     ExcludedLineOut,
     FinancialSummaryOut,
     ForecastOut,
@@ -185,6 +193,8 @@ PREVIEW_DESCRIPTION = (
     "mita_suggested — say so and ask which apply) or personalized (only lines "
     "the user confirmed; not_included lists MITA's lines they never mentioned "
     "with what MITA would suggest — ask, never add them yourself); "
+    "described_not_budgeted lists what the user described that still has no "
+    "amount: ask each question before they confirm, never leave one out; "
     "variable_income, for income that varies, shows a month at the stated "
     "minimum. Each line carries amount_basis (what its amount rests on; "
     "scaled_to_fit when the money left did not cover every line — MITA's own "
@@ -656,6 +666,19 @@ def carried_over_words(found: CarriedOverOut, currency: str) -> str:
     return " ".join(text)
 
 
+def described_out(item: described.DescribedLine, currency: str) -> DescribedLineOut:
+    return DescribedLineOut(
+        category=item.line,
+        category_label=category_label(item.line),
+        pattern=describe(item.pattern),
+        purchases=item.purchases,
+        typical_amount=optional_money(item.pattern.typical_amount),
+        proposed_amount=optional_money(item.proposed_amount),
+        reason=item.reason,  # type: ignore[arg-type]
+        question=item.question(currency),
+    )
+
+
 def preview_out(
     ctx,
     draft: budget_draft.BudgetDraft,
@@ -881,6 +904,10 @@ def preview_out(
             + ", ".join(category_label(code) for code in unfunded)
             + " (unfunded_lines). Ask the user what matters to them."
         )
+    not_budgeted = [described_out(item, ctx.currency) for item in draft.described]
+    warnings.extend(item.question for item in not_budgeted)
+    if draft.as_payments:
+        assumptions.append(described.say_payments(draft.as_payments))
     if not setup_queries.savings_set(ctx):
         warnings.append("No monthly savings target is set, so nothing is set aside.")
     schedule_changes = [
@@ -1162,6 +1189,7 @@ def preview_out(
             )
             if asked > 0 and code not in alloc.discretionary
         ],
+        described_not_budgeted=not_budgeted,
         not_included=[
             NotIncludedLineOut(
                 category=code,
@@ -1522,6 +1550,11 @@ def register(server: MCPServer, runtime: McpRuntime) -> None:
                         "redistribution, as in the app; never into or out of the "
                         "user's own lines). The saved base plan is the one reviewed."
                     )
+                # what the user described and the saved plan has no money for
+                # is said once more: never lost without a word (2.13.2)
+                notes.extend(
+                    item.question(user_ctx.currency) for item in draft.described
+                )
                 undated = undated_lines(draft)
                 if undated:
                     notes.append(UNDATED_NOTE.format(lines=", ".join(undated)))
