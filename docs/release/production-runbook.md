@@ -76,25 +76,52 @@ time. All of it was rehearsed: [recovery.md](recovery.md), "What was rehearsed".
 
 Choose a quiet hour. Allow two hours for B and C.
 
-- [ ] **6. Tools and access.** On the operator's computer: PostgreSQL **17**
-      (`brew install postgresql@17`), server and tools; `pg_dump --version`
-      says 17. A temporary SSH key, allowed by the owner for this day, and a
-      tunnel to `mita-production-db`. Never a public proxy.
-      **STOP** if `pg_dump` is older than 17: it refuses this server.
+- [ ] **6. Tools and access.** On the operator's computer:
+
+      * A temporary SSH key, allowed by the owner for this day, and a tunnel to
+        `mita-production-db`. Never a public proxy. The address of the database
+        through the tunnel, with its password, goes into the file
+        `~/mita-live-url`, readable by you alone (`chmod 600`).
+      * PostgreSQL **17**, tools and a server: `brew install postgresql@17`.
+        The server gets port 5417, because another version may hold 5432.
+      * The release's scripts, and beside them the recovery build. Once:
+
+      ```bash
+      cd ~/mita_project && git fetch && git switch feat/launch-readiness
+      git worktree add --detach ~/mita-recovery origin/claude/recovery-schema-0047
+      export PATH="/opt/homebrew/opt/postgresql@17/bin:$PATH"
+      initdb -D ~/mita-pg17 -E UTF8
+      pg_ctl -D ~/mita-pg17 -l ~/mita-pg17/server.log -o "-p 5417" -w start
+      ```
+
+      **In every window** used from here on, first:
+
+      ```bash
+      cd ~/mita_project; umask 077     # new files are readable by you alone
+      export PATH="/opt/homebrew/opt/postgresql@17/bin:$PWD/.venv-mcp/bin:$PATH"
+      export PGHOST=localhost PGPORT=5417 LIVE_URL="$(cat ~/mita-live-url)"
+      pg_dump --version; python -c "import psycopg2, alembic"
+      ```
+
+      (`.venv-mcp` is that folder's own Python: `requirements-mcp.lock` and
+      `alembic==1.14.0`.)
+      **STOP** if `pg_dump` is older than 17, it refuses this server, or if the
+      last line prints an error.
 - [ ] **7. Dump.** Nobody is locked out. In one window:
 
       ```bash
       createdb mita_restored
-      export FIRST_URL=<production, through the tunnel>  SECOND_URL=postgresql://localhost/mita_restored
-      python scripts/release/compare_databases.py --hold      # prints --snapshot=…, waits
+      FIRST_URL="$LIVE_URL" SECOND_URL=postgresql:///mita_restored \
+          python scripts/release/compare_databases.py --hold
       ```
 
-      In a second one:
+      It prints a `pg_dump` command with `--snapshot=…` and waits. In a second
+      one, with that snapshot:
 
       ```bash
-      pg_dump -Fc --snapshot=<what it printed> "$FIRST_URL" > mita-<date>.dump
-      pg_restore --exit-on-error --no-owner --no-acl -d mita_restored mita-<date>.dump
-      shasum -a 256 mita-<date>.dump
+      pg_dump -Fc --snapshot=<what it printed> "$LIVE_URL" > ~/mita-live.dump
+      pg_restore --exit-on-error --no-owner --no-acl -d mita_restored ~/mita-live.dump
+      shasum -a 256 ~/mita-live.dump
       ```
 
 - [ ] **8. Compare.** Press Enter in the first window. It must end with
@@ -104,9 +131,9 @@ Choose a quiet hour. Allow two hours for B and C.
 
       ```bash
       createdb -T mita_restored mita_try
-      cd <checkout of the recovery build>
-      DATABASE_URL="postgresql://localhost/mita_try?sslmode=disable" python -m alembic upgrade head
-      FIRST_URL=postgresql://localhost/mita_restored SECOND_URL=postgresql://localhost/mita_try \
+      (cd ~/mita-recovery && DATABASE_URL="postgresql://localhost:5417/mita_try?sslmode=disable" \
+          python -m alembic upgrade head)
+      FIRST_URL=postgresql:///mita_restored SECOND_URL=postgresql:///mita_try \
           python scripts/release/compare_databases.py
       ```
 
@@ -117,15 +144,16 @@ Choose a quiet hour. Allow two hours for B and C.
       **STOP** if it fails or says anything else. Production's schema differs
       from what was rehearsed, and nobody has been harmed by finding it out here.
 - [ ] **10. Keep the dump** encrypted, in two places outside Railway, readable
-      by the owner alone. It holds people's finances. Delete it, `mita_try` and
-      `mita_restored` seven days after step 2.
+      by the owner alone. It holds people's finances. So do `~/mita-live.dump`
+      and the folder `~/mita-pg17`. All of them are deleted seven days after
+      step 2.
       On a Pro plan also: `mita-production-db` → Backups → Create. Quick to
       restore, but it lives and dies with that volume.
 
 ## C. Step 1: the recovery build
 
 - [ ] **11. Free and as expected:**
-      `psql "$FIRST_URL" -f scripts/release/preflight.sql` says **GO**. The
+      `psql "$LIVE_URL" -f scripts/release/preflight.sql` says **GO**. The
       window of step 7 is closed.
       **STOP** on anything else.
 - [ ] **12. Owner: a time limit for the migration.** Variable
@@ -215,8 +243,11 @@ Choose a quiet hour. Allow two hours for B and C.
 
 ## H. Afterwards
 
-- [ ] Temporary SSH key removed, tunnel closed, the list of keys looked at.
+- [ ] Temporary SSH key removed, tunnel closed, the list of keys looked at,
+      `~/mita-live-url` deleted.
 - [ ] The accounts made for the checks deleted.
 - [ ] "Wait for CI" switched on: from now on a red commit is not deployed.
 - [ ] The log looked at every day for a week.
-- [ ] After seven days: the dump and its copies deleted.
+- [ ] After seven days: the dump and its copies deleted, and the restored
+      databases: `pg_ctl -D ~/mita-pg17 stop`, then delete `~/mita-pg17`,
+      `~/mita-live.dump` and `~/mita-recovery` (`git worktree remove`).

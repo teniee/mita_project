@@ -106,27 +106,35 @@ SELECT pg_terminate_backend(pid) FROM pg_stat_activity
  WHERE datname = current_database() AND pid <> pg_backend_pid();
 ```
 
-1. **A second backup, now**, before anybody repairs anything. Checklist, steps
-   7 and 8. It holds everything written since the first.
-2. Restore the first backup **beside** the live database, under another name.
+The commands run on the computer that made the backup, in a window prepared as
+in step 6 of the checklist.
+
+1. **A second backup, now**, before anybody repairs anything: checklist, steps
+   7 and 8, with other names (`mita_second`, `~/mita-second.dump`). It holds
+   everything written since the first.
+2. The first backup is still restored there as `mita_restored`. If not,
+   restore it there again. Never into the live database.
 3. What differs, by table and key and without a single value:
 
    ```bash
-   FIRST_URL=<the restored backup> SECOND_URL=<live> \
-       python scripts/release/compare_databases.py --rows rows.txt
+   export FIRST_URL=postgresql:///mita_restored SECOND_URL="$LIVE_URL"
+   python scripts/release/compare_databases.py --rows rows.txt
    ```
 
-   `-` is missing in the live database, `~` has changed, `+` is new since the
-   backup. `+` rows are people's work: leave them alone.
+   Each line is a table, a sign and a key. `-` is missing in the live
+   database, `~` has changed, `+` is new since the backup. `+` rows are
+   people's work: leave them alone. Lines of `public.alembic_version` and
+   `analytics.segment_thresholds` are the release itself: leave them out too.
 4. Keep only the lines of the damaged rows in a copy, `chosen.txt`. A person's
    own correction is also a `~`. Then:
 
    ```bash
-   … compare_databases.py --take chosen.txt --sql repair.sql
+   python scripts/release/compare_databases.py --take chosen.txt --sql repair.sql
    ```
 
    A person reads `repair.sql`. Then it runs, in one transaction and while
-   everybody else is still paused: `psql -v ON_ERROR_STOP=1 -f repair.sql`.
+   everybody else is still paused:
+   `psql "$LIVE_URL" -v ON_ERROR_STOP=1 -f repair.sql`.
 5. End the pause. The `BEGIN READ WRITE` is needed: this session is paused too.
 
    ```sql
@@ -136,8 +144,12 @@ SELECT pg_terminate_backend(pid) FROM pg_stat_activity
    -- and once more the pg_terminate_backend from above
    ```
 
-6. Compare again. Delete `rows.txt`, `chosen.txt` and `repair.sql`: the last
-   one holds people's data.
+6. Delete `rows.txt` (the script never writes over a file) and compare again
+   as in 3. No chosen row is missing any more. The repaired ones are still
+   listed as `~`, now only because of `updated_at`: the database writes the
+   time of the repair there. Whatever else is left is people's own work. Then
+   delete `rows.txt`, `chosen.txt` and `repair.sql`: the last one holds
+   people's data.
 
 ## 7. The database is lost
 
@@ -181,6 +193,11 @@ own database role.
 | Forward again | ChatGPT is still connected and counts the expense recorded in between |
 | Writing paused | The app and ChatGPT go on reading; an expense is refused in both, and nothing is written |
 | 40 changed and 7 deleted expenses | Brought back to the cent, while everybody else is still paused. A person's correction and three newer expenses stay |
+
+The commands themselves, of the checklist's steps 6 to 9 and 11 and of section
+6 above, were run on 2026-12-23 as they stand here, on a Mac. Two things were
+different: a local database with fictional people stood in for production, and
+the tools were PostgreSQL 15, because 17 is not installed there.
 
 **What this cannot show**
 

@@ -6,7 +6,8 @@ to see whether it still works, and none is written down here.
 **Why all of them.** This repository is public, so everything that was ever
 committed to it counts as known to everybody. On top of that, Railway announced
 on 2026-10-21 that variables of its customers may have been read, and advised
-replacing them. Staging was done on 2026-10-23, production not yet. So every
+replacing them. Staging was done on 2026-10-23 (looked at again on 2026-12-23
+with the command of part E: 54 variables, no match), production not yet. So every
 secret of production is replaced, whatever the script below says. The script
 then proves that no old value is left.
 
@@ -93,10 +94,13 @@ changing it splits the usage statistics.
 
 ## E. Proof
 
-In this folder, signed in to Railway. It prints names, never a value:
+Signed in to Railway. It prints names, never a value. The second line matters
+until the release is in `main`: older branches have an older script that knows
+33 values instead of 43 and refuses `--expect`.
 
 ```bash
 cd ~/mita_project
+git fetch && git switch feat/launch-readiness
 railway variable list --project d44d0580-3476-4e46-bc4c-b2d95dac64cd \
     --environment production --service mita-production --json \
   | python3 scripts/mcp/check_leaked_secrets.py --source mita-production \

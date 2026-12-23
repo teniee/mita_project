@@ -2244,6 +2244,11 @@ Rules:
     `alembic/`, `requirements.txt`, `start.sh` or `scripts/release/` change
     (`production-rehearsal.yml`). It must be green on the commit that is
     released. When the recovery branch moves, change `RECOVERY` there.
+  - **A command in the checklist or in `recovery.md` was run as it stands**,
+    against a local database with fictional people. The rehearsal calls the
+    scripts itself and cannot see a wrong folder in the text: on 2026-12-23
+    step 9 named a script the recovery checkout does not have. Change a
+    command, then run it from the text.
 - **The release folder is `docs/release/`** (index: its `README.md`). One
   questionnaire for the owner, one checklist, one page per topic; older lists
   point there. A question to the owner goes into the questionnaire, not into a
