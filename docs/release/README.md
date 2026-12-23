@@ -13,14 +13,14 @@ run on those.
 | [CI](https://github.com/teniee/mita_project/actions/runs/51243957727) | Green. Backend 1,376 passed; MCP 254 and 1,346 passed with the drawn calendar, none skipped; the image driven in a container; Mobile 663 passed, 3 skipped |
 | [The release rehearsed on PostgreSQL 17.12](https://github.com/teniee/mita_project/actions/runs/51243957841), production's version | 107 of 107 |
 | The ChatGPT service of this commit with its restricted database role, on a Mac | The release scenario 215 of 215, the whole conversation 86 of 86, the calendar with the accessibility check 90 of 90 |
-| Staging | **Not yet.** It runs `3ba8ffe3`: the same version without the new libraries, the privacy fixes and the correction about categories |
-| The real ChatGPT | **Not yet** |
+| Staging, over public HTTPS | **It runs this commit since 2026-12-23 08:03 UTC.** The release scenario 215 of 215, the whole conversation 86 of 86, the calendar 90 of 90, hostile requests 25 of 25; accounts made on the build before go on unchanged; category answers, onboarding, a new password, a data copy and account deletion checked; all 23 existing accounts the same, row by row ([record](../chatgpt-app/staging.md)). Staging has the ChatGPT service only: the app's own server with its new libraries is proven by CI and the rehearsal |
+| The real ChatGPT | **Not yet.** Staging is ready for [the owner's check](../chatgpt-app/release-2.13.1/owner-steps.md) |
 
 ## Read in this order
 
 | | Document | For |
 |---|---|---|
-| 1 | [owner-questionnaire.md](owner-questionnaire.md) | 18 questions, most of them answered with "ok" |
+| 1 | [owner-questionnaire.md](owner-questionnaire.md) | 18 questions, most of them answered with "ok". 2, 4, 17 and half of 16 are answered |
 | 2 | [credential-rotation-checklist.md](credential-rotation-checklist.md) | Passwords and keys that were once public. Can and should be done today |
 | 3 | [age-13-plus.md](age-13-plus.md), [data-retention.md](data-retention.md) | For the lawyer, together with the drafts of the policy and the terms |
 | 4 | [../chatgpt-app/release-2.13.1/owner-steps.md](../chatgpt-app/release-2.13.1/owner-steps.md) §1 | The check in the real ChatGPT |
@@ -58,7 +58,7 @@ and #288 are inside #294, and #254 is the old redesign of the website, which
 | `scripts/mcp/check_leaked_secrets.py` | Does a variable still hold a value that was public? Prints names only |
 | `scripts/mcp/build_plugin.py --release` | The package for OpenAI. Refuses while something is missing |
 | `scripts/mcp/build_fingerprint.py` | Does a server run exactly this commit? |
-| `scripts/mcp/delete_account.py`, `answer_request.py` | A person asks by mail: delete the account, a copy, a new password, off the waitlist |
+| `scripts/mcp/delete_account.py`, `answer_request.py` | A person asks by mail: delete the account, a copy, a new password, off the waitlist. Run them in the API's container: from a Mac through a tunnel one copy took almost six minutes |
 
 ## Found on the way and not changed
 

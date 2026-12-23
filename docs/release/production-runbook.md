@@ -18,7 +18,7 @@ says so whenever Sentry or Firebase is not set up.
 | 1 | The **recovery build**: today's code with the release's migrations and its updated packages (PR #293) | 0036 → 0047 | Before the migration ends: nothing has changed. After it: the same code with the old packages |
 | 2 | **The release** (PR #294; it contains #288, #289, #290 and #292) | none | Back to step 1's deployment, one click, no row lost |
 | 3 | The **ChatGPT service**, a new service nobody uses yet | grants for its role | Take its domain away |
-| 4 | **The website** (PR #291) | none | Upload the old folder |
+| 4 | **The website** (PR #291), on Cloudflare Pages | none | Point the domain back to the old hosting |
 | 5 | **The submission** to OpenAI | none | – |
 
 **Why two deployments instead of one.** The build that runs in production today
@@ -44,6 +44,9 @@ time. All of it was rehearsed: [recovery.md](recovery.md), "What was rehearsed".
       (`../chatgpt-app/release-2.13.1/owner-steps.md` §1).
       `python scripts/mcp/build_fingerprint.py --base-url <staging>
       --expect-commit <sha>` says MATCH.
+      (2026-12-23: staging runs `21a5a7eb` since 08:03 UTC, MATCH, and every
+      check from outside passed: `../chatgpt-app/staging.md`. The owner's
+      acceptance is what is missing.)
       **STOP** if a step of the acceptance failed or was BLOCKED.
 - [ ] **3. Look at production again**, reading only, and compare:
 
@@ -213,28 +216,70 @@ Choose a quiet hour. Allow two hours for B and C.
       proxy: it refuses to start with one. Variables:
       `../chatgpt-app/OWNER_ACTIONS.md`, step 6.
 - [ ] **23. Owner: its final address.** For example `mcp.mitafinance.com`:
-      a CNAME to Railway, and `MCP_PUBLIC_URL` with exactly that address.
+      a CNAME to Railway, and `MCP_PUBLIC_URL` with exactly that address. The
+      domain's DNS is in Cloudflare: this record gets **"DNS only"** (the grey
+      cloud). Nothing was tested through Cloudflare's proxy: MITA's limits per
+      address count the address Railway reports, and a bot check would stop
+      ChatGPT's own requests.
       Choose one to keep. OpenAI lets it be changed later ("Stage an MCP
       update"), but then everybody has to connect again.
 - [ ] **24. Check:**
       `build_fingerprint.py --base-url https://<address> --expect-commit <sha>`
       says MATCH; `POST /mcp` without a token answers 401; one account signs up
       in ChatGPT's developer mode, makes a budget, records an expense and is
-      deleted with `scripts/mcp/delete_account.py`.
+      deleted with `scripts/mcp/delete_account.py`. In the log
+      (`duration_ms`) the calendar takes well under a second; if every call is
+      slow, deploy again: that helped on staging
+      (`../chatgpt-app/release-2.13.1/performance.md`).
       **STOP** if one fails. Remove the domain; nobody else uses the service.
 
 ## F. Step 4: the website
 
-- [ ] **25. Its facts are complete and approved.** On `website-launch-pages`:
-      `python build.py --release` succeeds. It refuses while a fact, the
-      lawyer's approval or the check of a mailbox is missing.
-- [ ] **26. Owner: upload `public/`**, all of it and nothing else, to the
-      hosting of `mitafinance.com`. Keep a copy of what was there.
+The owner decided on 2026-12-23: Cloudflare Pages, with the domain's DNS in
+Cloudflare. What is said here about Cloudflare was read in its documentation
+that day and not tried.
+
+- [ ] **25. It is complete, approved and fits Cloudflare Pages.** On
+      `website-launch-pages`:
+
+      * **Not done yet, a small change.** The pages were made
+        for a server that reads `.htaccess`. Cloudflare Pages reads
+        [`_redirects`](https://developers.cloudflare.com/pages/configuration/redirects/)
+        and [`_headers`](https://developers.cloudflare.com/pages/configuration/headers/)
+        from the same folder instead, and
+        [serves](https://developers.cloudflare.com/pages/configuration/serving-pages/)
+        `privacy/index.html` at `/privacy/`, with a slash, but `privacy.html`
+        at `/privacy`. So the three pages become `privacy.html`, `terms.html`
+        and `support.html`, the old addresses and the security headers move to
+        those two files, and the browser checks run again. The policy also has
+        to name Cloudflare and IONOS.
+      * `python build.py --release` succeeds. It refuses while a fact, the
+        lawyer's approval or the check of a mailbox is missing.
+- [ ] **26. Owner: publish `public/`**, all of it and nothing else.
+
+      * Cloudflare → Workers & Pages → Create application → Get started → Drag
+        and drop your files. Look at it at its `pages.dev` address first. The
+        waitlist form does not work there: the API accepts it only from
+        `mitafinance.com`.
+      * Write down the present records of `mitafinance.com` and `www`: they
+        are the way back. Then add `mitafinance.com` to the project as its
+        custom domain; Cloudflare enters the new record itself. `www` leads
+        there with [a Bulk Redirect](https://developers.cloudflare.com/pages/how-to/www-redirect/).
+        **Leave the records for mail (MX, TXT) alone.**
+      * **Do not connect the GitHub repository while pages are drafts.** By
+        default Cloudflare then publishes every commit of every branch at an
+        address anybody can open
+        ([previews](https://developers.cloudflare.com/pages/configuration/preview-deployments/)),
+        the drafts of the policy and the terms among them. If you connect it
+        later: production branch `website`, never `main`, and Settings → Build
+        → Branch control → Preview branch: None. That is a new project; one
+        made by hand cannot be connected.
 - [ ] **27. Check:** `https://mitafinance.com`, `/privacy`, `/terms`,
       `/support`, `/privacy-policy`, `/terms-of-service` open over **HTTPS**
-      without a warning, each with its own page; the waitlist form works (the
-      API accepts it only from `https://`); a mail to `support@` and one to
-      `privacy@mitafinance.com` arrive and can be answered.
+      without a warning, each with its own page; `http://` and `www` lead
+      there; the waitlist form works (the API accepts it only from
+      `https://`); a mail to `support@` and one to `privacy@mitafinance.com`
+      still arrive and can be answered.
       **STOP** if one fails: OpenAI's reviewers open every one of them.
 
 ## G. Step 5: the submission

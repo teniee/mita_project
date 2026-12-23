@@ -3,6 +3,9 @@
 > **Begin with [`../release/README.md`](../release/README.md)** (2026-12-23):
 > what is open, in which order, and what stops a step. This file keeps
 > click-paths behind it. The staging tables below are history.
+> Since 2026-12-23 the domain's DNS is in Cloudflare and the website goes to
+> Cloudflare Pages; only the mail is at IONOS. For O-7 and O-8a see steps 23
+> and 25–27 of [the checklist](../release/production-runbook.md).
 
 Everything here needs your accounts, credentials, DNS, money, legal judgement
 or production access. Ordered by the 13 steps of
@@ -217,7 +220,7 @@ the app enforces an age today.
 
 **O-7 DNS.** `mita-mcp` → Settings → Networking → Custom domain
 `mcp.mitafinance.com` (port 8080) → add the CNAME (and TXT, if Railway asks)
-at IONOS. Check:
+in Cloudflare, "DNS only". Check:
 ```bash
 H=https://mcp.mitafinance.com
 curl -s $H/health                                    # {"status":"ok",...}

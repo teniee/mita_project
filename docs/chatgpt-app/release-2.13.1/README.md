@@ -9,16 +9,15 @@ migration, no change to the calendar or the budget engine.
 
 | | |
 |---|---|
-| Candidate of this brief, on staging | `3ba8ffe3f19c77c49cb1c719fbb89b76e6be2400` |
-| What will be released | `21a5a7eb`, PR #294: the same version with the packages of #290, the privacy fixes of #292 and one correction of what MITA answers about a category (`../../release/README.md`). Staging does not run it yet |
-| Tests, CI | **Green** on that exact commit: [run 51031502212](https://github.com/teniee/mita_project/actions/runs/51031502212); the numbers are in `evidence.md` §6 |
-| Staging | **2.13.1 since 2026-12-22 11:10 UTC**; every check from outside passed, the test accounts and the temporary key are gone (`evidence.md` §5) |
+| Candidate of this brief | `3ba8ffe3f19c77c49cb1c719fbb89b76e6be2400`, on staging from 2026-12-22 11:10 to 2026-12-23 08:03 UTC |
+| What will be released | `21a5a7ebd983dc322da27ad152beeab686179464`, PR #294: the same version with the packages of #290, the privacy fixes of #292 and one correction of what MITA answers about a category (`../../release/README.md`) |
+| Tests, CI | **Green** on both exact commits: [run 51031502212](https://github.com/teniee/mita_project/actions/runs/51031502212) (the numbers are in `evidence.md` §6) and [run 51243957727](https://github.com/teniee/mita_project/actions/runs/51243957727) |
+| Staging | **What will be released, since 2026-12-23 08:03 UTC**; every check from outside passed, the test accounts and the temporary key are gone (`evidence.md` §5) |
 | Real ChatGPT, web and iPhone | **not checked**: `owner-steps.md` §1 |
 | Public release | **not ready**: `owner-steps.md` §2; everything about it: `../../release/README.md` |
 
 To go back: re-pin the staging service to
-`374da23aa745df435c4a4422a5abb23f926fbc6b` (2.13.0). The database is not
-touched.
+`3ba8ffe3f19c77c49cb1c719fbb89b76e6be2400`. The database is not touched.
 
 ## What changed
 

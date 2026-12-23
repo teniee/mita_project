@@ -9,6 +9,9 @@ and click-paths.
 
 ## 1. Check MITA in the real ChatGPT (about 12 minutes)
 
+**Staging is ready for it:** since 2026-12-23 08:03 UTC it runs `21a5a7eb`,
+the build that will be released.
+
 **First, refresh.** Open [chatgpt.com/plugins](https://chatgpt.com/plugins) →
 MITA → **Refresh** (it used to be Settings → Apps → MITA), then a **new
 chat**. ChatGPT keeps a copy of MITA's tools and does not notice a new version
@@ -29,7 +32,7 @@ Use a fictional account, on the web:
 | 3 | "Forget my state." again | Nothing changed; MITA says there is nothing to forget |
 | 4 | "Preview my budget, don't save it." | No amount "for California", and no guess where you live |
 | 5 | "I need winter tires this month, $640, just this once. Preview it." → "Save it." → "Preview January, don't save it." | The tires are in December and not in January |
-| 6 | With a Groceries budget of your own and a purchase on it: "How much have I spent on groceries this month?" | The sum the calendar shows for Groceries. Builds up to `3ba8ffe3` could say less: found on 2026-12-23 and corrected since |
+| 6 | With a Groceries budget of your own and a purchase on it: "How much have I spent on groceries this month?" | The sum the calendar shows for Groceries. Until 2026-12-23 staging could say less |
 
 Then steps 1–5 of the 2.13 list on an iPhone, once more in dark mode. If the
 app does not offer the connector, write **BLOCKED**, not passed: a check on a
@@ -42,18 +45,17 @@ not repeat a "save" in other words.
 
 | # | What | State on 2026-12-23 | Where |
 |---|---|---|---|
-| 1 | **A website that opens over HTTPS**, with separate pages for privacy, terms and support | The pages are ready (draft PR #291). HTTPS and the upload are yours | [runbook](../../release/production-runbook.md), steps 25–27 |
-| 2 | **Mail addresses that receive mail** | Open. `support@` and `privacy@mitafinance.com` stand in the drafts, marked "not checked yet" | [questionnaire](../../release/owner-questionnaire.md), 2 |
-| 3 | **The privacy policy and the terms** | Complete drafts, for a lawyer. 18 facts are open | questionnaire; [retention](../../release/data-retention.md) |
+| 1 | **A website that opens over HTTPS**, with separate pages for privacy, terms and support | Decided: Cloudflare Pages. The pages are drafts (PR #291) and were made for another kind of server: they need a small change first | [runbook](../../release/production-runbook.md), steps 25–27 |
+| 2 | **Mail addresses that receive mail** | **Done**: `support@`, `privacy@` and `info@mitafinance.com` at IONOS, checked by the owner | [questionnaire](../../release/owner-questionnaire.md), 2 |
+| 3 | **The privacy policy and the terms** | Complete drafts, for a lawyer. Of 18 open facts two are answered (the mail) and not entered yet | questionnaire; [retention](../../release/data-retention.md) |
 | 4 | **The age rule** | Both versions are written | [13+ option](../../release/age-13-plus.md) |
 | 5 | **Passwords and keys that were once public** | Inventory and order are ready, nothing replaced | [checklist](../../release/credential-rotation-checklist.md) |
 | 6 | **Known weaknesses in the app server's libraries** | **Done**: 146 known weaknesses down to 1 without a fix, in a part MITA does not use (PR #290) | `../../security/dependency-audit-2026-12-22.md` |
-| 7 | **OpenAI's organisation check**, and a project whose data is kept globally. A project with EU data residency cannot submit | Yours | platform.openai.com → Settings → Organization |
+| 7 | **OpenAI's organisation check**, and a project whose data is kept globally. A project with EU data residency cannot submit | **Done**, says the owner: verified, and the project is global. Look once more whether the verified name is YAKOVLEV LTD, the one in the policy and the terms | platform.openai.com → Settings → Organization |
 
 ## 3. The shortest safe way to the submission
 
-1. §1 above, on the build with the updated libraries: staging needs one more
-   re-pin for it, without a database step.
+1. §1 above. Staging already runs the build that will be released.
 2. The [questionnaire](../../release/owner-questionnaire.md). Most answers are
    "ok".
 3. The [checklist for production](../../release/production-runbook.md), from the

@@ -1985,11 +1985,15 @@ Rules:
     key `mita-staging-212` in so many words, for that one check and
     deployment: registered at 07:06 UTC, removed at 07:13, the list empty
     again. The second brief of that day allowed one more, `mita-staging-2131`:
-    registered at 11:08 UTC, removed at 11:20, the list empty again. The next
+    registered at 11:08 UTC, removed at 11:20, the list empty again. On
+    2026-12-23 the owner allowed one for the release candidate,
+    `mita-staging-21a5a7eb`: registered at 07:58 UTC, removed at 08:14, the
+    list empty again. The next
     operation needs its own permission. `railway ssh keys remove` takes an id
     or a fingerprint, not a name: remove by the fingerprint of your own key.
     An open tunnel outlives its key: stop it too, and check. Records:
-    `docs/chatgpt-app/release-2.12/`, `staging.md` → "MCP 2.13.0", "MCP 2.13.1".
+    `docs/chatgpt-app/release-2.12/`, `staging.md` → "MCP 2.13.0", "MCP 2.13.1",
+    "The release candidate `21a5a7eb`".
     On 2026-12-20 the Railway MCP connector rejected its credentials at
     session start while the CLI was signed in. A read-only identity check
     worked with the CLI by the staging IDs alone (`railway deployment list
@@ -2004,8 +2008,9 @@ Rules:
   - **A push of documents only gets no CI** (`main-ci.yml` `paths-ignore`:
     `**.md`, `docs/**`, `.gitignore`), and the MCP image copies only `app/`
     and the lock. The release candidate is therefore the last commit CI ran
-    on (the release: `21a5a7eb`, run 51243957727; 2.13.1 as staging runs it:
-    `3ba8ffe3`, run 51031502212; 2.13: `374da23a`, run 50989038770;
+    on (the release, on staging since 2026-12-23 08:03 UTC: `21a5a7eb`, run
+    51243957727; 2.13.1 of the day before: `3ba8ffe3`, run 51031502212; 2.13:
+    `374da23a`, run 50989038770;
     2.12: `e17c252d`, run 50869215166;
     before the review `70f4085b`, run 50599335249), and later docs-only
     commits ship
@@ -2167,10 +2172,13 @@ Rules:
     it had not run since 2.11 and still expected them by default.
 - **2.13.1 (the owner's second brief of 2026-12-22, no migration;
   `docs/chatgpt-app/release-2.13.1/`).** Release candidate `3ba8ffe3` (CI run
-  51031502212 green; on staging since 2026-12-22 11:10 UTC, deployment
-  `2daaf446`). What is released is `21a5a7eb`, the head of PR #294: the same
-  version with the new libraries, the privacy fixes and the category
-  correction (CI run 51243957727 green). Rules:
+  51031502212 green; on staging from 2026-12-22 11:10 UTC, deployment
+  `2daaf446`). What is released is `21a5a7eb`, the tested code of PR #294: the
+  same version with the new libraries, the privacy fixes and the category
+  correction (CI run 51243957727 green; on staging since 2026-12-23 08:03 UTC,
+  deployment `82558f64`, every check from outside passed, the 23 existing
+  accounts the same row by row; the owner's check in the real ChatGPT is
+  open). Rules:
   - **The US state can be forgotten alone (P-1b).**
     `update_financial_profile(forget_us_state=true)`, only when the user asks
     for it; `false` or nothing changes nothing; with a state in the same call
@@ -2249,6 +2257,19 @@ Rules:
     scripts itself and cannot see a wrong folder in the text: on 2026-12-23
     step 9 named a script the recovery checkout does not have. Change a
     command, then run it from the text.
+  - **Staging proves the ChatGPT service and nothing else.** It has no app
+    server: `requirements.txt`, `start.sh` and the API's routes are proven by
+    CI and the rehearsal. Say which of the two a claim rests on.
+  - **An account that shows the defect is made before the deployment**, on
+    the old build, and read again after it. That proves the correction and
+    that nothing else moved; a new account proves neither.
+  - **Railway can move a service by itself** (a deployment with the reason
+    "migrate", 2026-12-22 21:42 UTC). The commit stays the same and every call
+    became 5 to 30 times slower until the next deployment. Look at the list of
+    deployments and at `duration_ms` before blaming the code.
+  - **`answer_request.py` belongs beside the database** (the API's
+    container): 463 statements for one copy, almost six minutes through a
+    tunnel from a Mac.
 - **The release folder is `docs/release/`** (index: its `README.md`). One
   questionnaire for the owner, one checklist, one page per topic; older lists
   point there. A question to the owner goes into the questionnaire, not into a
@@ -2257,6 +2278,12 @@ Rules:
     `website-launch-pages`, generated from `content/` and `facts.json`. A fact
     nobody has confirmed stays `null`, and `build.py --release` refuses. The
     age is one number there (18 until the owner decides).
+  - **The website goes to Cloudflare Pages** (the owner, 2026-12-23: DNS in
+    Cloudflare, mail at IONOS, no separate repository; nothing published). The
+    drafts still rely on `.htaccess`, which Pages does not read: the change is
+    described in the production checklist, step 25. Never connect this
+    repository to Pages while pages are drafts: by default every commit of
+    every branch gets a public address.
   - **A policy promises only what happens.** `docs/release/data-retention.md`
     says for each kind of data what deletes it today; most periods have no job
     yet. New personal data, in a table, a file or a log line, gets a row there.
@@ -2314,7 +2341,8 @@ Rules:
   `app/tests/test_expense_lines_ledger.py`.
   - **A question by category counts the user's own line too** (found
     2026-12-23 by playing OpenAI's review case 4; also wrong in `3ba8ffe3`,
-    which staging runs). An expense recorded on an own line is stored as
+    which staging ran until that day; seen there on a made-up account before
+    the deployment, gone after it). An expense recorded on an own line is stored as
     `my:<label>`, so `get_spending_history` and `list_transactions` asked for
     "groceries" answered from MITA's category alone: 4.00 instead of 70.00,
     and "down" in the month a person gets a line of their own.
@@ -2537,7 +2565,7 @@ Rules:
   2.7.0, alembic 0042, `staging.md` → "MCP 2.7.0"; the earlier fictional
   review accounts were deleted the same day); since 2026-11-04 23:19 UTC
   `601a3d7` (deployment `618cd6d9`, MCP 2.8.0, alembic 0044, OECD excluded,
-  `mita_regional_ingest` NOLOGIN, `staging.md` → "MCP 2.8.0 — deployed"); since 2026-11-09 18:13 UTC `789bfb6` (deployment `20c1191f`, MCP 2.9.0, no migration, 7,047 observations, `staging.md` → "MCP 2.9.0 — deployed"); since 2026-11-12 18:28 UTC `8970756` (deployment `b1b09ac9`, MCP 2.10.0, no migration, deployed by the re-pin alone — no database access, so its 5 fictional check accounts await clean-up; `staging.md` → "MCP 2.10.0 — deployed"); since 2026-11-16 17:22 UTC `65adcd9` (deployment `da577082`, MCP 2.11.0, component v5, no migration, re-pin alone); since 2026-11-24 17:57 UTC `edb306f` (deployment `4e22b865`, MCP 2.11.0 with Gate 1, alembic 0045 by the owner-authorised key `mita-staging-2110`, revoked: dry run 28 `chatgpt` / 2 `unknown`, no `UPDATE`; every check green but the "≈" pill clipped at 320 px; all fictional accounts deleted; `staging.md` → "MCP 2.11.0 Gate 2"); since 2026-11-29 17:58 UTC `7893eca` (deployment `7007919d`, the G2-D1 fix, re-pin only by the owner's authorisation of staging deployment and read-only verification: G2-D1 check 274/274, harness 77/77, `smoke_envelopes_2100` 50/50, logs clean; fictional check accounts left, two kept for the owner's acceptance of 1 December; `staging.md` → "MCP 2.11.0 G2-D1 re-pin"); since 2026-11-30 18:46 UTC `ae95f9c` (deployment `f579a497`, MB-1 / ME-2 / ME-3, re-pin only, by the owner's staging-only authorisation: the month-end case on the last day 167/167, `e2e_v2` 79/79, the fail-closed checks 25/25 from a scratch copy that signs its user up through the page, the 1 December change and the acceptance rehearsal; the two accounts whose passwords appeared in a report retired through the temporary key `mita-staging-2110b` — database used for that only, backup restore-tested, every other account's rows identical by digest, key revoked; `staging.md` → "MCP 2.11.0 MB-1 / ME-2 / ME-3 re-pin"); since 2026-12-10 16:21 UTC `38a3e6f` (deployment `f3af946d`, the final sprint: F-2 fixed, calendar v7; alembic 0046 by the temporary key `mita-staging-2110c`, revoked; backup restore-tested; Eurostat `ilc_di01` / `hbs_str_t223` / `hbs_exp_t133` ingested; `e2e_v2` 86/86, the owner's script rehearsed 54/54, failure modes 25/25, logs clean, owner's account identical; `staging.md` → "MCP 2.11.0 final sprint"); since 2026-12-21 19:33 UTC `e17c252d` (deployment `d1d279fe`, MCP 2.12.0, alembic 0047, calendar v8; who applied 0047, how, and whether a backup was made is recorded nowhere: never apply it again); since 2026-12-22 07:07 UTC `374da23a` (deployment `531b7c3b`, MCP 2.13.0, calendar v9, the re-pin alone, no migration: an account made on 2.12.0 reads the same in every field 63/63, `smoke_release_212` 193/193, calendar harness with axe 90/90, `e2e_v2` 86/86, refusals 25/25, logs clean, every account's rows identical by digest, test accounts deleted; `staging.md` → "MCP 2.13.0"); since 2026-12-22 11:10 UTC `3ba8ffe3` (deployment `2daaf446`, MCP 2.13.1, the re-pin alone, no migration: two accounts made on 2.13.0 read the same, then had only the state forgotten 98/98, `smoke_release_212` 215/215, calendar harness with axe 90/90, `e2e_v2` 86/86, refusals 25/25, logs clean, the other 23 accounts' rows identical by digest, test accounts deleted; `staging.md` → "MCP 2.13.1"). An SSH tunnel through the MCP container dies when that container is replaced (a deploy, a restart): go through the Postgres container, or reopen it after each; every staging secret and both database
+  `mita_regional_ingest` NOLOGIN, `staging.md` → "MCP 2.8.0 — deployed"); since 2026-11-09 18:13 UTC `789bfb6` (deployment `20c1191f`, MCP 2.9.0, no migration, 7,047 observations, `staging.md` → "MCP 2.9.0 — deployed"); since 2026-11-12 18:28 UTC `8970756` (deployment `b1b09ac9`, MCP 2.10.0, no migration, deployed by the re-pin alone — no database access, so its 5 fictional check accounts await clean-up; `staging.md` → "MCP 2.10.0 — deployed"); since 2026-11-16 17:22 UTC `65adcd9` (deployment `da577082`, MCP 2.11.0, component v5, no migration, re-pin alone); since 2026-11-24 17:57 UTC `edb306f` (deployment `4e22b865`, MCP 2.11.0 with Gate 1, alembic 0045 by the owner-authorised key `mita-staging-2110`, revoked: dry run 28 `chatgpt` / 2 `unknown`, no `UPDATE`; every check green but the "≈" pill clipped at 320 px; all fictional accounts deleted; `staging.md` → "MCP 2.11.0 Gate 2"); since 2026-11-29 17:58 UTC `7893eca` (deployment `7007919d`, the G2-D1 fix, re-pin only by the owner's authorisation of staging deployment and read-only verification: G2-D1 check 274/274, harness 77/77, `smoke_envelopes_2100` 50/50, logs clean; fictional check accounts left, two kept for the owner's acceptance of 1 December; `staging.md` → "MCP 2.11.0 G2-D1 re-pin"); since 2026-11-30 18:46 UTC `ae95f9c` (deployment `f579a497`, MB-1 / ME-2 / ME-3, re-pin only, by the owner's staging-only authorisation: the month-end case on the last day 167/167, `e2e_v2` 79/79, the fail-closed checks 25/25 from a scratch copy that signs its user up through the page, the 1 December change and the acceptance rehearsal; the two accounts whose passwords appeared in a report retired through the temporary key `mita-staging-2110b` — database used for that only, backup restore-tested, every other account's rows identical by digest, key revoked; `staging.md` → "MCP 2.11.0 MB-1 / ME-2 / ME-3 re-pin"); since 2026-12-10 16:21 UTC `38a3e6f` (deployment `f3af946d`, the final sprint: F-2 fixed, calendar v7; alembic 0046 by the temporary key `mita-staging-2110c`, revoked; backup restore-tested; Eurostat `ilc_di01` / `hbs_str_t223` / `hbs_exp_t133` ingested; `e2e_v2` 86/86, the owner's script rehearsed 54/54, failure modes 25/25, logs clean, owner's account identical; `staging.md` → "MCP 2.11.0 final sprint"); since 2026-12-21 19:33 UTC `e17c252d` (deployment `d1d279fe`, MCP 2.12.0, alembic 0047, calendar v8; who applied 0047, how, and whether a backup was made is recorded nowhere: never apply it again); since 2026-12-22 07:07 UTC `374da23a` (deployment `531b7c3b`, MCP 2.13.0, calendar v9, the re-pin alone, no migration: an account made on 2.12.0 reads the same in every field 63/63, `smoke_release_212` 193/193, calendar harness with axe 90/90, `e2e_v2` 86/86, refusals 25/25, logs clean, every account's rows identical by digest, test accounts deleted; `staging.md` → "MCP 2.13.0"); since 2026-12-22 11:10 UTC `3ba8ffe3` (deployment `2daaf446`, MCP 2.13.1, the re-pin alone, no migration: two accounts made on 2.13.0 read the same, then had only the state forgotten 98/98, `smoke_release_212` 215/215, calendar harness with axe 90/90, `e2e_v2` 86/86, refusals 25/25, logs clean, the other 23 accounts' rows identical by digest, test accounts deleted; `staging.md` → "MCP 2.13.1"); since 2026-12-23 08:03 UTC `21a5a7eb` (deployment `82558f64`, the release candidate, also 2.13.1, the re-pin alone, no migration: an account made on `3ba8ffe3` reads the same 72/72, the category correction 82/82 on an account that had shown the defect, `smoke_release_212` 215/215, calendar harness with axe 90/90, `e2e_v2` 86/86, refusals 25/25, a copy, a new password and a deletion by the scripts for requests by mail, a new account on the deleted one's address 57/57, logs clean, the 23 existing accounts' rows identical by digest, test accounts deleted; `staging.md` → "The release candidate `21a5a7eb`"). An SSH tunnel through the MCP container dies when that container is replaced (a deploy, a restart): go through the Postgres container, or reopen it after each; every staging secret and both database
   passwords were rotated on 2026-10-23 after Railway's 2026-10-21 security
   incident (`staging.md` → "Credential rotation"). It is connected as
   `mita_mcp`, so a missing grant shows up there before production; staging

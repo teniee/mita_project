@@ -87,7 +87,7 @@ changing it splits the usage statistics.
 |---|---|---|
 | 16 | Secret scanning and push protection. Free for a public repository, **off today** | GitHub → `mita_project` → Settings → Advanced Security → Secret Protection → Enable, then Push protection |
 | 17 | Dependabot alerts, **off today** | The same page |
-| 18 | Signing in with a second factor | GitHub, Railway, Upstash, Supabase, OpenAI, Google, IONOS |
+| 18 | Signing in with a second factor | GitHub, Railway, Cloudflare (whoever holds it holds the website and the mail), IONOS, OpenAI, Google, Upstash, Supabase |
 | 19 | Keys and tokens for Railway | Account settings → Tokens and SSH keys: only what you know |
 | 20 | The app's Google keys. They are public by design and only have to be restricted | Google Cloud → APIs & Services → Credentials → each key: only this app (package or bundle id) and only the APIs it uses |
 | 21 | Accounts made for tests in production (addresses at `example.com`) | Delete them with `scripts/mcp/delete_account.py`. One old script gave its account a password that was in the public code |
