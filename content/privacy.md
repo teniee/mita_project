@@ -69,7 +69,7 @@ If you attach a photo of a receipt in ChatGPT, ChatGPT reads it and sends MITA o
 
 ## What is recorded automatically {#automatic}
 
-- **Server records.** The time, the address requested, the result and how long it took. For MITA in ChatGPT, also which MITA tool was used and a scrambled account code. They hold no amounts, stores or messages. Our hosting provider also records IP addresses and the kind of browser or app.
+- **Server records.** The time, the address requested, the result and how long it took. For MITA in ChatGPT, also which MITA tool was used and a scrambled account code, but no amounts, stores or messages. Our hosting provider also records IP addresses and the kind of browser or app. Our own server does the same when a request to join the waitlist fails or takes too long.
 - **Sign-in protection.** How many times in a row a password was wrong. After five, sign-in pauses for 30 minutes.
 - **Usage statistics, only if you agree.** Which MITA features you use, when, in which language and whether they worked. They carry a code instead of your name or email, and never your conversations, amounts, stores or other financial details. The box is empty until you check it. If you don’t agree, MITA counts that a feature was used, with no link to you.
 
@@ -141,7 +141,7 @@ Write to {{support_email_link}} from the address you registered with and ask us 
 
 This erases your profile, expenses, budgets, regular payments, goals, answers, feedback, the usage statistics linked to you and the connection to ChatGPT. It can’t be undone.
 
-Copies in our backups and server records stay until they expire, as listed above. Statistics that were never linked to anyone also stay. What MITA already showed you in ChatGPT is part of your ChatGPT history, and you can delete it there.
+Copies in our backups and server records stay until they expire, as listed on this page. Statistics that were never linked to anyone also stay. What MITA already showed you in ChatGPT is part of your ChatGPT history, and you can delete it there.
 
 Disconnecting MITA in ChatGPT doesn’t delete your account. It only stops ChatGPT from using it.
 
@@ -158,7 +158,7 @@ The app isn’t publicly available yet. When you use it, MITA also handles:
 - **Crash reports.** They go to Google (Firebase). MITA removes amounts, stores and account details from the errors it reports.
 - **Sign in with Google**, if you use it. Google gives us your email address and your name.
 - **Purchases.** Apple or Google handles the payment and tells us which plan you have and until when. We never receive your card number.
-- **A security log** with your account number, IP address, app version, the address requested and the result. It’s erased with your account. Entries without an account are kept for {{security_log_period}}.
+- **Records of what the app asks our server:** your account number, IP address and app version, the address requested with the words you searched for, and the result. When you sign up or sign in, also your email address. When a purchase goes over a budget, also its amount and category. We keep these records for at most {{security_log_period}}.
 - **Temporary data** that speeds up the app, kept by {{cache_provider}}.
 
 You can delete your account in the app, under Settings.
