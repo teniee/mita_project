@@ -95,9 +95,9 @@ Legend for **Status**: ✅ present & verified working · 🟡 present but unveri
 ### 2.3 JWT / crypto secrets  ✅
 | Var | Status | Notes |
 |-----|--------|-------|
-| `JWT_SECRET` | ✅ SET (redacted) | Access/refresh token signing. Prod boot **crashes** if empty (`config.py:75-93`). `/health` → `jwt_secret_configured: true`. |
-| `SECRET_KEY` | ✅ SET (redacted) | App-level encryption/signing. Same prod guard. |
-| `JWT_PREVIOUS_SECRET` | ⚪ not set | Only needed **during** a JWT-secret rotation (`FEATURE_FLAGS_JWT_ROTATION=true` is on, but no rotation in progress). Set it only when you rotate `JWT_SECRET`. |
+| `SECRET_KEY` | ✅ SET (redacted) | **Signs and checks the app's tokens** (`app/services/auth_jwt_service.py`). Prod boot **crashes** if empty (`config.py`). To be replaced: `docs/release/credential-rotation-checklist.md`, row 1. |
+| `JWT_SECRET` | ✅ SET (redacted) | Must exist (same prod guard); a token signed with it is refused. To be replaced too, row 2. `/health` → `jwt_secret_configured: true`. |
+| `JWT_PREVIOUS_SECRET` | ⚪ not set | Keep it unset: tokens signed with it are accepted. Never an exposed value (row 3). |
 | `ALGORITHM` | ✅ `HS256` | |
 | `ACCESS_TOKEN_EXPIRE_MINUTES` | ✅ `120` | |
 

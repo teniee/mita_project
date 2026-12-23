@@ -2559,9 +2559,20 @@ Rules:
   - Once production is at 0037, rolling the API back to a pre-merge
     deployment cannot boot (`Can't locate revision identified by '0037'`).
     Fix forward, or `alembic downgrade 0036` from merged code first.
-  - `scripts/mcp/check_leaked_secrets.py` compares live variables with all 33
+  - `scripts/mcp/check_leaked_secrets.py` compares live variables with all 43
     committed secret fingerprints and prints names only. It is owner-run,
-    because reading production variables is owner-only.
+    because reading production variables is owner-only. Ten of the 43 were
+    found on 2026-12-22 by reading every version of every file: an earlier
+    "0 matches" proves nothing. It also says `LOOK` for `JWT_PREVIOUS_SECRET`
+    and `UNSEEN` for a variable named by `--expect` that was not in the input
+    (Railway leaves sealed ones out). What to replace, in which order:
+    `docs/release/credential-rotation-checklist.md`.
+  - **The API signs and checks user tokens with `SECRET_KEY`**
+    (`auth_jwt_service`), not with `JWT_SECRET`, and accepts anything signed
+    with `JWT_PREVIOUS_SECRET`: never put an old exposed value there.
+  - **This repository is public.** No document names where an exposed value
+    stood or what it opened: a number and a fingerprint, the rest is in the
+    owner's own inventory.
 - **The financial calendar is an MCP App** (2026-10-24, MCP 2.2.0, 24 tools;
   `docs/chatgpt-app/financial-calendar.md`). `get_calendar_month` (data, no
   template) and `show_financial_calendar` (the ONLY tool with

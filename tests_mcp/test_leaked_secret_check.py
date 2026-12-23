@@ -78,6 +78,45 @@ def test_env_file(table, monkeypatch, capsys, tmp_path):
     assert LEAKED_VALUE not in out
 
 
+def test_a_password_written_with_percent_signs_in_a_url_is_found(monkeypatch, capsys):
+    """The same password stands encoded in one URL and plain in another."""
+    password = "synthetic/p@ss:word+0123456789"
+    mark = hashlib.sha256(password.encode()).hexdigest()[:12]
+    monkeypatch.setitem(
+        check_leaked_secrets.LEAKED,
+        mark,
+        check_leaked_secrets.Leak("TEST item", "secret"),
+    )
+    url = (
+        "postgresql://postgres:synthetic%2Fp%40ss%3Aword%2B0123456789@db.example.test/x"
+    )
+    code, out = run(monkeypatch, capsys, json.dumps({"DATABASE_URL": url}))
+    assert code == 1 and "MATCH   DATABASE_URL (URL password) = TEST item" in out
+    assert password not in out and url not in out
+
+
+def test_a_previous_signing_key_is_never_passed_over(monkeypatch, capsys):
+    """The API accepts tokens signed with JWT_PREVIOUS_SECRET, so a fresh
+    SECRET_KEY beside an old value there would still leave the door open."""
+    live = {"SECRET_KEY": "fresh-value-xyz-123456", "JWT_PREVIOUS_SECRET": "any-value"}
+    code, out = run(monkeypatch, capsys, json.dumps(live))
+    assert code == 1 and "LOOK    JWT_PREVIOUS_SECRET is set" in out
+    assert "any-value" not in out and "fresh-value" not in out
+    live["JWT_PREVIOUS_SECRET"] = ""
+    code, out = run(monkeypatch, capsys, json.dumps(live))
+    assert code == 0 and "LOOK" not in out
+
+
+def test_a_variable_that_was_not_seen_is_not_called_clean(monkeypatch, capsys):
+    """Railway's command line leaves sealed variables out of its list."""
+    live = json.dumps({"JWT_SECRET": "fresh-value-xyz-123456", "SECRET_KEY": ""})
+    names = ("--expect", "SECRET_KEY", "JWT_SECRET", "DATABASE_URL")
+    code, out = run(monkeypatch, capsys, live, *names)
+    assert code == 1
+    assert "UNSEEN  SECRET_KEY" in out and "UNSEEN  DATABASE_URL" in out
+    assert "UNSEEN  JWT_SECRET" not in out and "2 more to look at" in out
+
+
 def test_table_covers_every_fingerprint_in_the_security_findings():
     findings = (ROOT / "docs/chatgpt-app/security-findings.md").read_text()
     published = set(re.findall(r"`([0-9a-f]{12})`", findings))
