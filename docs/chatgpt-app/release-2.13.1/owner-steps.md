@@ -1,16 +1,20 @@
-# What only the owner can do (2026-12-22)
+# What only the owner can do (2026-12-23)
 
-This is the one current list. Older lists (`../release-2.13/owner-steps.md`,
-`../release-2.12/owner-steps.md`, `../OWNER_ACTIONS.md`) stay for their
-details and click-paths.
+**Everything about the release is in [`../../release/`](../../release/README.md):**
+the questionnaire, the checklist for production, the ways back, the exposed
+credentials and the submission. This page keeps §1, the check in the real
+ChatGPT. Older lists (`../release-2.13/owner-steps.md`,
+`../release-2.12/owner-steps.md`, `../OWNER_ACTIONS.md`) stay for their details
+and click-paths.
 
 ## 1. Check MITA in the real ChatGPT (about 12 minutes)
 
-**First, refresh.** ChatGPT → Settings → Apps → MITA → **Refresh**, then open
-a **new chat**. ChatGPT keeps a copy of MITA's tools and does not notice a new
-version by itself. That is why `only_this_month` was missing on 2026-12-22:
-the server offered it, the copy was older. If there is no Refresh button,
-remove the connector and add it again.
+**First, refresh.** Open [chatgpt.com/plugins](https://chatgpt.com/plugins) →
+MITA → **Refresh** (it used to be Settings → Apps → MITA), then a **new
+chat**. ChatGPT keeps a copy of MITA's tools and does not notice a new version
+by itself. That is why `only_this_month` was missing on 2026-12-22: the server
+offered it, the copy was older. If there is no Refresh button, remove the
+connector and add it again.
 
 To see that it worked, open MITA's list of tools there:
 `update_financial_profile` must have `forget_us_state`, and the lines of
@@ -25,6 +29,7 @@ Use a fictional account, on the web:
 | 3 | "Forget my state." again | Nothing changed; MITA says there is nothing to forget |
 | 4 | "Preview my budget, don't save it." | No amount "for California", and no guess where you live |
 | 5 | "I need winter tires this month, $640, just this once. Preview it." → "Save it." → "Preview January, don't save it." | The tires are in December and not in January |
+| 6 | With a Groceries budget of your own and a purchase on it: "How much have I spent on groceries this month?" | The sum the calendar shows for Groceries. Builds up to `3ba8ffe3` could say less: found on 2026-12-23 and corrected since |
 
 Then steps 1–5 of the 2.13 list on an iPhone, once more in dark mode. If the
 app does not offer the connector, write **BLOCKED**, not passed: a check on a
@@ -35,36 +40,28 @@ not repeat a "save" in other words.
 
 ## 2. Before the submission
 
-OpenAI asks for each of these, or production needs it. None can be done from
-the code.
-
-| # | What | Details |
-|---|---|---|
-| 1 | **A website that opens over HTTPS**, with separate pages for the privacy policy, the terms and support. On 2026-10-27 the certificate of `mitafinance.com` did not work and every address showed the landing page. Not looked at since | `../OWNER_ACTIONS.md` steps 2–4 |
-| 2 | **Mail addresses that receive mail**, for support and privacy. Until the app is in the stores, writing to support is the only way for a person to have an account deleted, and OpenAI wants deletion requests respected | `../legal/support-page.md` |
-| 3 | **The privacy policy.** Confirm the marked facts and publish. It must name how long data is kept: backups, server logs, feedback and usage statistics have no period in the code | `../legal/policy-redline.md`, `../release-2.12/privacy-disclosure.md` |
-| 4 | **The age rule.** OpenAI: plugins must suit users aged 13–17. MITA's terms say 18+. Choose | `../legal/policy-redline.md` §D |
-| 5 | **Passwords and keys that were once in the public repository.** Find which still work, replace them | `../OWNER_ACTIONS.md` step 1 |
-| 6 | **Known weaknesses in the app server's libraries** (not in the ChatGPT service, which has none): update them before the merge, or accept the risk in writing | `../production-readiness.md`, step 7 of the plan |
-| 7 | **OpenAI's organisation check**, and a project whose data is kept globally. A project with EU data residency cannot submit | platform.openai.com → Settings → Organization |
+| # | What | State on 2026-12-23 | Where |
+|---|---|---|---|
+| 1 | **A website that opens over HTTPS**, with separate pages for privacy, terms and support | The pages are ready (draft PR #291). HTTPS and the upload are yours | [runbook](../../release/production-runbook.md), steps 25–27 |
+| 2 | **Mail addresses that receive mail** | Open. `support@` and `privacy@mitafinance.com` stand in the drafts, marked "not checked yet" | [questionnaire](../../release/owner-questionnaire.md), 2 |
+| 3 | **The privacy policy and the terms** | Complete drafts, for a lawyer. 18 facts are open | questionnaire; [retention](../../release/data-retention.md) |
+| 4 | **The age rule** | Both versions are written | [13+ option](../../release/age-13-plus.md) |
+| 5 | **Passwords and keys that were once public** | Inventory and order are ready, nothing replaced | [checklist](../../release/credential-rotation-checklist.md) |
+| 6 | **Known weaknesses in the app server's libraries** | **Done**: 146 known weaknesses down to 1 without a fix, in a part MITA does not use (PR #290) | `../../security/dependency-audit-2026-12-22.md` |
+| 7 | **OpenAI's organisation check**, and a project whose data is kept globally. A project with EU data residency cannot submit | Yours | platform.openai.com → Settings → Organization |
 
 ## 3. The shortest safe way to the submission
 
-1. §1 above. If all is well:
-2. Items 1–7 of §2, in any order. Items 1–4 can start today.
-3. A backup of the production database, restored once as a test.
-   `../production-readiness.md`, steps 4–6.
-4. Merge #289 into #288's branch, then #288 into `main`. That is one
-   deployment of production and one migration. Rehearsed on a local copy
-   with fictional data (`evidence.md` §7).
-5. The ChatGPT service on production, on its final address. OpenAI does not
-   let the address change after publication.
-6. The review account and the demo video, both on production.
-   `../review/review-account.md`, `../review/demo-script.md`.
-7. Build the package (`build_plugin.py --release`), upload it, prove the
-   domain, submit.
+1. §1 above, on the build with the updated libraries: staging needs one more
+   re-pin for it, without a database step.
+2. The [questionnaire](../../release/owner-questionnaire.md). Most answers are
+   "ok".
+3. The [checklist for production](../../release/production-runbook.md), from the
+   top. **The order has changed:** first PR #293 (today's code with the new
+   database), a day later PR #294 (the release). No longer #289 into #288.
+4. [The submission](../../release/openai-submission.md).
 
-Steps 3–5 are done together with Claude, each after your explicit yes.
+Every step on production happens after your explicit yes.
 
 ## 4. A decision that can wait
 

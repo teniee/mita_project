@@ -1,0 +1,59 @@
+# The release: where everything is
+
+MITA 2.13.1. Product features are frozen. **Nothing here has touched
+production, `main` or the public website, and nothing was submitted.**
+
+## Read in this order
+
+| | Document | For |
+|---|---|---|
+| 1 | [owner-questionnaire.md](owner-questionnaire.md) | 18 questions, most of them answered with "ok" |
+| 2 | [credential-rotation-checklist.md](credential-rotation-checklist.md) | Passwords and keys that were once public. Can and should be done today |
+| 3 | [age-13-plus.md](age-13-plus.md), [data-retention.md](data-retention.md) | For the lawyer, together with the drafts of the policy and the terms |
+| 4 | [../chatgpt-app/release-2.13.1/owner-steps.md](../chatgpt-app/release-2.13.1/owner-steps.md) §1 | The check in the real ChatGPT |
+| 5 | [production-runbook.md](production-runbook.md) | 28 steps, each with what stops it |
+| 6 | [recovery.md](recovery.md) | When something goes wrong. Begin at "Where am I?" |
+| 7 | [openai-submission.md](openai-submission.md) | The last step |
+
+## The pull requests
+
+All are drafts. The first four rows build on one another and #294 contains the
+others, so of these only #294 is merged. #293 is merged before it. #291 stands
+alone.
+
+| PR | Branch | What |
+|---|---|---|
+| #288 → #289 | `feat/chatgpt-auth-ui`, `feat/chatgpt-release-2.12` | The ChatGPT app up to 2.13.1 |
+| #290 | `feat/backend-dependency-security` | The app server's libraries: 146 known weaknesses before, 1 after |
+| #292 | `feat/launch-privacy-fixes` | Three privacy defects, and requests about one's own data answered |
+| **#294** | `feat/launch-readiness` | **The release**: the documents here, the scripts that prove them, the review material |
+| **#293** | `claude/recovery-schema-0047` | **Goes first**: today's code on the new database, the way back |
+| #291 | `website-launch-pages` | The website with privacy, terms and support. Its own base, never `main` |
+
+## The scripts
+
+| Script | What it does |
+|---|---|
+| `scripts/release/rehearse_production.py` | The whole release and every way back, with fictional people. Also in CI, on PostgreSQL 17 |
+| `scripts/release/compare_databases.py` | Is the backup good? What would a restore destroy? Bring back only the damaged rows |
+| `scripts/release/preflight.sql` | GO or STOP, minutes before the migration |
+| `scripts/mcp/check_leaked_secrets.py` | Does a variable still hold a value that was public? Prints names only |
+| `scripts/mcp/build_plugin.py --release` | The package for OpenAI. Refuses while something is missing |
+| `scripts/mcp/build_fingerprint.py` | Does a server run exactly this commit? |
+| `scripts/mcp/delete_account.py`, `answer_request.py` | A person asks by mail: delete the account, a copy, a new password, off the waitlist |
+
+## Found on the way and not changed
+
+Each is either the owner's decision, or outside this release (no new features,
+nothing in the Flutter folder).
+
+| What | Matters | Then |
+|---|---|---|
+| The API still shows the policy and terms of December 2025 at `/privacy-policy` and `/terms-of-service`, with claims that are not true. The app opens them | When the new pages are public | They lead to the new pages: one small change |
+| **"Forgot password" works for nobody**: the stored reset code never matches, no page can open the link, production has no mail service, and the sign-in page in ChatGPT does not offer it | Now, for people in ChatGPT | Support gives a new password (`answer_request.py password`). Repair it with the app |
+| The API's security log cannot create its table and writes files instead | With the daily deletion job | [data-retention.md](data-retention.md) |
+| Receipt photos stay after an account is deleted | Before the app launches | The same |
+| The waitlist's confirmation mail tells everybody "you're near the front", has no way to unsubscribe and no postal address. It is never delivered today | Before production sends mail | New text |
+| The iPhone app declares access to contacts, calendars, tracking and the local network, which it does not need | Before the app is submitted to Apple | Remove the texts |
+| `mobile_app/scripts/requirements-prod.txt` asks for a package that does not exist | Nobody should install from it | Remove the line |
+| A list of 23 expenses in one message takes 6 to 15 seconds | Not for the release | Proposal in `../chatgpt-app/release-2.13.1/performance.md` |

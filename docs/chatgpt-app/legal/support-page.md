@@ -64,7 +64,7 @@ in with Google** have no MITA password and cannot connect yet.
 conversations or amounts. Say "stop sharing my usage statistics" in ChatGPT
 to turn it off and delete what was linked to you.
 
-**Disconnecting.** In ChatGPT: **Settings → Apps** (or Connectors) → **MITA
+**Disconnecting.** In ChatGPT: **Settings → Plugins** → **MITA
 Finance** → Disconnect. Changing your MITA password also ends ChatGPT's
 access immediately. <!-- credential_fingerprint + token_version checked on every call/refresh -->
 

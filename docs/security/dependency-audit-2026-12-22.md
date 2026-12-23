@@ -88,6 +88,13 @@ after the launch.
   the deployment or by a way back. A changed signature is refused in both.
 * **Migrations** 0001 → 0047 run on an empty database with the new set.
 
+**CI, the whole pipeline, green** on `02eca78a`
+([run 51156653753](https://github.com/teniee/mita_project/actions/runs/51156653753)):
+Backend 1,368 passed and no known vulnerability but the one named above; MCP
+254 and 1,327 passed, the drawn calendar included; Mobile 663 passed, 3
+skipped. The run before it was red in its last step by a false alarm: the
+search for the amount 42.17 in the log had found the time 20:01:42.178.
+
 ## How it stays this way
 
 * `app/tests/test_requirements_pinned.py`: every package a build installs is

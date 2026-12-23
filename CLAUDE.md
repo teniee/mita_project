@@ -2191,8 +2191,9 @@ Rules:
     Kept on purpose: `mcp_oauth_clients` (other people's connections may use
     the same one) and usage events never linked to anybody.
   - **A field missing in ChatGPT is first its old copy of the tools.** It
-    reads the list again only after Settings → Apps → MITA → Refresh. Compare
-    the server's `tools/list` with the repository
+    reads the list again only after a Refresh: chatgpt.com/plugins → MITA →
+    Refresh (OpenAI's help, 2026-12-23; older notes say Settings → Apps).
+    Compare the server's `tools/list` with the repository
     (`scripts/mcp/build_fingerprint.py`) before changing any code: on
     2026-12-22 `only_this_month` was missing in ChatGPT and the server had
     offered it all along.
@@ -2240,6 +2241,22 @@ Rules:
     `alembic/`, `requirements.txt`, `start.sh` or `scripts/release/` change
     (`production-rehearsal.yml`). It must be green on the commit that is
     released. When the recovery branch moves, change `RECOVERY` there.
+- **The release folder is `docs/release/`** (index: its `README.md`). One
+  questionnaire for the owner, one checklist, one page per topic; older lists
+  point there. A question to the owner goes into the questionnaire, not into a
+  new list. Rules for the texts people will read:
+  - The policy, the terms and the support page are drafts on the branch
+    `website-launch-pages`, generated from `content/` and `facts.json`. A fact
+    nobody has confirmed stays `null`, and `build.py --release` refuses. The
+    age is one number there (18 until the owner decides).
+  - **A policy promises only what happens.** `docs/release/data-retention.md`
+    says for each kind of data what deletes it today; most periods have no job
+    yet. New personal data, in a table, a file or a log line, gets a row there.
+  - **The API's audit log has no table.** `_ensure_audit_table` sends several
+    commands in one statement, asyncpg refuses them, and every entry goes to
+    `logs/audit/*.jsonl` on the server's disk (checked on 2026-12-23 with a
+    local build). Do not repair it alone: a table would keep mail and IP
+    addresses until a job deletes them.
 - **Launch privacy fixes (owner's third brief of 2026-12-22; branch
   `feat/launch-privacy-fixes`, on top of the package upgrades, no migration).**
   Found while the privacy policy was written against the code. Rules:

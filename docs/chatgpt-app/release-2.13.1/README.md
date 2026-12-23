@@ -13,7 +13,7 @@ migration, no change to the calendar or the budget engine.
 | Tests, CI | **Green** on that exact commit: [run 51031502212](https://github.com/teniee/mita_project/actions/runs/51031502212); the numbers are in `evidence.md` §6 |
 | Staging | **2.13.1 since 2026-12-22 11:10 UTC**; every check from outside passed, the test accounts and the temporary key are gone (`evidence.md` §5) |
 | Real ChatGPT, web and iPhone | **not checked**: `owner-steps.md` §1 |
-| Public release | **not ready**: `owner-steps.md` §2 |
+| Public release | **not ready**: `owner-steps.md` §2; everything about it: `../../release/README.md` |
 
 To go back: re-pin the staging service to
 `374da23aa745df435c4a4422a5abb23f926fbc6b` (2.13.0). The database is not
@@ -44,7 +44,7 @@ Why a long list of expenses is slow was measured, not changed.
 | Sign-in, deleting an account | Ready. Deletion did not work and is fixed | `evidence.md` §3, §5 |
 | Tool descriptions and annotations | Ready. 30 tools; every annotation is tested and has its written reason | `../review/annotation-justifications.md` |
 | OpenAI's requirements | One blocker found and fixed: the package had no sign-in addresses. The rest is the owner's | `openai-recheck-2026-12-22.md` |
-| Production and the way back | The plan is ready and rehearsed on a local copy. **Production itself has not been looked at since 2026-11-17** | `../production-readiness.md` |
+| Production and the way back | The plan is ready and rehearsed on a local copy. **Production itself has not been looked at since 2026-11-17** | `../../release/production-runbook.md`, `../../release/recovery.md` |
 
 ## Documents
 

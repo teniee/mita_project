@@ -1,8 +1,8 @@
 # Owner-only actions
 
-> **What is still open, in one short list: `release-2.13.1/owner-steps.md`**
-> (2026-12-22). This file keeps the click-paths behind it. The staging tables
-> below are history.
+> **Begin with [`../release/README.md`](../release/README.md)** (2026-12-23):
+> what is open, in which order, and what stops a step. This file keeps
+> click-paths behind it. The staging tables below are history.
 
 Everything here needs your accounts, credentials, DNS, money, legal judgement
 or production access. Ordered by the 13 steps of
@@ -125,55 +125,18 @@ policy, or tell Claude to turn it off (one line in `analytics.py`).
 **O-21 Listing icons — DONE** (2.13.0, 2026-12-22): all four are drawn from
 the Figma master.
 
-## Step 1 — Rotate historically exposed credentials
+## Step 1 — Rotate historically exposed credentials (O-1 … O-4)
 
-The repository is public; every committed value is disclosed
-(security-findings.md).
+**Moved on 2026-12-22 to `../release/credential-rotation-checklist.md`**, which
+is complete: it covers every secret of production (Railway's incident of
+2026-10-21 included), the services of earlier years and the proof at the end.
 
-**O-4 Find which live variables still hold committed values (do this
-first).** In a terminal where the Railway CLI is logged in:
-```bash
-cd ~/mita_project
-for s in mita-production mita-production-db; do
-  railway variable list --project d44d0580-3476-4e46-bc4c-b2d95dac64cd \
-    --environment production --service "$s" --json \
-  | python3 scripts/mcp/check_leaked_secrets.py --source "$s"
-done
-```
-It prints variable names and the committed item each one equals — never a
-value. Exit 0 = nothing in use. Also check your IDE configs the same way
-(`python3 scripts/mcp/check_leaked_secrets.py --source ide < ~/.claude.json`,
-and any `.mcp.json`). Rotate every **[secret]** MATCH at its provider, then
-update the Railway variable (each change restarts the service — your call
-when). Rotating `JWT_SECRET` signs every mobile user out; rotating the
-database password needs the new value in `mita-production`'s
-`DATABASE_URL` in the same change.
+Two things this step used to say were wrong. The key that signs the app's
+tokens is `SECRET_KEY`, not `JWT_SECRET`. And the script knew 33 of the public
+values; it knows 43 now, so an earlier "0 matches" proves nothing.
 
-**O-1 Rotate the Supabase secret key** (fingerprint `825ad855969b`):
-Supabase → project `atdcxppfflmiwjwjuqyl` → Project Settings → API Keys →
-revoke/rotate. Production now runs on Railway Postgres; if this Supabase
-project still holds user data, decide whether to export and delete it.
-Check: the old key gets 401.
-
-**O-2 Rotate the Upstash Redis password** for `integral-jaybird-23463.upstash.io`
-(fingerprint `9b824f818673`): Upstash console → database → Reset password.
-Update every `mita-production` variable that embeds it (`REDIS_URL`,
-`UPSTASH_REDIS_URL`, and `UPSTASH_REDIS_REST_TOKEN` if it changes). Check:
-`/health` shows `"redis":"connected"`; O-4 reports no MATCH.
-
-**O-3 Revoke the OpenAI key committed in 2025** (fingerprint
-`86d0921d9661`): platform.openai.com → API keys → delete it if it still
-exists.
-
-**O-4b Decide on the production database's public TCP proxy**
-(`shinkansen.proxy.rlwy.net:12880` → `mita-production-db`:5432). It exposes
-the production database to the internet behind a password. The API should
-not need it: docs/owner-dependencies-checklist.md records its `DATABASE_URL`
-host as `mita-production-db.railway.internal` (private). Confirm that in
-`mita-production` → Variables → `DATABASE_URL` first — if it uses the proxy
-host, removing the proxy would take the API down. Then `mita-production-db`
-→ Settings → Networking → remove the TCP proxy, unless you need it — then
-write down why.
+**O-4b, the public access to the production database:** removed. Verified by
+reading on 2026-11-17. Never add one again.
 
 ## Step 2 — Domain
 
@@ -195,40 +158,24 @@ apex or the hosting target). Or move the single-page site (branch
 
 ## Step 4 — Privacy Policy, Terms, Support pages
 
-**O-9 (a, b, d) Legal review** of `legal/policy-redline.md`: confirm or
-correct every **[CONFIRM]** fact, approve the replacements and the ChatGPT
-section, replace the `@mita.finance` addresses. Wait for Step 5 before
-publishing the Terms.
+**O-9, O-8b, O-17: written on 2026-12-22**, as drafts for a lawyer: `/privacy`,
+`/terms` and `/support` on the branch `website-launch-pages` (draft PR #291,
+nothing published). What is missing is asked once, in
+`../release/owner-questionnaire.md`; how long each kind of data is kept, in
+`../release/data-retention.md`. `legal/policy-redline.md` was the preparation
+and stays for its reasons.
 
-**O-8b Publish** three distinct pages: `/privacy`, `/terms` and `/support`
-(`legal/support-page.md`). Check: each URL returns 200 over HTTPS with its
-own content (today every path returns the landing page).
-
-**O-17 Usage statistics and feedback (decide before O-8b).** v2 stores
-feedback the user asks to send (`product_feedback`) and, only for users who
-tick the box on the sign-in page, pseudonymous usage events
-(`analytics.events`; `data-inventory.md`, `product-analytics.md`). Decide
-and write into the Privacy Policy (`legal/policy-redline.md` §C):
-(a) the legal basis. The code treats usage statistics as consent: the box on
-the sign-in page **starts unticked** (your decision of 2026-10-25; it was
-pre-ticked before, which is not valid consent under the GDPR, CJEU C-673/17
-*Planet49*), ticking it is the consent, an account that never answered is
-"off", an unticked box on sign-in keeps an earlier choice, and turning it off
-in ChatGPT (`set_usage_analytics(false)`) deletes the linked events. Without
-consent MITA still counts tool calls with no user or conversation key
-("linked to nobody"); if you want nothing at all without consent, that is a
-one-line change in `analytics.py`;
-(b) how long feedback and linked events are kept while the account exists —
-nothing is purged automatically today, every **[OWNER]** cell in
-`data-inventory.md`; (c) who at MITA may read feedback text. Tell me the
-periods and I will add the purge job.
+Usage statistics rest on consent: the box on the sign-in page starts unticked
+(your decision of 2026-10-25; a pre-ticked box is not valid consent under the
+GDPR, CJEU C-673/17 *Planet49*), and turning them off in ChatGPT deletes the
+linked events. Without consent MITA counts tool calls linked to nobody; the
+draft says so.
 
 ## Step 5 — Age requirement
 
-**O-9c Decide** between 13+ (variant a), keeping 18+ and submitting anyway,
-or keeping 18+ and waiting for OpenAI's age-verified 18+ support
-(production-readiness Step 5; texts in `legal/policy-redline.md` §D). Nothing
-in the app enforces an age today.
+**O-9c Decide** between 13+, keeping 18+ and submitting anyway, or keeping 18+
+and waiting for OpenAI's 18+ category: `../release/age-13-plus.md`. Nothing in
+the app enforces an age today.
 
 ## Step 6 — Production MCP service (after Step 7)
 
@@ -236,7 +183,8 @@ in the app enforces an age today.
 1. Locally: `python scripts/mcp/generate_keys.py` — paste each line into the
    service's variables. Never commit it.
 2. Railway → project **Mita Finance** → environment **production** → New →
-   GitHub repo `teniee/mita_project`, branch `main` → name `mita-mcp`.
+   GitHub repo `teniee/mita_project`, **pinned to the released commit**, never
+   following a branch → name `mita-mcp`.
 3. Settings, mirroring staging: builder Dockerfile, path
    `deploy/mcp/Dockerfile`; healthcheck `/health`, timeout 60; restart on
    failure, 5 retries; **1 replica** (rate limits are per replica); region
@@ -258,8 +206,7 @@ in the app enforces an age today.
    production without it (since 2026-10-27).
    Source: after publication OpenAI's directory talks to this service
    directly and every deploy is live at once (tool metadata changes wait for
-   OpenAI's automated checks). Pin the source to reviewed commits, or turn on
-   "Wait for CI", rather than following `main` blindly.
+   OpenAI's automated checks). That is why it is pinned to reviewed commits.
    `DATABASE_URL`: use the least-privilege role — after Step 7, run
    `scripts/mcp/mcp_service_role.sql` as the database owner in
    `mita-production-db` (not Supabase; command in deployment.md) and build
@@ -282,69 +229,19 @@ curl -s -o /dev/null -w '%{http_code}\n' -X POST $H/mcp \
 
 ## Step 7 — Migrations 0037–0047 (merge)
 
-> **2026-12-22:** the merge now applies **0037–0047**: #289 into #288's
-> branch, then #288 into `main`. The exact order, the SSH-only backup and
-> pre-flight, the healthcheck and the rollback are in
-> `production-readiness.md` → "The deploy plan", which supersedes the
-> 0037–0039 text below. The production database
-> TCP proxy is already gone (verified read-only 2026-11-17); never add one.
-
-**O-11a Give `mita-production` a healthcheck first.** Settings → Deploy →
-Healthcheck path `/health`, timeout 300 → apply/deploy. Without it, a failed
-boot migration leaves no serving deployment. Applying starts a new
-deployment; note which commit it builds — if it is `main` HEAD `27ed25d`
-(mobile + docs only, never deployed so far), that also closes that gap.
-Check: the deployment shows the healthcheck passing; `/health` still reports
-`alembic_revision` `0036`.
-
-**O-11b Pre-flight (read-only).** In `mita-production-db` (Data tab or
-`railway connect`):
-```sql
-SELECT version_num FROM alembic_version;                       -- 0036
-SELECT to_regclass('public.mcp_oauth_clients'),
-       to_regclass('public.mcp_oauth_authorization_codes'),
-       to_regclass('public.mcp_oauth_refresh_tokens'),
-       to_regclass('public.mcp_user_profiles'),
-       to_regclass('public.mcp_idempotency_keys'),
-       to_regclass('public.product_feedback'),
-       to_regclass('public.analytics_identities');              -- all NULL
-SELECT count(*) FROM pg_namespace WHERE nspname = 'analytics';  -- 0
-SELECT data_type FROM information_schema.columns
- WHERE table_schema = 'public' AND table_name = 'users' AND column_name = 'id';  -- uuid
-SELECT pid, state, now() - xact_start AS open_for
-  FROM pg_stat_activity
- WHERE xact_start < now() - interval '30 seconds' AND pid <> pg_backend_pid();  -- no rows
-```
-
-**O-11c Review and merge** `feat/chatgpt-plugin` into `main` (PR) at a
-low-traffic time. Railway builds the merge commit; `start.sh` applies 0037,
-0038 and 0039 in one run (nine tables, schema `analytics` with 14 views;
-each new foreign key takes a brief `ShareRowExclusiveLock` on `users`); the
-healthcheck gates the switch. The API code in the merge changes only by
-behaviour-preserving extractions (`production-readiness.md` Step 7).
-
-**O-11d Verify.** `/health` shows `alembic_revision` `0039` and the merge
-commit; the deploy log shows `Running upgrade 0036 -> 0037`, `0037 -> 0038`,
-`0038 -> 0039`; the mobile app registers a new account, signs in and saves an
-expense.
-
-**Rollback.** Fix forward. A Railway rollback to a pre-merge deployment
-cannot boot against a migrated database (`Can't locate revision identified
-by '0037'`, reproduced). If the old code is really needed: run
-`alembic downgrade 0036` from the merged code first — it drops every table
-these migrations created, so it ends every ChatGPT grant and deletes
-ChatGPT profiles, feedback and usage events (expenses, plans and goals stay
-in the existing tables) — then roll back.
+**O-11: `../release/production-runbook.md`, parts A to D**, and
+`../release/recovery.md` for what to do when something goes wrong. The steps
+that stood here (one merge, 0037–0039, `alembic downgrade` as the way back) are
+in this file's history and must not be followed: today's build cannot start on
+the new schema, and a downgrade deletes every ChatGPT connection, profile,
+budget line, payment link, feedback and usage event.
 
 ## Step 8 — Production review account
 
-**O-10 Create it** exactly as in `review/review-account.md`: a mailbox on the
-domain from Step 2, a MITA e-mail/password account (not Google sign-in),
-currency USD, the listed data entered through ChatGPT developer mode against
-`https://mcp.mitafinance.com/mcp` in the current month. No Premium grant is
-needed any more (goals are free in ChatGPT). No MFA or e-mail verification
-blocks sign-in. Five wrong passwords lock it for 30 minutes. Check: the five
-positive cases (`review/positive-test-cases.md`) answer correctly.
+**O-10 Create it** exactly as in `review/review-account.md`, which gives every
+sentence to say and every figure to expect. A mailbox on the domain from
+Step 2, a MITA account with e-mail and password (not Google sign-in), no
+Premium, no MFA. Five wrong passwords lock it for 30 minutes.
 
 ## Step 9 — OpenAI verification (start now)
 
@@ -352,38 +249,10 @@ positive cases (`review/positive-test-cases.md`) answer correctly.
 (individual, or business "YAKOVLEV LTD"). The submitter needs Owner or Apps
 Management Write.
 
-## Step 10 — OpenAI domain verification
+## Steps 10 to 13 — Domain check, video, package, submission
 
-**O-13** In the Plugins dashboard, start the MCP domain check; set the token
-as `OPENAI_APPS_CHALLENGE_TOKEN` on `mita-mcp`; redeploy. Check:
-`curl -s https://mcp.mitafinance.com/.well-known/openai-apps-challenge`
-prints exactly the token.
-
-## Step 11 — Demo video
-
-**O-14** Record `review/demo-script.md` against production with the review
-account, on the web and on a phone ("across supported platforms"); upload
-unlisted.
-
-## Step 12 — Release package
-
-**O-15a**
-```bash
-MCP_PUBLIC_URL=https://mcp.mitafinance.com WEBSITE_URL=https://mitafinance.com \
-SUPPORT_URL=https://mitafinance.com/support PRIVACY_URL=https://mitafinance.com/privacy \
-TERMS_URL=https://mitafinance.com/terms SUPPORT_EMAIL=<working address> \
-DEVELOPER_NAME="<verified org name>" CATEGORY=Finance \
-DEMO_RECORDING_URL=<video URL> python scripts/mcp/build_plugin.py --release
-```
-
-## Step 13 — Submit
-
-**O-15b** Upload `dist/plugin/mita-finance-<version>.zip` (2.13.1 now; Plugins → Upload,
-choosing the verified developer identity); connect the MCP server (the portal
-reads the sign-in addresses from `mcp.json`), complete domain verification and the tool
-scan; enter the review credentials in **Review details**; if the portal asks
-for annotation justifications, paste `review/annotation-justifications.md`;
-resolve automated findings; attest; submit.
+**O-13, O-14, O-15: `../release/openai-submission.md`**, from the top. The video
+follows `review/demo-script.md`.
 
 ## Optional
 
