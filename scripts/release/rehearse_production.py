@@ -786,15 +786,23 @@ def release_and_back(
     return eve
 
 
+def pause_writing(server: Server, name: str, on: bool) -> None:
+    if on:
+        change = f"ALTER DATABASE {name} SET default_transaction_read_only = on"
+    else:
+        # Without READ WRITE a pause cannot be ended: this session is paused too
+        change = f"""BEGIN READ WRITE;
+            ALTER DATABASE {name} RESET default_transaction_read_only; COMMIT"""
+    others = f"""SELECT count(pg_terminate_backend(pid)) FROM pg_stat_activity
+        WHERE datname = '{name}' AND pid <> pg_backend_pid()"""
+    server.sql(name, change, others)
+    time.sleep(1)
+
+
 def writes_are_paused(server, live, release, chatgpt, tokens, eve, folder) -> str:
     part("Writes are paused while a problem is looked at")
     count = "SELECT count(*) FROM transactions"
-    others = f"""SELECT count(pg_terminate_backend(pid)) FROM pg_stat_activity
-        WHERE datname = '{live}' AND pid <> pg_backend_pid()"""
-    server.sql(
-        live, f"ALTER DATABASE {live} SET default_transaction_read_only = on", others
-    )
-    time.sleep(1)
+    pause_writing(server, live, True)
     before = server.one(live, count)
     token = tokens["Ann"]
     reads = [
@@ -824,10 +832,7 @@ def writes_are_paused(server, live, release, chatgpt, tokens, eve, folder) -> st
     )
     status, said = compare(server, live, aside)
     check("… and is identical", status == 0, said[-300:])
-    # Without READ WRITE the pause refuses to be ended: this session is paused too
-    resume = f"ALTER DATABASE {live} RESET default_transaction_read_only"
-    server.sql(live, f"BEGIN READ WRITE; {resume}; COMMIT", others)
-    time.sleep(1)
+    pause_writing(server, live, False)
     ok = [release.spend(token, "1.00") for _ in (1, 2)]
     check("writes go on after the pause", ok[-1] == 201, ok)
     return aside
@@ -854,7 +859,7 @@ def damage_is_repaired(server, live, good, release, tokens, folder) -> None:
         status == 200 and release.spend(token, "8.88") == 201,
         status,
     )
-    release.stop()
+    pause_writing(server, live, True)
     rows, chosen, script = (
         folder / n for n in ("rows.txt", "chosen.txt", "repair.sql")
     )
@@ -871,10 +876,11 @@ def damage_is_repaired(server, live, good, release, tokens, folder) -> None:
             "psql", "-v", "ON_ERROR_STOP=1", "-d", live, stdin=statements
         )
     check(
-        "the statements run in one transaction",
-        done.returncode == 0,
+        "the statements run in one transaction, while everybody else is paused",
+        done.returncode == 0 and release.spend(token, "9.99") >= 400,
         done.stderr[-300:],
     )
+    pause_writing(server, live, False)
     after = changed_tables(server, good, live, folder)["public.transactions"]
     money = """SELECT count(*), sum(amount) FROM transactions
         WHERE user_id IN (SELECT id FROM users WHERE password_hash = 'x')"""
@@ -889,6 +895,9 @@ def damage_is_repaired(server, live, good, release, tokens, folder) -> None:
     )
     amount = server.one(live, f"SELECT amount FROM transactions WHERE id = '{mine}'")
     check("Ben's correction still says 77.77", amount == Decimal("77.77"), amount)
+    spent = [release.spend(token, "1.00") for _ in (1, 2)]
+    check("and expenses are recorded again", spent[-1] == 201, spent)
+    release.stop()
 
 
 def main() -> int:

@@ -18,7 +18,13 @@ under the same step numbers.
 **B** = owner action (credentials, DNS, legal, billing, verification or
 production access).
 
-## The deploy plan (brought up to 2.13.1 on 2026-12-22; supersedes everything below)
+## The deploy plan
+
+> **Since 2026-12-23 the plan is [`../release/production-runbook.md`](../release/production-runbook.md)**:
+> 28 steps, each with what stops it. The ways back are in
+> [`../release/recovery.md`](../release/recovery.md). This page keeps what was
+> observed on production and what the migrations do. Where it differs from the
+> runbook, the runbook is right.
 
 Gate 1 (financial safety, migration 0045): `scheduled-obligations-safety.md`.
 Every step in this section needs the owner's explicit go-ahead. Nothing here
@@ -34,14 +40,16 @@ expenses, 10,000 saved payments, 148,800 plan rows):
 
 | Case | Result |
 |---|---|
-| A transaction of the old build is open, `lock_timeout` set as in step 9 | the migration gives up after 6 s; the database is still at 0036, 34 tables, nothing written |
+| A transaction of the old build is open, `lock_timeout` set as in the runbook's step 12 | the migration gives up after 6 s; the database is still at 0036, 34 tables, nothing written |
 | The same command again | 0036 → 0047 in 1.6 s; 49 tables; every account, expense, saved payment, plan and goal identical; all 10,000 saved payments `unknown`, so no processor ever records them |
 | Production's present code on the upgraded database | does not start: "Can't locate revision identified by '0047'" |
 | The ChatGPT service of 2.13.1 on it, as `mita_mcp` | the acceptance conversation passes, 86 checks; the earlier accounts still identical |
 | Deleting one of the old accounts on request | that account and its 279 rows gone, nobody else's |
 
-What a rehearsal cannot show: production's PostgreSQL is 17 (here 15), and its
-schema may differ from what the migrations build. Step 6 finds that out.
+The same went through on PostgreSQL 17.12 the same day, in CI
+(`../release/recovery.md`, "What was rehearsed"). What no rehearsal can show:
+production's schema may differ from what the migrations build. Steps 3, 9 and
+11 of the runbook find that out.
 
 ### Production as observed on 2026-11-17 (read-only: Railway, public `/health`)
 
@@ -57,15 +65,14 @@ schema may differ from what the migrations build. Step 6 finds that out.
 
 ### What the merge does to production
 
-Two pull requests, one inside the other: #289 (2.12 and 2.13) is stacked on
-#288 (everything before), and #288 contains all of `main`. **Merge #289 into
-#288's branch first, then #288 into `main`**, both as merge commits, not
-squashed. Only `main` deploys, so production then gets one deployment and one
-migration, of the very files that were tested. The other order works too, but
-deploys production twice.
+**Two deployments, in this order:** first the recovery build (PR #293, today's
+code with the release's migrations), a day later the release (PR #294, which
+contains #288, #289, #290 and #292). Both as merge commits, not squashed. The
+earlier plan, #289 into #288 and #288 into `main`, was one deployment with no
+way back but a restore.
 
 `main` auto-deploys and `start.sh` runs `alembic upgrade head` before uvicorn,
-aborting in production if that fails. The merge therefore applies **0037 → 0047
+aborting in production if that fails. The first of the two merges applies **0037 → 0047
 in one transaction** (`alembic/env.py`: no `transaction_per_migration`).
 
 * **0037–0044** add 14 tables and the `analytics` schema with 14 views.
@@ -76,168 +83,28 @@ in one transaction** (`alembic/env.py`: no `transaction_per_migration`).
   `scheduled_expenses.ends_on`, and the US state and yearly household income
   in `mcp_user_profiles`.
 
-The merge also changes the mobile ledger, forecast and rebalancing code:
+The release also changes the mobile ledger, forecast and rebalancing code:
 F-8, F-9/F-10, R3, 2.7.0, and G0-01's mobile rule. It is not only a set of
 behaviour-preserving extractions.
 
-### Plan (each step: owner go-ahead; E = engineering, O = owner)
+### The plan of 2026-11-24 to 2026-12-22
 
-**P0 — before the merge**
+Steps P0 to P3 and "Rollback" stood here until 2026-12-23; the text is in this
+file's history (`38ab37fa`). What the runbook does differently, and why:
 
-1. **E:** CI is green on the final PR head.
-2. **E + O:** Staging runs the final head, schema 0047, and the owner has
-   accepted it in real ChatGPT. The state of both: `release-2.13.1/README.md`.
-   What follows is 2.11.0's record.
-   * The MCP image of this head is not ready without 0045's columns.
-   * Then: `smoke_envelopes_2100`, `calendar_widget_review --axe`, `e2e_v2`,
-     `smoke_behavioral_270`, and the log scan.
-   * Then the owner's real-ChatGPT acceptance (`acceptance-2.11.0-chatgpt.md`
-     and the release script).
-   * No classification by hand (owner rule 2026-11-21): the read-only dry run
-     `scripts/mcp/scheduled_expenses_0045_dry_run.sql` before 0045 and
-     `scheduled_expenses_0045_post_check.sql` after it, equal digests.
-     **Done on staging 2026-11-24** (`edb306f`, deployment `4e22b865`, alembic
-     0045; 28 rows `chatgpt`, 2 `unknown`, no `UPDATE`; `staging.md` → "MCP
-     2.11.0 Gate 2"). Real-ChatGPT acceptance by the owner is still open.
-3. **O:** Rotate the production secrets (O-1…O-4).
-   * `scripts/mcp/check_leaked_secrets.py` prints names only.
-   * The `postgres` password changes only through Railway **Regenerate**.
-   * The TCP proxy is already removed: keep it that way.
-4. **O:** Healthcheck on `mita-production`: path `/health`, timeout 300 s.
-   * Applying the setting deploys `main` HEAD `27ed25d`, whose backend is
-     identical to `3aa52b7`. That also closes the undeployed-commit gap.
-   * Verify that `/health` shows commit `27ed25d…` and `alembic_revision`
-     `0036`.
-   * Optional: **Wait for CI** (`checkSuites`).
-5. **O + E — an independently restorable backup. Required, no merge
-   without it.** Over an owner-authorised temporary SSH key (no TCP proxy):
-   * Stream `pg_dump -Fc` of `mita-production-db` **off the production
-     volume**: to the operator machine, or to storage the owner controls
-     outside the production project. A dump on the database's own volume is
-     not independent: it dies with that volume.
-   * Restore it into a **separate** scratch database (local PostgreSQL 17, or
-     a throwaway Railway service). Compare row counts of every table and the
-     money totals (`SUM(amount)` of `transactions`, `daily_plan.planned_amount`,
-     `scheduled_expenses`) with production at dump time. Record the sha256 and
-     the `alembic_version` (0036).
-   * The dump holds users' financial data. Keep it encrypted, readable by
-     the owner only, and delete it when the owner closes the release window.
-   * Revoke the key.
-6. **O + E:** Run a read-only pre-flight over the same path:
-   * `alembic_version = '0036'`;
-   * no schema `analytics`;
-   * none of the 16 new tables exist;
-   * `users.id`, `transactions.id` and `scheduled_expenses.id` are uuid
-     primary keys;
-   * `scheduled_expenses` has no `origin`, `day_of_month` or `ends_on` column;
-   * no long-running transaction (`pg_stat_activity`);
-   * the migrating role can `CREATE`;
-   * the count of pending `scheduled_expenses` (context for G0-01), and the
-     0045 dry run with totals only: `psql … -v per_row=0 -f
-     scripts/mcp/scheduled_expenses_0045_dry_run.sql` (every production row
-     must predict `unknown`; keep its digest for the post-check after the
-     merge).
-7. **O decision:** The API's dependency advisories. They are not introduced
-   by this PR. Either:
-   * an upgrade change before the merge, starlette/FastAPI,
-     python-multipart and Pillow first, then the rest (G4-03 lists the
-     reachable paths: unauthenticated `FileResponse` Range on
-     `/privacy-policy` and `/terms-of-service`, multipart parsing on auth
-     and OCR, Pillow on authenticated OCR uploads), with full Backend and
-     Mobile CI; or
-   * a written risk acceptance.
-8. **O decision:** The rollback policy is fix-forward (below).
-
-**P1 — merge (owner, low traffic)**
-
-9. **Required:** for this boot only, set `MIGRATION_DATABASE_URL` to the
-   database URL plus `options=-c%20lock_timeout%3D5000` (after `?`, or after
-   `&` when the URL already has a parameter; written exactly so in the
-   rehearsal).
-   * The single 0037 → 0047 transaction takes foreign-key locks on `users`
-     and `transactions`, then `ACCESS EXCLUSIVE` on `scheduled_expenses`.
-   * Without a timeout, one open transaction of the old deployment makes the
-     boot wait indefinitely while requests queue behind it (independent
-     review, finding 9).
-   * With it, a blocked lock aborts cleanly, DDL rolls back to 0036, and the
-     healthcheck keeps the old deployment serving. Retry later.
-   * Remove the variable afterwards.
-10. Merge #289 into `feat/chatgpt-auth-ui`, wait for CI on #288, then merge
-    #288 into `main`. Merge commits, not squash. `git diff <tested commit>
-    <merge commit>` must show documents only. **Check that a deployment of
-    the merge commit appears.** `27ed25d` never got one, so if none appears,
-    start it by hand.
-
-**P2 — verify (owner, read-only)**
-
-11. `/health`: the merge commit, `alembic_revision` `0047`, database
-    connected.
-12. With one dedicated production test account: mobile register, log in,
-    add an expense, `GET /api/budget/forecast`, the calendar and the
-    dashboard. Then delete the account (Settings → Delete Account), sign up
-    in ChatGPT once with a second one and delete that with
-    `scripts/mcp/delete_account.py`. Before 2.13.1 neither would have worked.
-13. Boot logs: no error-level line.
-
-**P3 — the production MCP service (owner, only after P2)**
-
-14. Run `scripts/mcp/mcp_service_role.sql` inside `mita-production-db` over
-    SSH: password from a 0600 file, `log_statement = 'none'`. Verify that DDL
-    is refused and that the granted tables are readable. The script of the
-    merged commit covers 0047; an older copy does not.
-15. Create service `mita-mcp` (`deploy/mcp/railway.json`, 1 replica, us-east4,
-    **source pinned to the reviewed commit**, never auto-deploy, G3-72).
-    * Variables, generated into 0600 files and set with `--stdin`:
-      `DATABASE_URL` (role `mita_mcp`), `MCP_PUBLIC_URL` (the final origin,
-      never `*.up.railway.app`), `MCP_WIDGET_DOMAIN`, `MCP_DATA_SECRET`,
-      `MCP_ANALYTICS_SECRET`, the OAuth key and the CSRF and fingerprint
-      secrets, `MCP_SUPPORT_URL`, `OPENAI_APPS_CHALLENGE_TOKEN`,
-      `ENVIRONMENT=production`.
-    * No TCP proxy: the service refuses to start with one.
-16. DNS: CNAME to Railway, the custom domain on the service, TLS.
-17. Verify:
-    * `/health` 200, and only after the grants;
-    * protected-resource `resource` = `<origin>/mcp`;
-    * `POST /mcp` without a token → 401;
-    * an `/authorize` burst → 429.
-
-    Then domain verification in the OpenAI portal.
-
-**Rollback**
-
-0037–0047 only add things, so moving forward never deletes data. Their
-reverse does.
-
-* **The boot migration fails.** Transactional DDL leaves the database at 0036,
-  and nothing was written. With the healthcheck, the previous deployment keeps
-  serving. Without it, redeploy `d4c2547c` (`3aa52b7`), which boots on 0036.
-  This is the only routine rollback.
-* **The migrations succeeded but the API misbehaves.** Fix forward. Never
-  redeploy pre-merge code: it cannot boot on 0047 ("Can't locate revision").
-* **`alembic downgrade` is not a rollback.** It is a destructive operation:
-  the owner's explicit decision, after the P0.5 backup has been verified,
-  and never as a reflex. From 0047 to 0036 it permanently deletes:
-  * every ChatGPT connection (OAuth clients, codes, refresh tokens);
-  * ChatGPT profiles and setup answers;
-  * idempotency records;
-  * feedback and usage events (the whole `analytics` schema);
-  * users' own budget lines, payment links, spending patterns and regional
-    data;
-  * which saved payments were made in the app or in ChatGPT, and each kept
-    monthly day;
-  * reviews of saved payments and the date a payment ended (an ended payment
-    comes back), answers about spending periods, the US state and the yearly
-    household income.
-
-  Expenses, plans and goals live in tables that stay, but a plan saved with
-  bill lines or user lines loses what those lines meant. Anything written
-  after the dump is lost if the dump is restored instead.
-* **Data damaged.** Restore the independently stored P0.5 dump into a fresh
-  database and switch to it. That is the owner's decision; writes made after
-  the dump are lost.
-* **The MCP service misbehaves.** Pin the previous reviewed commit. Every
-  schema change stays backward compatible while a published version is
-  live.
+* **The dry run of 0045 is not run on production.** It reads ChatGPT's own
+  records, which begin with 0038, and refuses at 0036. `scripts/release/preflight.sql`
+  checks the schema before the migration. After it, `SELECT origin, count(*) FROM
+  scheduled_expenses GROUP BY 1;` lists only `unknown`: ChatGPT has never written
+  to that database, and `unknown` is never recorded by itself.
+* **The libraries are updated** (#290), so there is no risk left to accept in
+  writing but one moderate advisory without a fix, in a part of Pillow MITA does
+  not use.
+* **`alembic downgrade` is still not a way back.** From 0047 to 0036 it deletes
+  every ChatGPT connection, profile, answer, payment link, budget line, feedback
+  and usage event.
+* **The address of the ChatGPT service can be changed after publication** since
+  December 2026, but everybody has to connect again.
 
 ## State on 2026-10-27 (read-only re-check + compliance audit; supersedes below)
 

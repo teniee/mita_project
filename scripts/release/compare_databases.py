@@ -232,7 +232,8 @@ def private(path: str, text: str) -> None:
 
 def repair(first: Database, second: Database, wanted) -> str:
     """Statements that put these rows of FIRST into SECOND, in one transaction."""
-    out, tables = ["BEGIN;"], defaultdict(list)
+    # Also while writing is paused (docs/release/recovery.md), when nobody else does
+    out, tables = ["BEGIN READ WRITE;"], defaultdict(list)
     for table, _, key in wanted:
         tables[table].append(key)
     # A row before the rows that point at it

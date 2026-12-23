@@ -2230,6 +2230,10 @@ Rules:
     the statements that bring back only the damaged rows.
   - **`scripts/release/preflight.sql` says GO or STOP** minutes before the
     migration. It reads only.
+  - **Damaged data: pause writing first** (`ALTER DATABASE … SET
+    default_transaction_read_only = on`). Reading goes on, an expense is
+    refused and never half written. The statements the tool writes begin with
+    `BEGIN READ WRITE`, so they run while everybody else is still paused.
   - **The rehearsal** (`scripts/release/rehearse_production.py`: the three
     real builds started by `start.sh`, the ChatGPT service as its own role,
     fictional people) runs in CI on PostgreSQL 17, production's version, when
@@ -2548,17 +2552,17 @@ Rules:
   unlisted category as "Other expenses" conflates it with real data; the
   description and the `CategorySpendOut.category` schema text say so. Do not
   "fix" this by adding a synthetic `other` bucket to the payload.
-- **Production rollout facts (read-only check, 2026-10-11).** Plan:
-  `docs/chatgpt-app/production-readiness.md`.
+- **Production rollout facts (read-only checks, last on 2026-11-17).** Plan:
+  `docs/release/production-runbook.md` ("Releasing to production" above).
   - `mita-production` has **no Railway healthcheck**, so a new deployment goes
     Active when its container starts and the old one stops. A failed boot
     migration therefore leaves nothing serving. Enable `/health` (200 even
     when degraded) before the 0037 merge (O-11a).
   - Production DB is Railway **Postgres 17 `mita-production-db`** (private
-    host), not Supabase, and has a public TCP proxy (O-4b).
-  - Once production is at 0037, rolling the API back to a pre-merge
-    deployment cannot boot (`Can't locate revision identified by '0037'`).
-    Fix forward, or `alembic downgrade 0036` from merged code first.
+    host), not Supabase. Its public TCP proxy is gone since November (O-4b).
+  - Once production is at 0047, today's build cannot boot on it (`Can't locate
+    revision identified by '0047'`). The way back is the recovery build, never
+    a downgrade.
   - `scripts/mcp/check_leaked_secrets.py` compares live variables with all 43
     committed secret fingerprints and prints names only. It is owner-run,
     because reading production variables is owner-only. Ten of the 43 were

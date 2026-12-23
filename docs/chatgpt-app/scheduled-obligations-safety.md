@@ -286,7 +286,7 @@ reproduced each finding on disposable databases (never `test_mita`).
 | 8 | P2 | "Due in 3 days" push for a bill already paid through a link | **Fixed** |
 | 9a | P2 | The idempotency digest left out the requested day | **Fixed** (digest unchanged when the day equals the next date's) |
 | 9b | P2 | "The 31st" with a first date of 30 Nov stored 30 | **Fixed**: the stated day wins |
-| 9c | P2 | 0045's locks: `lock_timeout` was optional | **Fixed in the plan**: required (`production-readiness.md`, step 9) |
+| 9c | P2 | 0045's locks: `lock_timeout` was optional | **Fixed in the plan**: required (`../release/production-runbook.md`, step 12) |
 | 9d | P2 | Processor stamps `spent_at` = run time (06:00 UTC): for users west of UTC, the previous local day | **Limit**, existed before, processor only (below) |
 | 9e | P2 | ChatGPT resolves a pending obligation before its ledger lock; a processor commit in that window gets a link to a processed row | **Limit**, processor only (below) |
 
