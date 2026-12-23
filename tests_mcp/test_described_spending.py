@@ -109,12 +109,19 @@ async def call(m, token, tool, arguments=None):
 
 
 async def person(
-    mcp, seed, *, income="3600.00", rent="1250.00", savings="400.00", described=True
+    mcp,
+    seed,
+    *,
+    income="3600.00",
+    rent="1250.00",
+    savings="400.00",
+    described=True,
+    start=on(2026, 12, 1),
 ):
     user = await seed.user(
         currency="USD", tz="UTC", income=None, onboarded=False, country="ZZ"
     )
-    m = mcp.at(on(2026, 12, 1))
+    m = mcp.at(start)
     token = m.token(user)
     profile = {
         "monthly_net_income": income,

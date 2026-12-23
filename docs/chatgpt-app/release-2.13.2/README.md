@@ -10,7 +10,7 @@ the engine since 2.11.0, the cause of the second in the calendar since 2.7.0
 | Branch | `fix/stated-spending-never-lost`, **local, not pushed**, on top of `ca39a8b5` (PR #294, whose code is the tested 2.13.1, `21a5a7eb`) |
 | Database | No migration. Schema 0047 as before |
 | Tools | The same 30. New: `described_not_budgeted` in the preview, the kind `unplanned` in the calendar, MITA's Coffee and Flights in `budget_line` |
-| Checks | On a Mac only (section 4), on commit `6660f536`; after it only documents changed. GitHub has not run this branch |
+| Checks | On a Mac only (section 4). The code is commit `6660f536`; after it came documents and one more test. GitHub has not run this branch |
 | Staging, ChatGPT | **Still 2.13.1, with both errors** |
 
 ## 1. A described expense disappeared
@@ -116,10 +116,11 @@ On a Mac, with made-up people.
 
 | | 2.13.1 | 2.13.2 |
 |---|---|---|
-| The new tests, 117 | 65 fail | All pass |
+| The new tests, 120 | 68 fail | All pass |
 | Every line, schedule, price and level of money, 2,288 previews | 384 without a word | None |
 | 59 names for a line of one's own, each bought in four ways, 236 previews | 184 without a word | None |
-| All tests of the ChatGPT service, 1,399 | | All pass, none skipped |
+| Made-up people do things in any order, and every answer is compared after each step | Six runs, each stopped after some 40 differences: all of them the two errors | 54 runs, 5,588 steps: no difference |
+| All tests of the ChatGPT service, 1,402 | | All pass, none skipped |
 | The calendar drawn in Chromium and WebKit, with the accessibility check | | 28 of 28 |
 | A real server on the same Mac, connected with the restricted database role | | The release check 234 steps, the long conversation 86, the calendar 90, the answers and expenses of section 1 another 73: none failed. No error and nothing a person typed in its log |
 | All tests of the app's server in one run, 1,412 | The same two fail | 1,410 pass. Two compare the libraries of this Mac with the pinned ones |
@@ -141,12 +142,27 @@ The owner's list, and where each point is tested:
 | Overspending | `test_too_much_coffee_is_covered_like_any_other_line`, `test_what_other_budgets_cannot_cover_is_still_a_warning` |
 | The next month | `test_the_next_month_counts_its_own_days`, `test_an_unplanned_expense_stays_in_its_month` |
 | Corrected and deleted expenses | `test_a_coffee_is_recorded_changed_and_deleted_on_its_own_line`, `test_correcting_and_deleting_it_puts_every_budget_back` |
-| Budget, calendar, history and summary agree to the cent | `look()` in `tests_mcp/test_money_consistency.py`, after every step of the above |
+| Budget, calendar, history, summary and the tools' answers agree to the cent | `test_every_answer_agrees_whatever_the_person_does` |
 | Saved budgets | `test_nothing_changes_a_saved_plan_but_a_new_save` |
+
+**How "to the cent" is tested.** Three people, 36 steps each, from November
+into December: they buy, pay bills, correct, move and delete expenses, describe
+what they buy and change the budget, in a mixed order that is the same in every
+run. After each step the test adds up its own book. The budget, the calendar,
+the forecast, the mobile app's figures, the history, the summary, the breakdown,
+the list of expenses and what MITA answered to the write have to give the same
+total. The budget, the calendar, the history, the breakdown and the list have to
+agree line by line as well. At the end every expense is deleted, and each line
+holds what was saved.
+
+Nine errors were put into copies of the code to try this test, one at a time,
+among them the one of section 1. It caught all nine. On 2.13.1 the sums agreed
+too: what was wrong was a line that was missing and a sentence that was false.
 
 Files: `app/tests/test_described_lines_engine.py`,
 `tests_mcp/test_described_spending.py`, `tests_mcp/test_unplanned_spending.py`,
-two drawn calendars in `tests_mcp/test_calendar_v9_rendering.py`.
+`tests_mcp/test_random_month.py`, two drawn calendars in
+`tests_mcp/test_calendar_v9_rendering.py`.
 
 ## 5. What to know
 
@@ -155,6 +171,7 @@ two drawn calendars in `tests_mcp/test_calendar_v9_rendering.py`.
 | Coffees already recorded as dining out | Stay there. MITA offers to move one, never moves it itself |
 | A new month the app opens by itself | Carries the amount: December's $115.00 stays $115.00 in January. A month the person reviews counts its days: 21 x $5.00 = $105.00 |
 | A line taken out before 2.13.2 and described again before that | MITA may ask about it once |
+| A line of the person's own called "Fuel", saved without saying that it takes the place of MITA's | An expense recorded as fuel stays beside it, and both lines are shown. MITA tells ChatGPT how to put it on the person's line. The same on 2.13.1 |
 | ChatGPT's own copy of the tools and the calendar | Until a Refresh it still shows "$60.00 of $60.00 planned" for the tire |
 | The mobile app | Not changed |
 

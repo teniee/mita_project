@@ -2231,8 +2231,8 @@ Rules:
   `docs/chatgpt-app/release-2.13.2/`).** Local branch
   `fix/stated-spending-never-lost`, on top of the tested code of `21a5a7eb`:
   not pushed, so no CI on GitHub, and not on staging, which still runs 2.13.1
-  with both defects. Tested on a Mac at `6660f536` (results: section 4 there);
-  after it only documents changed. Rules:
+  with both defects. The code is `6660f536`; after it came documents and one
+  more test. Tested on a Mac (results: section 4 there). Rules:
   - **Evidence reaches every MITA line** (`budget_logic`, `ENGINE_BUCKETS`).
     Until 2.13.1 only a line that already had a share took it, so an amount
     for coffee or flights (`LINES_WITHOUT_SHARE`) was lost on every schedule
@@ -2276,6 +2276,14 @@ Rules:
   - **No saved month changes by itself.** A budget that lost its coffee stays
     as it was saved until the user previews that month and saves it again;
     MITA says so (`plans_to_review`, `get_setup_status`).
+  - **Every answer about a month agrees to the cent**, in total and line by
+    line, after every step of three made-up people who do things in a mixed
+    order (`tests_mcp/test_random_month.py`). `look()` reads neither the
+    history, the summary, the breakdown nor the list. A new tool that names a
+    month's money joins `Life.agree`; a new way to write one joins
+    `Life.step`. Then look for three seeds that hold every kind of event. The
+    test's clock moves with each step: MITA tells a line that was taken out
+    from one described again by which came later.
 - **Releasing to production** (added 2026-12-22; the checklist with its STOP
   conditions: `docs/release/production-runbook.md`; every way back:
   `docs/release/recovery.md`). Rules:
