@@ -32,6 +32,7 @@ from app.mcp.queries.spending import spending_profile
 from app.mcp.runtime import McpRuntime
 from app.mcp.schemas import (
     CountrySuggestionOut,
+    IncomeShortfallOut,
     KnownProfileOut,
     OnboardingOut,
     ProfileUpdateOut,
@@ -49,6 +50,7 @@ from app.mcp.serializers import optional_money
 from app.mcp.tools.common import (
     NO_MONEY_MOVEMENT,
     READ_ONLY_DISCLAIMER,
+    month_shortfall,
     read_only_annotations,
     tool_meta,
     write_annotations,
@@ -166,10 +168,11 @@ COUNTRY_SOURCE_STATED = "stated"
 COUNTRY_SOURCE_HINT = "chatgpt_location_confirmed"
 UNSTATED_COUNTRY = "ZZ"  # what ChatGPT sign-up stores: "not stated"
 
-MonthlyAmount = money(
-    "Monthly amount in the user's currency, as stated (at most two decimals).",
-    minimum=Decimal("0.01"),
+MonthlyIncome = money(
+    "Monthly net income in the user's currency, as stated (at most two "
+    "decimals). 0 only when the user says they have no income now.",
     maximum=Decimal("10000000.00"),
+    allow_zero=True,
 )
 SavingsAmount = money(
     "Amount the user wants to save each month (0 if they want no fixed savings).",
@@ -367,16 +370,22 @@ def setup_conflicts(session, user_ctx, keys) -> List[SetupConflictOut]:
 
 
 def next_step(
-    state: setup_queries.SetupState, conflicts: Sequence[SetupConflictOut] = ()
+    state: setup_queries.SetupState,
+    conflicts: Sequence[SetupConflictOut] = (),
+    shortfall: Optional[IncomeShortfallOut] = None,
 ) -> str:
     """The one next action, everywhere it is reported: an unconfirmed saved
-    payment is asked about before a budget is built on it."""
+    payment is asked about before a budget is built on it, and a budget the
+    income does not cover is never "ready"."""
     step = state.suggested_next_step
+    if shortfall is not None and step in ("refine_plan", "record_expenses", "ready"):
+        step = "review_budget"
     if conflicts and step in (
         "ask_about_obligations",
         "build_budget",
         "describe_spending",
         "refine_plan",
+        "review_budget",
     ):
         # first whether a saved payment nobody confirmed is real, then
         # whether there are others (2.12: partly known payments are asked)
@@ -385,7 +394,9 @@ def next_step(
 
 
 def setup_state_out(
-    state: setup_queries.SetupState, conflicts: Sequence[SetupConflictOut] = ()
+    state: setup_queries.SetupState,
+    conflicts: Sequence[SetupConflictOut] = (),
+    shortfall: Optional[IncomeShortfallOut] = None,
 ) -> SetupStateOut:
     """The one setup answer (owner brief 2026-12-18, §5): plan, profile,
     readiness, what is answered, conflicts, the next action and at most three
@@ -400,7 +411,7 @@ def setup_state_out(
             unknown.append(topic)
         else:
             answered.append(topic)
-    next_action = next_step(state, conflicts)
+    next_action = next_step(state, conflicts, shortfall)
     stop_reason = None
     if not state.profile_complete:
         stop_reason = "profile_incomplete"
@@ -470,6 +481,7 @@ def setup_status_out(
     ctx,
     profile=None,
     conflicts: Sequence[SetupConflictOut] = (),
+    shortfall: Optional[IncomeShortfallOut] = None,
 ) -> SetupStatusOut:
     notes: List[str] = []
     if state.transaction_count == 0:
@@ -542,7 +554,7 @@ def setup_status_out(
         savings_goal_count=state.savings_goal_count,
         months_of_history=state.months_of_history,
         missing_fields=state.missing_fields,
-        suggested_next_step=next_step(state, conflicts),
+        suggested_next_step=next_step(state, conflicts, shortfall),
         known=known_profile(ctx),
         spending=(
             spending_out(profile)
@@ -552,7 +564,8 @@ def setup_status_out(
             )
         ),
         onboarding=onboarding_out(state),
-        state=setup_state_out(state, conflicts),
+        state=setup_state_out(state, conflicts, shortfall),
+        income_shortfall=shortfall,
         region=region,
         notes=notes,
     )
@@ -656,6 +669,7 @@ def register(server: MCPServer, runtime: McpRuntime) -> None:
                 user_ctx,
                 spending_profile(session, user_ctx),
                 conflicts=setup_conflicts(session, user_ctx, runtime.data_keys),
+                shortfall=month_shortfall(session, user_ctx),
             )
 
         return await runtime.execute(
@@ -673,7 +687,7 @@ def register(server: MCPServer, runtime: McpRuntime) -> None:
     )
     async def update_financial_profile(
         ctx: Context,
-        monthly_net_income: Optional[MonthlyAmount] = None,
+        monthly_net_income: Optional[MonthlyIncome] = None,
         currency: Annotated[
             Optional[str],
             Field(
@@ -1217,6 +1231,7 @@ def register(server: MCPServer, runtime: McpRuntime) -> None:
                 after_ctx = load_user_context(s, user_ctx.user_id, now=now)
                 after = setup_queries.setup_state(s, after_ctx)
                 conflicts = setup_conflicts(s, after_ctx, runtime.data_keys)
+                shortfall = month_shortfall(s, after_ctx)
                 s.commit()
 
                 fields = [f for f in UPDATED_ORDER if f in changed]
@@ -1250,9 +1265,10 @@ def register(server: MCPServer, runtime: McpRuntime) -> None:
                     profile=known_profile(after_ctx),
                     profile_complete=after.profile_complete,
                     missing_fields=after.missing_fields,
-                    suggested_next_step=next_step(after, conflicts),
+                    suggested_next_step=next_step(after, conflicts, shortfall),
                     onboarding=onboarding_out(after),
-                    state=setup_state_out(after, conflicts),
+                    state=setup_state_out(after, conflicts, shortfall),
+                    income_shortfall=shortfall,
                     region=region_out(after_ctx),
                     notes=notes,
                 )

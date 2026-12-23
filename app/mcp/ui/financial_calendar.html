@@ -142,6 +142,8 @@ h1,h2,h3,h4,p,dl,dd,ul{margin:0}
 .ifilter>span{display:inline-flex;align-items:center;gap:7px;min-width:0;overflow-wrap:anywhere}
 .short-note{display:flex;gap:9px;align-items:flex-start;margin-top:12px;padding:10px 12px;border-radius:var(--border-radius-md);background:var(--over-bg);font-size:13.5px;line-height:1.45}
 .short-note .ico{margin-top:2px;color:var(--over)}
+.short-note p+p,.short-note .btn{margin-top:8px}
+.short-note .btn{max-width:100%;white-space:normal}
 .kpis{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));margin-top:12px;padding:10px 0;border-radius:14px;background:var(--surface)}
 .kpi{min-width:0;padding:0 8px;text-align:center}
 .kpi+.kpi{border-left:1px solid var(--color-border-primary)}
@@ -1320,6 +1322,32 @@ h1,h2,h3,h4,p,dl,dd,ul{margin:0}
     return month.plan_status === "generated" && month.month_position === "current" && month.summary.average_per_day === null && month.summary.left_to_spend !== null;
   }
 
+  // What a budget still has to spend: the rest of its own amount, and never
+  // more than the whole month has (summary.left_to_spend: after bills not paid
+  // yet, savings and what the monthly income does not cover).
+  function lineLeftCents(line) {
+    var month = state.payload.month;
+    var left = Math.max(0, cents(line.remaining));
+    var most = month.month_position === "past" ? null : cents(month.summary.left_to_spend);
+    return most === null ? left : Math.min(left, Math.max(0, most));
+  }
+  function lineLeft(line) {
+    return moneyCents(lineLeftCents(line), state.payload.month.currency);
+  }
+
+  // Each budget's "left" is its own. When the month has less than they hold
+  // together, that is said beside them (the chat's note, get_calendar_month).
+  function togetherNote(month, id) {
+    if (month.plan_status !== "generated" || month.month_position === "past") return null;
+    var left = Math.max(0, cents(month.summary.left_to_spend));
+    var held = month.categories.reduce(function (sum, c) {
+      return c.group === "everyday" && c.spending_type !== "unplanned" ? sum + Math.max(0, cents(c.remaining)) : sum;
+    }, 0);
+    if (held <= left) return null;
+    var cur = month.currency;
+    return el("p", { class: "note", id: id, text: "These budgets still hold " + moneyCents(held, cur) + " of their own amounts together, and the month has " + (left ? moneyCents(left, cur) + " left to spend for all of them." : "nothing left to spend.") });
+  }
+
   // Flexible budgets: monthly limits with no dates (spending_type "flexible").
   function flexibleLines(month) {
     return month.categories.filter(function (c) { return c.spending_type === "flexible"; });
@@ -1454,7 +1482,7 @@ h1,h2,h3,h4,p,dl,dd,ul{margin:0}
     list.forEach(function (w) {
       var ended = w.status === "closed";
       var line = monthly ? periodLine(w.line) : null;
-      var limit = line ? " · monthly limit " + money(line.planned, cur) + (cents(line.spent) > 0 ? ", " + money(cents(line.remaining) < 0 ? "0.00" : line.remaining, cur) + " left this month" : "") : "";
+      var limit = line ? " · monthly limit " + money(line.planned, cur) + (cents(line.spent) > 0 ? ", " + lineLeft(line) + " left this month" : "") : "";
       rows.appendChild(el("li", { class: ended ? "closed" : null, "data-window": w.window_id }, [
         withLabel ? catTile(w.line) : null,
         el("span", { class: "nm" }, [withLabel ? w.line_label + " · " : null, el("span", { class: "nw", text: periodRange(w) })]),
@@ -1488,13 +1516,13 @@ h1,h2,h3,h4,p,dl,dd,ul{margin:0}
     var list = el("div");
     box.appendChild(lines.length > 2 ? fold("periods-by-budget", plural(lines.length, "budget", "budgets") + " in periods, one by one", list, false) : list);
     lines.forEach(function (line) {
-      list.appendChild(el("h3", { "data-line": line.line, text: line.line_label + " · " + money(line.remaining, cur) + " left of " + money(line.planned, cur) }));
+      list.appendChild(el("h3", { "data-line": line.line, text: line.line_label + " · " + lineLeft(line) + " left of " + money(line.planned, cur) }));
       var own = all.items.filter(function (w) { return w.line === line.line; });
       var over = own.filter(function (w) { return w.status === "closed"; });
       if (over.length) list.appendChild(el("details", { class: "held" }, [el("summary", { text: plural(over.length, "ended period", "ended periods") }), periodRows(over, cur, false)]));
       if (over.length < own.length) list.appendChild(periodRows(own.filter(function (w) { return w.status !== "closed"; }), cur, false));
       if (cents(line.held) > 0) list.appendChild(el("p", { class: "note", text: money(line.held, cur) + " left from periods that ended is held: MITA does not assume it is still on hand. Tell MITA if you spent it." }));
-      if (cents(line.withheld) > 0) list.appendChild(el("p", { class: "note", text: money(line.withheld, cur) + " of it is kept for bills and savings first." }));
+      if (cents(line.withheld) > 0) list.appendChild(el("p", { class: "note", text: money(line.withheld, cur) + (month.income_shortfall ? " of this budget is not there to spend: bills, savings and the monthly income come first." : " of it is kept for bills and savings first.") }));
       if (cents(line.over_by) > 0) list.appendChild(el("p", { class: "note", text: "Spent " + money(line.over_by, cur) + " beyond the whole budget." }));
       if (line.stale_decision) list.appendChild(el("p", { class: "note", text: "Your own periods no longer add up to this budget since the plan changed, so MITA suggests these again." }));
     });
@@ -1879,7 +1907,7 @@ h1,h2,h3,h4,p,dl,dd,ul{margin:0}
       return el("div", { class: "hero" }, [
         el("span", { class: "hero-label", text: month.month_position === "future" ? "To spend in " + monthOnly.format(monthDate(month)) : "Left to spend this month" }),
         figure(s.left_to_spend),
-        el("span", { class: "hero-cap", text: "after bills and savings · not your bank balance" }),
+        el("span", { class: "hero-cap", text: (cents(s.not_covered_by_income) > 0 ? "what your income leaves after bills and savings" : "after bills and savings") + " · not your bank balance" }),
         state.guide ? el("span", { class: "hero-cap", id: "hero-average", text: "≈ " + money(s.average_per_day, cur) + " a day on average if spread evenly — an average, not a recommendation" }) : null,
         // the average layer's figure, named apart from the safe average above
         state.guide && flex !== null ? el("span", { class: "hero-cap", id: "flex-guidance", text: "Flexible budgets (monthly limits, no dates): " + money(s.flexible_left, cur) + " left · ≈ " + money(flex, cur) + " a day on average" + (guideCapped(month) ? " (the safe average)" : "") + " — an average, not a recommendation or a daily limit" }) : null
@@ -1916,15 +1944,31 @@ h1,h2,h3,h4,p,dl,dd,ul{margin:0}
   }
 
   // Money that is short is said in words, never only as a minus sign, and
-  // never folded: bills not paid yet and savings need more than is left.
+  // never folded: a budget that asks for more than the monthly income (the
+  // chat's own sentence, with the way to change it), and bills not paid yet
+  // and savings that need more than is left.
   function shortageNote(month) {
+    if (month.plan_status !== "generated" || month.month_position === "past") return null;
     var left = month.summary.left_to_spend;
-    if (month.plan_status !== "generated" || month.month_position === "past" || left === null || cents(left) >= 0) return null;
     var when = month.month_position === "future" ? " short in " + monthOnly.format(monthDate(month)) + "." : " short this month.";
-    return el("p", { class: "short-note", id: "short-of-money" }, [
-      icon("alert"),
-      el("span", null, [el("strong", { class: "num", text: moneyCents(-cents(left), month.currency) + when }), " Bills not paid yet and savings need more than is left."])
-    ]);
+    var short = left !== null && cents(left) < 0
+      ? el("p", null, [el("strong", { class: "num", text: moneyCents(-cents(left), month.currency) + when }), " Bills not paid yet and savings need more than is left."])
+      : null;
+    var lacks = month.income_shortfall;
+    if (!short && !lacks) return null;
+    var said = el("div", { id: "short-of-money" });
+    if (lacks) {
+      var first = lacks.say.indexOf(". ") + 1;
+      said.appendChild(el("p", { id: "budget-over-income" }, [el("strong", { text: lacks.say.slice(0, first) }), lacks.say.slice(first)]));
+    }
+    append(said, short);
+    if (lacks) {
+      var ask = "Help me review my budget for " + monthTitle(month) + " in MITA. It asks for more than my monthly income.";
+      said.appendChild(el("button", { class: "btn btn-small", type: "button", id: "review-budget", onclick: function () {
+        sendMessage(ask).catch(function () { toast("Ask ChatGPT: “" + ask + "”"); });
+      } }, "Ask ChatGPT to review this budget"));
+    }
+    return el("div", { class: "short-note" }, [icon("alert"), said]);
   }
 
   function weekStart() {
@@ -2109,10 +2153,12 @@ h1,h2,h3,h4,p,dl,dd,ul{margin:0}
     });
     var withheld = lines.reduce(function (sum, l) { return sum + cents(l.withheld); }, 0);
     if (withheld > 0) {
-      box.appendChild(el("p", { class: "note", id: "today-withheld", text: "Bills not paid yet and savings come first, so " + moneyCents(withheld, cur) + " of " + (state.filter ? "this budget" : "these budgets") + " is held for them and is not in the periods." }));
+      box.appendChild(el("p", { class: "note", id: "today-withheld", text: month.income_shortfall
+        ? moneyCents(withheld, cur) + " of " + (state.filter ? "this budget" : "these budgets") + " is not there to spend after bills, savings and what the monthly income covers, so it is not in the periods."
+        : "Bills not paid yet and savings come first, so " + moneyCents(withheld, cur) + " of " + (state.filter ? "this budget" : "these budgets") + " is held for them and is not in the periods." }));
     }
     if (periods) {
-      var left = function (key) { var line = lineByKey(key); return line ? money(cents(line.remaining) < 0 ? "0.00" : line.remaining, cur) : ""; };
+      var left = function (key) { var line = lineByKey(key); return line ? lineLeft(line) : ""; };
       periods.limit_only.filter(visible).forEach(function (key) {
         box.appendChild(el("p", { class: "note", "data-choice": "limit_only", text: lineLabel(key) + ": a monthly limit with no dates, as you chose — " + left(key) + " left this month." }));
       });
@@ -2369,7 +2415,7 @@ h1,h2,h3,h4,p,dl,dd,ul{margin:0}
     var words = line.category_label + " only";
     if (line.spending_type === "unplanned") words += " · " + unplannedWords(line, cur);
     else if (line.group === "everyday" && cents(line.planned) > 0) {
-      words += " · " + (cents(line.remaining) < 0 ? moneyCents(-cents(line.remaining), cur) + " over " : money(line.remaining, cur) + " left of ") + money(line.planned, cur) + " this month";
+      words += " · " + (cents(line.remaining) < 0 ? moneyCents(-cents(line.remaining), cur) + " over " : lineLeft(line) + " left of ") + money(line.planned, cur) + " this month";
     }
     return el("p", { class: "ifilter", id: "inline-filter" }, [
       el("span", null, [catIcon(line.category), words]),
@@ -2586,6 +2632,10 @@ h1,h2,h3,h4,p,dl,dd,ul{margin:0}
   // A flexible budget's own guide (its left_per_day), how it is worked out.
   function lineGuideText(month, line) {
     var cur = month.currency;
+    if (Math.abs(Math.max(0, cents(line.remaining)) - cents(line.left_per_day) * guideDays(month)) > guideDays(month)) {
+      // this budget holds more than the whole month has: the month's average
+      return "Average left per day for " + line.category_label + ": " + money(line.left_per_day, cur) + " a day — the safe average a day: the month as a whole has less left than this budget’s own amount.";
+    }
     return "Average left per day for " + line.category_label + ": " + money(Math.max(0, Number(line.remaining)).toFixed(2), cur) + " left ÷ " + plural(guideDays(month), "day", "days") + " (today included) = " + money(line.left_per_day, cur) + " a day.";
   }
   // MITA's one aggregate (summary.flexible_per_day), how it is worked out.
@@ -2597,8 +2647,8 @@ h1,h2,h3,h4,p,dl,dd,ul{margin:0}
       // the guide is the safe average (never below 0): after bills and
       // savings, the month as a whole has less left than the budgets show
       return cents(value) > 0
-        ? "Average left per day in your flexible budgets: " + money(value, cur) + " a day — the safe average a day: after bills and savings the month as a whole has less left than the " + money(month.summary.flexible_left, cur) + " they still show."
-        : "Average left per day in your flexible budgets: " + money(value, cur) + " a day: after bills and savings nothing is left in the month as a whole, although they still show " + money(month.summary.flexible_left, cur) + ".";
+        ? "Average left per day in your flexible budgets: " + money(value, cur) + " a day — the safe average a day: after bills and savings the month as a whole has less left than these budgets’ own amounts."
+        : "Average left per day in your flexible budgets: " + money(value, cur) + " a day: after bills and savings nothing is left in the month as a whole, although their own amounts are not used up.";
     }
     return "Average left per day in your flexible budgets: " + money(month.summary.flexible_left, cur) + " left ÷ " + plural(guideDays(month), "day", "days") + " (today included) ≈ " + money(value, cur) + " a day.";
   }
@@ -2707,6 +2757,7 @@ h1,h2,h3,h4,p,dl,dd,ul{margin:0}
           calcRow("− Spent", money(s.total_spent, cur)),
           calcRow("− Protected savings", money(s.savings_set_aside, cur)),
           cents(s.commitments_reserved) > 0 ? calcRow("− Held for bills", money(s.commitments_reserved, cur)) : null,
+          cents(s.not_covered_by_income) > 0 ? calcRow("− Not covered by your income", money(s.not_covered_by_income, cur)) : null,
           calcRow("= Left to spend", money(s.left_to_spend, cur), true),
           calcRow("÷ Days after today", String(s.days_remaining)),
           calcRow("= On average a day", s.average_per_day !== null ? money(s.average_per_day, cur) : "not applicable — no day after today", true),
@@ -2832,7 +2883,7 @@ h1,h2,h3,h4,p,dl,dd,ul{margin:0}
     if (!line) return null;
     var cur = month.currency;
     var over = cents(line.remaining) < 0;
-    var left = over ? moneyCents(-cents(line.remaining), cur) + " over" : money(line.remaining, cur) + " left";
+    var left = over ? moneyCents(-cents(line.remaining), cur) + " over" : lineLeft(line) + " left";
     var text;
     if (line.spending_type === "flexible") {
       // A flexible budget: its month, and its average left per day said to
@@ -3251,8 +3302,8 @@ h1,h2,h3,h4,p,dl,dd,ul{margin:0}
       ]));
     }
 
-    // What is left in each everyday budget this month (MITA's remaining,
-    // as of today) — the same on every date, never an amount for this date.
+    // What is left in each everyday budget this month (lineLeft, as of
+    // today) — the same on every date, never an amount for this date.
     // With the daily average on, a flexible budget's own average (exact).
     var budgets = month.categories.filter(function (c) {
       return c.group === "everyday" && c.spending_type !== "unplanned" && cents(c.planned) > 0 && (!state.filter || c.category === state.filter);
@@ -3266,7 +3317,7 @@ h1,h2,h3,h4,p,dl,dd,ul{margin:0}
         leftList.appendChild(el("li", { class: mine ? "mine" : null, "aria-current": mine ? "true" : null }, [
           el("span", { class: "who" }, [catIcon(c.category), el("span", null, [
             el("span", { style: "display:block", text: c.category_label }),
-            el("span", { class: "what", text: (over ? moneyCents(-cents(c.remaining), cur) + " over " : money(c.remaining, cur) + " left of ") + money(c.planned, cur) + " this month" }),
+            el("span", { class: "what", text: (over ? moneyCents(-cents(c.remaining), cur) + " over " : lineLeft(c) + " left of ") + money(c.planned, cur) + " this month" }),
             c.pace_status === "faster_than_pace" ? el("span", { class: "what fast", text: "spending faster than its pace" }) : null
           ])]),
           averaged ? el("span", { class: "amtc num", text: "≈ " + money(c.left_per_day, cur) + " a day" }) : null
@@ -3274,6 +3325,7 @@ h1,h2,h3,h4,p,dl,dd,ul{margin:0}
       });
       panel.appendChild(el("section", { id: "flex-budgets" }, fold("left-in-budgets", "Left in your budgets this month: " + plural(budgets.length, "budget", "budgets"), [
         leftList,
+        budgets.length > 1 ? togetherNote(month, "day-together") : null,
         state.guide && budgets.some(function (c) { return c.spending_type === "flexible" && c.left_per_day; })
           ? el("p", { class: "note", style: "margin-top:6px", text: "Each “≈ … a day” is what is left ÷ " + plural(guideDays(month), "day", "days") + ", today included — an average, not a daily limit or a recommendation." })
           : null
@@ -3457,6 +3509,7 @@ h1,h2,h3,h4,p,dl,dd,ul{margin:0}
       any = true;
       var planned = lines.reduce(function (sum, c) { return sum + cents(c.planned); }, 0);
       var section = el("div", { class: "group" }, el("h3", null, [el("span", { text: g[1] }), el("span", { class: "num", text: moneyCents(planned, cur) + " planned" })]));
+      if (g[0] === "everyday") append(section, togetherNote(month, "together"));
       var holder = el("div", { class: "lines" });
       section.appendChild(holder);
       lines.forEach(function (line) {
@@ -3469,7 +3522,7 @@ h1,h2,h3,h4,p,dl,dd,ul{margin:0}
         else if (unplanned) meta = unplannedWords(line, cur);
         else if (p === 0) meta = "not in the plan";
         else if (over) meta = moneyCents(s - p, cur) + " over";
-        else meta = money(line.remaining, cur) + " left";
+        else meta = lineLeft(line) + " left";
         if (!setAside && p > 0 && !over) {
           if (line.spending_type === "planned" && line.next_purchase) {
             meta += " · next " + dayShort.format(parseDate(line.next_purchase.date)) + " " + money(line.next_purchase.planned, cur) + (line.next_purchase.proposed ? " (proposed)" : "");
@@ -3544,8 +3597,9 @@ h1,h2,h3,h4,p,dl,dd,ul{margin:0}
     });
     if (state.filter) {
       var line = lineByKey(state.filter);
-      if (line) parts.push("Filtered to " + line.category_label + (line.spending_type === "flexible" ? " (a flexible budget: a monthly limit of " + line.planned + " " + cur + ", " + line.remaining + " left, no purchase dates)." : "."));
+      if (line) parts.push("Filtered to " + line.category_label + (line.spending_type === "flexible" ? " (a flexible budget: a monthly limit of " + line.planned + " " + cur + ", " + (lineLeftCents(line) / 100).toFixed(2) + " left, no purchase dates)." : "."));
     }
+    if (month.income_shortfall) parts.push(month.income_shortfall.say);
     var guide = flexGuide(month);
     if (guide !== null) {
       // the average reaches ChatGPT only while the user has it on (v7)
@@ -3682,7 +3736,9 @@ h1,h2,h3,h4,p,dl,dd,ul{margin:0}
     // on today and the dates ahead, unless the user hid it — in its own pill,
     // never part of a date's amount.
     var guide = state.guide && month.month_position !== "past" ? flexGuide(month) : null;
-    var noteH = planned && s.average_per_day !== null ? (guide !== null ? 72 : 44) : 14;
+    var lacks = planned ? month.income_shortfall : null;
+    var overH = lacks ? 34 : 0;
+    var noteH = (planned && s.average_per_day !== null ? (guide !== null ? 72 : 44) : 14) + overH;
     var blanks = leadingBlanks(month.days[0].date);
     var gridRows = Math.ceil((blanks + month.days.length) / 7);
     var cellGap = 8, cellH = guide !== null ? 116 : 96;
@@ -3744,15 +3800,18 @@ h1,h2,h3,h4,p,dl,dd,ul{margin:0}
       text(tile[1], tx + 20, ty + 84, "800", 33, tile[2] === "teal" ? TEALINK : (tile[2] === "accent" ? NAVY : INK), "left", tileW - 40);
     });
     y += tilesH;
+    if (lacks) text("This budget asks for " + money(lacks.missing, cur) + " more than the monthly income.", M, y + 36, "700", 22, RED, "left", W - 2 * M);
+    y += overH;
     if (planned && s.average_per_day !== null) {
-      text((cents(s.commitments_reserved) > 0 ? "Left to spend is after savings and " + money(s.commitments_reserved, cur) + " held for bills." : "Left to spend is after savings and bills.") + (state.guide ? " Average a day = left ÷ days after today." : " Dates ahead show planned purchases and bills."), M, y + 34, "500", 19, INK3, "left", W - 2 * M);
+      var kept = cents(s.commitments_reserved) > 0 ? money(s.commitments_reserved, cur) + " held for bills" : "bills";
+      text("Left to spend is after savings" + (cents(s.not_covered_by_income) > 0 ? ", " + kept + " and " + money(s.not_covered_by_income, cur) + " the income does not cover." : " and " + kept + ".") + (state.guide ? " Average a day = left ÷ days after today." : " Dates ahead show planned purchases and bills."), M, y + 34, "500", 19, INK3, "left", W - 2 * M);
       if (guide !== null) {
         text(guideCapped(month)
           ? "≈ average left per day in flexible budgets: " + money(guide, cur) + " a day, the safe average (after bills and savings the month has less left than they show) — an average, not a plan."
           : "≈ average left per day in flexible budgets: " + money(s.flexible_left, cur) + " left ÷ " + plural(guideDays(month), "day", "days") + " (today incl.) ≈ " + money(guide, cur) + " a day — an average, not a plan.", M, y + 62, "500", 19, GUIDE_INK, "left", W - 2 * M);
       }
     }
-    y += noteH + 22;
+    y += noteH - overH + 22;
 
     // calendar
     var cols = 7;

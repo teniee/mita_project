@@ -71,6 +71,8 @@ time. All of it was rehearsed: [recovery.md](recovery.md), "What was rehearsed".
       between the check of step 11 and the migration.
       From now on Railway keeps the old build serving until the new one
       answers. Without this, a failed migration takes the API down.
+      Leave "Liveness Checks" (Settings → Feature-flags) off here and in step
+      22: [health-and-readiness.md](health-and-readiness.md).
       **STOP** if that deployment is not healthy, or `/health` does not say
       `27ed25d` and `0036`.
 - [ ] **5. Owner: every password and key of production is replaced**

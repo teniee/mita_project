@@ -1006,10 +1006,11 @@ def _review_empty_month(harness, bridge, result: dict) -> None:
             host.close()
 
             # Spending outside the flexible budgets: €300 of shopping nobody
-            # planned. The budgets still show 765.00, but the month as a
-            # whole has 465.00 left after bills and savings: 465.00 / 28 =
-            # 16.61 a day, under their 26.38 — so the guide is the safe
-            # average, and the calendar says why.
+            # planned. The budgets' own limits still add up to 765.00, but the
+            # month as a whole has 465.00 left after bills and savings, and
+            # that is what is said to be left (owner decision 2026-12-23;
+            # before, 765.00). 465.00 / 28 = 16.61 a day, under their 26.38 —
+            # so the guide is the safe average, and the calendar says why.
             bridge.call(
                 "add_transaction",
                 {
@@ -1021,7 +1022,7 @@ def _review_empty_month(harness, bridge, result: dict) -> None:
             )
             capped = bridge.call("show_financial_calendar", {"year": 2026, "month": 11})
             summary = capped["_meta"]["mita/calendar"]["month"]["summary"]
-            assert summary["flexible_left"] == "765.00"
+            assert summary["flexible_left"] == summary["left_to_spend"] == "465.00"
             assert summary["average_per_day"] == "16.61"
             assert summary["flexible_per_day"] == "16.61"
             assert summary["flexible_per_day_capped"] is True
@@ -1043,9 +1044,10 @@ def _review_empty_month(harness, bridge, result: dict) -> None:
             note = text_of(host, "#flex-note")
             assert (
                 "€16.61 a day — the safe average a day: after bills and savings the "
-                "month as a whole has less left than the €765.00 they still show."
+                "month as a whole has less left than these budgets’ own amounts."
                 in note
             )
+            assert "765" not in note
             assert "(the safe average)" in text_of(host, "#flex-guidance")
             set_filter(host, "Groceries")
             assert guides(host) == from_day(2, "11.03")  # the line's own

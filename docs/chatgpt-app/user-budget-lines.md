@@ -24,6 +24,10 @@ words; MITA does the money. No new category, no taxonomy, no mobile change.
   as before. Bills + savings + user lines over the income → `PlanDoesNotFit`
   with every part named; nothing is shrunk. Without user lines the engine is
   unchanged (pinned by tests).
+* **Later the income may fall or a payment grow** (since 2.13.2): the user's
+  line keeps its amount in the saved month and in every month MITA opens. MITA
+  says how much is missing, and what is left to spend is never more than the
+  income leaves (`income_shortfall`, `behavioral-budget.md` §3.2).
 * **Bills (R3)**: untouched. A user line is not an expense category a payment
   can be saved under, so it is never held as a bill; rent and saved payments
   are held as before.

@@ -106,12 +106,22 @@ class NotificationTemplates:
 
     @staticmethod
     def budget_danger(
-        category: str, spent: float, limit: float, percentage: float
+        category: str,
+        spent: float,
+        limit: float,
+        percentage: float,
+        left: Optional[float] = None,
     ) -> Dict[str, Any]:
         """Alert when spending reaches 90% of budget"""
+        left = limit - spent if left is None else left
+        rest = (
+            f"Only ${left:,.2f} left."
+            if left > 0
+            else "There is no money left to spend this month."
+        )
         return {
             "title": "🟠 Budget Danger Zone",
-            "message": f"You've used {percentage:.0f}% (${spent:,.2f} of ${limit:,.2f}) of your {category} budget. Only ${limit - spent:,.2f} left.",
+            "message": f"You've used {percentage:.0f}% (${spent:,.2f} of ${limit:,.2f}) of your {category} budget. {rest}",
             "type": "alert",
             "priority": "high",
             "category": "budget_alerts",

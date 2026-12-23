@@ -30,6 +30,7 @@ from tests_mcp.test_calendar_rendering import (
     InProcessBridge,
     _harness,
     accessible,
+    calc_rows,
     export,
     keep,
     no_console_error,
@@ -816,6 +817,92 @@ async def test_short_money_and_urgent_bills_stay_above_the_month(mcp, seed):
 
     await asyncio.to_thread(
         each, harness, bridge, result, look, widths=(320, 390, 1280), themes=("light",)
+    )
+
+
+# --- a budget the income does not cover (2.13.2) ------------------------------------------------
+
+
+async def test_a_budget_the_income_does_not_cover_is_never_drawn_as_a_right_one(
+    mcp, seed
+):
+    """The income falls from $5,200.00 to $3,300.00 after December was saved
+    with $3,710.00 of budgets, bills and savings: what is left is what the
+    income leaves, $410.00 less than the limits still hold; what is missing is
+    said above the month, on the picture too, with one button that asks
+    ChatGPT to review the budget. No limit is drawn with more than there is."""
+    harness = _harness()
+    _user, m, token = await december(mcp, seed, 22)
+    before = month_of((await shown(m, token))[1])
+    assert before["income_shortfall"] is None
+    await ok(m, token, "update_financial_profile", {"monthly_net_income": "3300.00"})
+    bridge, result = await shown(m, token)
+    month = month_of(result)
+    summary, lacks = month["summary"], month["income_shortfall"]
+    asked = D("1050.00") + D("1980.00") + D("500.00")
+    assert (D(lacks["budget_asks_for"]), D(lacks["missing"])) == (asked, asked - 3300)
+    uncovered = D(summary["not_covered_by_income"])
+    assert uncovered > 0
+    left = D(before["summary"]["left_to_spend"]) - uncovered
+    assert D(summary["left_to_spend"]) == left > 0
+    drawn = re.compile(r"\$([\d,]+\.\d\d) left")
+
+    def look(host, width: int, where: str) -> None:
+        at = host.frame.evaluate(BLOCKS)
+        order = ["figure", "short", "strip", "grid"]
+        assert sorted(order, key=lambda n: at[n][0]) == order, (where, at)
+        assert text_of(host, "#money-available") == dollars(left), where
+        assert "what your income leaves" in text_of(host, ".hero"), where
+        assert text_of(host, "#budget-over-income") == lacks["say"], where
+        assert "Bills not paid yet and savings need more" not in page_text(host)
+        fits(harness, host, where)
+        keep(host, f"v9-over-income-{where.replace(' ', '-')}", full=True)
+        if width != 390:
+            accessible(host, where)
+        host.frame.click("#review-budget")
+        host.settle(150)
+        (asks,) = host.log()["messages"]
+        assert asks["content"]["text"] == (
+            "Help me review my budget for December 2026 in MITA. "
+            "It asks for more than my monthly income."
+        ), where
+        open_full(host)
+        assert text_of(host, "#budget-over-income") == lacks["say"], where
+        host.frame.click("#calc-toggle")
+        host.settle(200)
+        rows = calc_rows(host)
+        assert rows["− Not covered by your income"] == dollars(uncovered), where
+        worked = [D(re.sub(r"[^0-9.]", "", value)) for value in list(rows.values())[:5]]
+        assert list(rows)[5] == "= Left to spend", (where, rows)
+        assert worked[0] - sum(worked[1:]) == left, (where, rows)
+        # each limit's rest is its own; what they hold together is not there
+        for place in ("#together", "#day-together"):
+            assert host.frame.evaluate(
+                "(s) => document.querySelector(s).textContent", place
+            ) == (
+                f"These budgets still hold {dollars(left + uncovered)} of their own "
+                f"amounts together, and the month has {dollars(left)} left to spend "
+                "for all of them."
+            ), (
+                where,
+                place,
+            )
+        for amount in drawn.findall(page_text(host)):
+            assert D(amount.replace(",", "")) <= left, (where, amount)
+        assert lacks["say"] in host.log()["context"][-1]["content"][0]["text"], where
+        fits(harness, host, where + ", open")
+        keep(host, f"v9-over-income-open-{where.replace(' ', '-')}", full=True)
+        if width != 390:
+            accessible(host, where + ", open")
+        if width == 390:
+            texts = [f["t"] for f in export(host)]
+            assert dollars(left) in texts, where
+            said = f"asks for {dollars(lacks['missing'])} more than the monthly income"
+            assert [t for t in texts if said in t], (where, texts)
+            assert [t for t in texts if f"{dollars(uncovered)} the income" in t], where
+
+    await asyncio.to_thread(
+        each, harness, bridge, result, look, widths=(320, 390, 430, 1280)
     )
 
 

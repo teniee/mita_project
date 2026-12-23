@@ -26,7 +26,6 @@ from dataclasses import dataclass
 from decimal import ROUND_HALF_UP, Decimal, InvalidOperation
 from typing import Dict, Iterable, Mapping, Optional, Tuple
 
-from app.services.core.engine.budget_logic import share_cents
 from app.services.core.engine.spending_schedule import (
     KIND_PLANNED,
     SpendingPattern,
@@ -34,7 +33,6 @@ from app.services.core.engine.spending_schedule import (
 )
 from app.services.core.engine.user_budget_lines import is_user_line
 
-ZERO = Decimal("0.00")
 CENT = Decimal("0.01")
 
 # Stamped in the ``plan_json`` of a line's plan rows.
@@ -165,22 +163,21 @@ def count_again(
     marks: Mapping[str, AmountMark],
     template: YearMonth,
     target: YearMonth,
-    money: Optional[Decimal],
+    income_known: bool,
 ) -> Tuple[Dict[str, Decimal], Dict[str, AmountMark]]:
     """The spending lines of a month MITA opens by itself, from the lines of
     the month before: ``({line: amount}, {line: AmountMark})``.
 
-    Nobody reviews such a month, so it stays inside what they did review:
-
-    * only what was MITA's count is counted again: a line of MITA's own with a
+    * Only what was MITA's count is counted again: a line of MITA's own with a
       price and days, and a line of the user's own they said it for — neither
-      when somebody changed its amount since;
-    * a limit, an amount nobody explained and every line without a price stay
-      to the cent, and no line appears or goes;
-    * fewer purchases free money (it stays unassigned); more take only money
-      no line, bill or saving has — the user's own lines first. ``money``: what
-      the income leaves for these lines after bills and savings; None when the
-      income is not known, and then no line grows.
+      when somebody changed its amount since.
+    * A limit, an amount nobody explained and every line without a price stay
+      to the cent, and no line appears or goes.
+    * Fewer purchases free money (it stays unassigned). More cost what they
+      cost, as in a budget a person reviews; when the income does not cover
+      them, MITA's own lines give way and the rest is said
+      (``income_fit``, owner decision 2026-12-23). With no income on file
+      nobody could tell, so no line grows.
     """
     amounts = {line: Decimal(amount) for line, amount in carried.items()}
     found: Dict[str, AmountMark] = {}
@@ -200,23 +197,7 @@ def count_again(
             wanted[line] = cost.amount if cost is not None else amount
         elif meaning in (IS_LIMIT, IS_NOT_SAID):
             found[line] = AmountMark(meaning)
-    more = {
-        line: amount - amounts[line]
-        for line, amount in wanted.items()
-        if amount > amounts[line]
-    }
     for line, amount in wanted.items():
-        amounts[line] = min(amount, amounts[line])
-    free = ZERO if money is None else money - sum(amounts.values(), ZERO)
-    for users in (True, False):
-        group = {k: v for k, v in sorted(more.items()) if is_user_line(k) is users}
-        if not group or free <= ZERO:
-            continue
-        given = group
-        if sum(group.values(), ZERO) > free:
-            given = share_cents(group, free)
-        for line, amount in given.items():
-            amounts[line] += amount
-            free -= amount
-    found.update({line: counted_mark(amounts[line]) for line in wanted})
+        amounts[line] = amount if income_known else min(amount, amounts[line])
+        found[line] = counted_mark(amounts[line])
     return amounts, found

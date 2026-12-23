@@ -34,7 +34,12 @@ from app.mcp.serializers import (
     obligation_refs,
 )
 from app.mcp.today_words import month_sentences, today_sentences
-from app.mcp.tools.common import READ_ONLY_DISCLAIMER, read_only_annotations, tool_meta
+from app.mcp.tools.common import (
+    READ_ONLY_DISCLAIMER,
+    SHORTFALL_FIRST,
+    read_only_annotations,
+    tool_meta,
+)
 from app.mcp.ui import component_callable_meta, render_tool_meta
 
 # Keys of the component-only ``_meta`` (namespaced; never shown to the model).
@@ -122,6 +127,7 @@ GET_DESCRIPTION = (
     "added to that limit. Never divide a line's money by days: the averages a "
     "day are null unless the user asks for an average (include_averages), and "
     "even then they are analytics, never what to spend on a date. "
+    + SHORTFALL_FIRST
     + TERMS
     + " Months follow the user's timezone; default is the current month; a month "
     "MITA has no plan for has plan_status 'not_generated' and no plan figures. "
@@ -138,7 +144,9 @@ SHOW_DESCRIPTION = (
     "and save the month as an image; a date with MITA's suggestions is marked, and "
     "picking it lists how much of which budget could go on it and why ('show me "
     "when I could buy groceries this month'). Showing it saves nothing. "
-    "Afterwards, add at most a short comment from today_summary. MITA cannot "
+    "Afterwards, add at most a short comment from today_summary. "
+    + SHORTFALL_FIRST
+    + "MITA cannot "
     "see whether the chat drew the calendar: if it does not appear, show it "
     "again or read get_calendar_month — never save again, and never draw a "
     "calendar or table of your own instead. For the data without the "
@@ -218,6 +226,7 @@ def _shown_text(ctx: UserContext, cal, line) -> str:
             for amount, what in (
                 (cal.forecast.savings_set_aside, "set aside for savings"),
                 (cal.forecast.commitments_reserved, "held for bills not paid yet"),
+                (cal.forecast.not_covered, "not covered by the monthly income"),
             )
             if amount > Decimal("0")
         ]
@@ -228,7 +237,12 @@ def _shown_text(ctx: UserContext, cal, line) -> str:
         if cal.position != "past" and cal.forecast.left_to_spend is not None:
             parts.append(
                 f"Available to spend: {money(cal.forecast.left_to_spend)} "
-                "(after savings and bills not paid yet)."
+                "(after savings"
+                + (
+                    ", bills not paid yet and what the income does not cover)."
+                    if cal.forecast.not_covered > Decimal("0")
+                    else " and bills not paid yet)."
+                )
             )
         if cal.position == "current" and cal.total_spent == Decimal("0"):
             parts.append("Nothing is recorded this month yet.")

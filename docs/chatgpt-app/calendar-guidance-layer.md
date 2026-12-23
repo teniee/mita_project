@@ -1,5 +1,11 @@
 # The average left per day is a layer, not an event — calendar v5 (MCP 2.11.0)
 
+> **Update 2026-12-23 (2.13.2, the owner's decision).** `flexible_left` is what
+> the flexible budgets hold, and never more than the month has
+> (`left_to_spend`); the same cap holds for one budget's `left_per_day`. Before,
+> a month with 465.00 left could say "765.00 left". §4 below describes the
+> figures of before.
+
 > **Update 2026-12-22 (component v9, 2.13.0).** The switch has been off by
 > default since v7 (owner brief 2026-12-09), and since 2.12 the chat gives an
 > average only on request (`include_averages`). The switch is in the open

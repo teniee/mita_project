@@ -30,6 +30,7 @@ from app.services.core.engine.budget_forecast_engine import (
     compute_forecast,
 )
 from app.services.core.engine.counted_purchases import AmountMark, amount_marks_of
+from app.services.core.engine.income_fit import IncomeShortfall, Lowered, lowered_of
 from app.services.core.engine.realtime_rebalancer import REALTIME_ADJUSTMENT_KEY
 from app.services.core.engine.spending_schedule import (
     SpendingPattern,
@@ -43,11 +44,12 @@ from app.services.expense_lines import NO_LINES, LineMap, month_line_map
 from app.services.monthly_plan_service import (
     base_planned_amount,
     budget_rows,
+    goal_reservations,
     month_plan_rows,
 )
 from app.services.obligation_lines import MonthCommitments, is_bill_key
 from app.services.obligation_lines import month_commitments as shared_commitments
-from app.services.obligation_lines import month_is_keyed
+from app.services.obligation_lines import month_is_keyed, plan_shortfall
 
 ZERO = Decimal("0.00")
 
@@ -82,6 +84,11 @@ class MonthPlan:
     # what each line's amount is — the user's limit, what its purchases cost,
     # or not said (``counted_purchases.AMOUNT_KEY``)
     amounts: Mapping[str, AmountMark] = field(default_factory=dict)
+    # what the user's goals reserve in the month, beside the plan
+    goals: Decimal = ZERO
+    # what MITA lowered of its own suggestions when it opened the month, for
+    # want of income (``income_fit.LOWERED_KEY``)
+    lowered: Mapping[str, Lowered] = field(default_factory=dict)
 
     def purchase_days(self, line: str) -> Tuple[date, ...]:
         """The dates the reviewed plan holds money on for ``line``."""
@@ -157,6 +164,8 @@ def month_plan(db: Session, ctx: UserContext, year: int, month: int) -> MonthPla
         schedule_since=schedule_since_of(r for r in real if r.goal_id is None),
         once=only_this_month_of(r for r in real if r.goal_id is None),
         amounts=amount_marks_of(r for r in real if r.goal_id is None),
+        goals=goal_reservations(rows),
+        lowered=lowered_of(r for r in rows if r.goal_id is None),
     )
 
 
@@ -230,6 +239,18 @@ class BudgetStatus:
     today: Optional[DayStatus]
     other_currencies: Tuple[str, ...]
     redistributed: Decimal = ZERO
+    # the month's forecast (``plan_forecast``): what is left to spend, and
+    # what the plan asks for beyond the income; None without a plan
+    forecast: Optional[ForecastResult] = None
+    lowered: Mapping[str, Lowered] = field(default_factory=dict)
+    everyday_held: Decimal = ZERO  # ``held_together``
+
+
+def held_together(remaining: Iterable[Decimal]) -> Decimal:
+    """What the everyday budgets still hold of their own amounts, added up.
+    Each is that budget's own; together they are money to spend only as far as
+    the month has it (``ForecastResult.left_to_spend``)."""
+    return sum((max(ZERO, left) for left in remaining), ZERO)
 
 
 def month_spent(
@@ -288,17 +309,14 @@ def budget_status(
     )
 
     position = month_position(ctx, year, month)
+    commitments = commitments_from(db, ctx, year, month, view)
     today = None
+    buckets = {c for _, c in planned}
+    bills = bill_line_keys(buckets | {c for _, c in spent}, buckets, commitments.lines)
     if position == "current":
         # Today's spending allocations: a line that sets money aside (savings,
         # goal reservations) is not something to spend today; a bill line is
         # not free to spend either (R3), so the everyday figures leave it out.
-        buckets = {c for _, c in planned}
-        bills = bill_line_keys(
-            {c for _, c in planned} | {c for _, c in spent},
-            buckets,
-            commitments_from(db, ctx, year, month, view).lines,
-        )
 
         def day_sum(amounts, everyday_only: bool) -> Decimal:
             return sum(
@@ -329,11 +347,24 @@ def budget_status(
         categories=categories,
         total_planned=sum(planned.values(), ZERO),
         total_spent=sum(spent.values(), ZERO),
+        everyday_held=held_together(
+            c.remaining
+            for c in categories
+            if c.budgeted
+            and c.category not in bills
+            and not any(is_set_aside(code) for code in c.codes)
+        ),
         today=today,
         other_currencies=ledger.other_currencies_in_range(db, ctx, first, last),
         redistributed=(
             view.redistributed if plan_generated and with_redistribution else ZERO
         ),
+        forecast=(
+            plan_forecast(ctx, year, month, view, spent, commitments)
+            if plan_generated
+            else None
+        ),
+        lowered=view.lowered,
     )
 
 
@@ -348,6 +379,7 @@ class MonthForecast:
     spent_total: Optional[Decimal] = None
     # the lines the budget has money for (``budgeted_lines``)
     budgeted: frozenset = frozenset()
+    lowered: Mapping[str, Lowered] = field(default_factory=dict)
 
 
 def month_forecast(
@@ -367,12 +399,8 @@ def month_forecast(
         )
 
     spent = month_spent(db, ctx, year, month, view)
-    commitments, paid = by_display_line(
-        commitments_from(db, ctx, year, month, view), view.planned
-    )
-    result = forecast_from_rows(
-        view.planned, spent, year, month, ctx.today, commitments, paid
-    )
+    commitments = commitments_from(db, ctx, year, month, view)
+    result = plan_forecast(ctx, year, month, view, spent, commitments)
     return MonthForecast(
         year,
         month,
@@ -382,6 +410,33 @@ def month_forecast(
         budgeted=frozenset(
             budgeted_lines(view.base, {category for _, category in view.planned})
         ),
+        lowered=view.lowered,
+    )
+
+
+def plan_forecast(
+    ctx: UserContext,
+    year: int,
+    month: int,
+    view: MonthPlan,
+    spent: Dict[Tuple[date, str], Decimal],
+    commitments: MonthCommitments,
+) -> ForecastResult:
+    """The month's one forecast, for the status, the forecast and the calendar:
+    its bills (``commitments``) held, and never more left to spend than the
+    income on file leaves (owner decision 2026-12-23, ``income_fit``)."""
+    needs, paid = by_display_line(commitments, view.planned)
+    income = ctx.stated_monthly_income
+    return forecast_from_rows(
+        view.planned,
+        spent,
+        year,
+        month,
+        ctx.today,
+        needs,
+        paid,
+        income,
+        plan_shortfall(commitments, view.base_by_line(), view.goals, income),
     )
 
 
@@ -422,12 +477,14 @@ def forecast_from_rows(
     today: date,
     commitments: Optional[Mapping[str, Decimal]] = None,
     commitments_paid: Optional[Mapping[str, Decimal]] = None,
+    monthly_income: Optional[Decimal] = None,
+    income_shortfall: Optional[IncomeShortfall] = None,
 ) -> ForecastResult:
     """The forecast engine over per-(day, category) plan and spend, regrouped
-    by budget line exactly as ``get_budget_forecast`` does. Shared with the
-    calendar so both report the same safe daily figure. ``commitments`` and
+    by budget line exactly as ``get_budget_forecast`` does. ``commitments`` and
     ``commitments_paid``: ``month_commitments`` (unpaid bills are kept out of
-    the safe daily figure; only a linked expense pays a saved payment)."""
+    the safe daily figure; only a linked expense pays a saved payment). The
+    sign-in page's fictional month has no income to hold its plan against."""
     buckets = {category for _, category in planned}
     planned = regroup_by_day(planned, buckets)
     spent = regroup_by_day(spent, buckets)
@@ -449,4 +506,6 @@ def forecast_from_rows(
         today=today,
         commitments=commitments,
         commitments_paid=commitments_paid,
+        monthly_income=monthly_income,
+        income_shortfall=income_shortfall,
     )

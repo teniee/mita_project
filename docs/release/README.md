@@ -12,7 +12,11 @@ Found on 2026-12-23 in 2.13.1
 * an expense the budget has no line for was called an old budget;
 * the month the app opens by itself repeated last month's amount: $5 every
   working day stayed $115.00 in January, which has 21 of them, not 23;
-* a line of the person's own named "Fuel" was budgeted beside MITA's Fuel.
+* a line of the person's own named "Fuel" was budgeted beside MITA's Fuel;
+* a budget the income no longer covers was shown as if all of its money were
+  there: "$1,950 left, on track" with $1,350 (the owner's decision of
+  2026-12-23: never more than there is, only MITA's own suggestions give way,
+  and what is missing is said to the cent).
 
 No database step. **Staging still runs 2.13.1 with all of them.**
 
@@ -98,5 +102,8 @@ nothing in the Flutter folder).
 | The waitlist's confirmation mail tells everybody "you're near the front", has no way to unsubscribe and no postal address. It is never delivered today | Before production sends mail | New text |
 | The iPhone app declares access to contacts, calendars, tracking and the local network, which it does not need | Before the app is submitted to Apple | Remove the texts |
 | `mobile_app/scripts/requirements-prod.txt` asks for a package that does not exist | Nobody should install from it | Remove the line |
-| A month the app opens by itself can plan more than there is, when the income fell or a payment grew since the last one: $600.00 too much shown as left to spend after a fall from $3,600 to $3,000 | When it happens to somebody | The owner decides between three ways: [2.13.2, section 8](../chatgpt-app/release-2.13.2/README.md) |
+| The app server's `/health` answers "200" also while the database is away. A new deployment without a database never goes live, but an outage later goes unnoticed | Before the release, or soon after it | Proposal: [health-and-readiness.md](health-and-readiness.md). The owner decides |
+| Two screens of the mobile app do a sum of their own: the main one shows the income less what was spent, the calendar its days' plan less what was spent. Savings and unpaid bills are in both, and neither says what a budget lacks. The server already answers both | Before the app launches | Read `left_to_spend` and `income_shortfall` from `/api/budget/forecast` |
+| Two more screens of the app ask for fields the server never sends (read in the code, not tried): the daily list then shows "Limit: $1.00", the budget settings show 0 | With the same change | `/budget/daily` sends `budget`, not `limit`; `/budget/remaining` one amount for each category |
+| The app's daily reminder "You have $X remaining" is started by nothing and would stop with an error. As written it also adds up the rent and the savings | Before anybody switches it on | It has to say `left_to_spend` |
 | A list of 23 expenses in one message takes 6 to 15 seconds | Not for the release | Proposal in `../chatgpt-app/release-2.13.1/performance.md` |

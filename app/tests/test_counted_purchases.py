@@ -42,17 +42,16 @@ FORTNIGHTLY = SpendingPattern(
     "planned", "biweekly", anchor_date=date(2027, 2, 5), typical_amount=D("30.00")
 ).validated()
 DECEMBER, JANUARY, FEBRUARY = (2026, 12), (2027, 1), (2027, 2)
-PLENTY = D("5000.00")
 
 
-def opened(line, amount, pattern=WORKING_DAYS, mark=None, target=JANUARY, money=PLENTY):
+def opened(line, amount, pattern=WORKING_DAYS, mark=None, target=JANUARY):
     amounts, marks = count_again(
         {line: D(amount)},
         {line: pattern} if pattern is not None else {},
         {line: mark} if mark is not None else {},
         DECEMBER,
         target,
-        money,
+        income_known=True,
     )
     return amounts[line], marks.get(line)
 
@@ -130,12 +129,14 @@ def test_a_stamp_that_cannot_be_read_says_nothing():
 
 
 def test_months_of_every_kind_keep_the_rules():
-    """5,000 made-up months: how much money there is, which lines, what was
-    said about them. A line only changes when it counts its purchases, and it
-    grows only by money nobody has: the user's own lines first, to the cent."""
+    """5,000 made-up months: which lines, what was said about them, whether an
+    income is on file. A line only changes when it counts its purchases, and
+    then it is what they cost in this month: more only when MITA knows the
+    income (what the income does not cover is ``income_fit``'s, since the
+    owner's decision of 2026-12-23; before, a line silently got less)."""
     rng = random.Random(20261223)
     patterns = (WORKING_DAYS, SATURDAYS, FOUR_TIMES, FORTNIGHTLY, None)
-    grown = shared = 0
+    grown = held = 0
     for _ in range(5000):
         template = (2026 + rng.randrange(3), rng.randint(1, 12))
         target = template[0] + template[1] // 12, template[1] % 12 + 1
@@ -158,35 +159,22 @@ def test_months_of_every_kind_keep_the_rules():
             )
             if mark is not None:
                 marks[name] = counted_mark(amount) if mark == "counted" else mark
-        before = sum(lines.values(), D(0))
-        money = rng.choice(
-            [None, before, before - 50, before + D(rng.randint(0, 9000)) / 100, PLENTY]
+        known = rng.random() < 0.7
+        amounts, found = count_again(
+            lines, said, marks, template, target, income_known=known
         )
-        amounts, found = count_again(lines, said, marks, template, target, money)
         assert set(amounts) == set(lines) and set(found) <= set(lines)
-        after = sum(amounts.values(), D(0))
-        assert after <= max(before, money if money is not None else before)
-        wants = {}
         for name, amount in amounts.items():
             assert amount > 0 and amount == amount.quantize(D("0.01"))
             cost = cost_of(said.get(name), *target)
             if amount != lines[name]:
-                # only what counted its purchases moves, toward this month's cost
+                # only what counted its purchases moves, to this month's cost
                 assert found[name] == counted_mark(amount)
-                assert lines[name] < amount <= cost.amount or (
-                    amount == cost.amount < lines[name]
-                )
-            if found.get(name) == counted_mark(amount) and cost is not None:
-                wants[name] = cost.amount - amount
+                assert amount == cost.amount and (known or amount < lines[name])
+                grown += amount > lines[name]
+            elif found.get(name) == counted_mark(amount) and cost is not None:
+                assert amount == cost.amount or (not known and amount < cost.amount)
+                held += amount < cost.amount
             if marks.get(name) in (AmountMark(IS_LIMIT), AmountMark(IS_NOT_SAID)):
                 assert (amount, found[name]) == (lines[name], marks[name])
-        short = {name for name, missing in wants.items() if missing > 0}
-        if short:  # then no cent the lines may have is left unused
-            assert money is None or after == max(money, after)
-            theirs = {name for name in short if is_user_line(name)}
-            if theirs:
-                mitas = {n for n in amounts if not is_user_line(n)}
-                assert all(amounts[n] <= lines[n] for n in mitas)
-        grown += after > before
-        shared += bool(short) and after > before
-    assert grown > 500 and shared > 50  # the cases above did happen
+    assert grown > 500 and held > 50  # the cases above did happen

@@ -4,6 +4,7 @@ Monitors spending and sends alerts when budgets are at risk or exceeded
 """
 
 import logging
+from datetime import datetime, timezone
 from decimal import Decimal
 from typing import Dict, List, Optional
 from uuid import UUID
@@ -18,6 +19,8 @@ from app.core.budget_thresholds import (
 )
 from app.db.models import Goal
 from app.services.core.engine.budget_tracker import BudgetTracker
+from app.services.core.engine.expense_tracker import local_day_of, user_timezone_of
+from app.services.month_forecast import app_month
 from app.services.notification_integration import get_notification_integration
 
 logger = logging.getLogger(__name__)
@@ -115,6 +118,17 @@ class BudgetAlertService:
             logger.warning(f"Could not fetch goal context for user {user_id}: {e}")
             return None
 
+    def _left(self, user_id: UUID, left: float) -> float:
+        """What "only $X left" may say. In a month the income does not cover,
+        never more than the month has left (owner decision 2026-12-23)."""
+        today = local_day_of(
+            datetime.now(timezone.utc), user_timezone_of(self.db, user_id)
+        )
+        month = app_month(self.db, user_id, today.year, today.month, today).forecast
+        if month.income_shortfall is None:
+            return left
+        return max(0.0, min(left, float(month.left_to_spend)))
+
     def _check_category_alert(
         self,
         user_id: UUID,
@@ -188,6 +202,7 @@ class BudgetAlertService:
                     spent=spent,
                     limit=limit,
                     percentage=percentage * 100,
+                    left=self._left(user_id, limit - spent),
                 )
 
                 if goal_context:

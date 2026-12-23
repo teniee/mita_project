@@ -159,6 +159,7 @@ async def test_the_month_summary_is_exact_and_adds_up_to_the_plan(mcp, seed):
         # utilities 120 + insurance 60 (planned, not recorded) + internet 30
         # (saved, due on the 27th, no plan line): bills come first
         "commitments_reserved": "210.00",
+        "not_covered_by_income": "0.00",  # the plan is within the income
         # 20 Oct 30.00 + 23 Oct 45.00 + 31 Oct 85.00 (the Savings slices excluded)
         "planned_after_today": "160.00",
         # a legacy layout has no flexible budget: every row is scheduled

@@ -74,6 +74,7 @@ from app.mcp.tools import regional as regional_tools
 from app.mcp.tools.common import (
     NO_MONEY_MOVEMENT,
     READ_ONLY_DISCLAIMER,
+    SHORTFALL_FIRST,
     read_only_annotations,
     tool_meta,
     write_annotations,
@@ -124,7 +125,9 @@ SUMMARY_DESCRIPTION = (
     "largest spending categories. top_categories is not a full breakdown: spending "
     "outside those three is in other MITA categories, which get_spending_breakdown "
     "lists by name — do not report that remainder as a category of its own. Months "
-    "follow the user's timezone; default is the current month. "
+    "follow the user's timezone; default is the current month. What is free to "
+    "spend is left_to_spend, never remaining_total. "
+    + SHORTFALL_FIRST
     + PLAN_NOTE
     + " "
     + READ_ONLY_DISCLAIMER
@@ -142,6 +145,7 @@ STATUS_DESCRIPTION = (
     "Each line has category_label, MITA's display name, and category_codes: expenses "
     "are shown on the line of the plan category they spend from (expenses recorded as "
     "'gas' with the 'transport gas' plan, as 'Fuel'). "
+    + SHORTFALL_FIRST
     + PLAN_NOTE
     + " "
     + READ_ONLY_DISCLAIMER
@@ -154,8 +158,9 @@ FORECAST_DESCRIPTION = (
     "danger / no_data) and the categories spending 1.2× faster than planned. The safe "
     "daily amount never counts as spendable the money the plan sets aside for "
     "savings, goals or investments (savings_set_aside) or the money the month's bills "
-    "still need (commitments_reserved). It is a linear projection, not a prediction "
-    "of specific purchases. " + PLAN_NOTE + " " + READ_ONLY_DISCLAIMER
+    "still need (commitments_reserved), and never more than the monthly income "
+    "leaves (not_covered_by_income). It is a linear projection, not a prediction "
+    "of specific purchases. " + SHORTFALL_FIRST + PLAN_NOTE + " " + READ_ONLY_DISCLAIMER
 )
 
 
@@ -378,14 +383,19 @@ def variable_income_out(ctx, draft: budget_draft.BudgetDraft):
     minimum — exact arithmetic on stated figures, no other basis chosen."""
     if ctx.income_regularity != "variable":
         return None
-    committed = draft.fixed_total + draft.allocation.savings + draft.user_set_total
+    committed = (
+        draft.fixed_total
+        + draft.allocation.savings
+        + draft.goals
+        + draft.user_set_total
+    )
     minimum = ctx.minimum_monthly_income
     return VariableIncomeOut(
         planned_on=money(draft.income),
         minimum_monthly_income=optional_money(minimum),
         committed=money(committed),
         shortfall_at_minimum=(
-            money(max(ZERO_MONEY, draft.plan_total - minimum))
+            money(max(ZERO_MONEY, draft.plan_total + draft.goals - minimum))
             if minimum is not None
             else None
         ),
@@ -1212,6 +1222,7 @@ def preview_out(
         ],
         fixed_obligations_total=money(draft.fixed_total),
         savings_allocation=money(alloc.savings),
+        goal_reservations=money(draft.goals) if draft.goals > ZERO_MONEY else None,
         category_allocations=categories,
         not_applicable_lines=[
             ExcludedLineOut(

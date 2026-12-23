@@ -22,6 +22,9 @@ Rules the sentences keep:
 * A line with periods is never also "no date yet": its money is in its
   periods, once.
 * No average a day: that is only for a user who asks for one.
+* A month that asks for more than the income says so first, with the exact
+  amount (owner decision 2026-12-23), and no line then says more is left on it
+  than the whole month has.
 """
 
 from __future__ import annotations
@@ -32,6 +35,7 @@ from decimal import ROUND_HALF_UP, Decimal
 from typing import Dict, Iterable, List, Optional
 
 from app.mcp.categories import label as category_label
+from app.services.core.engine.income_fit import IncomeShortfall
 from app.services.core.engine.spending_windows import (
     ACCEPTED,
     CLOSED,
@@ -64,6 +68,55 @@ def say_money(value, currency: str) -> str:
 def say_day(day: date) -> str:
     """en-US: "Dec 7" (owner override 2026-12-19)."""
     return f"{day:%b} {day.day}"
+
+
+def say_month(year: int, month: int) -> str:
+    return f"{date(year, month, 1):%B}"
+
+
+def shortfall_sentence(x: IncomeShortfall, year: int, month: int, currency: str) -> str:
+    """A plan that asks for more than the income is named with what is missing,
+    and with who can find it: MITA only in what it suggested itself."""
+    said = (
+        f"The {say_month(year, month)} budget asks for "
+        f"{say_money(x.asked, currency)} and the monthly income is "
+        f"{say_money(x.income, currency)}: {say_money(x.missing, currency)} is "
+        "missing. "
+    )
+    if x.for_user_to_decide <= ZERO:
+        return said + (
+            "A new preview can make it fit: MITA lowers only what it suggested itself."
+        )
+    if x.covered_by_new_plan > ZERO:
+        return said + (
+            f"A new preview can find {say_money(x.covered_by_new_plan, currency)} "
+            "of it in what MITA suggested itself; the other "
+            f"{say_money(x.for_user_to_decide, currency)} is your decision."
+        )
+    return said + (
+        "MITA lowers no payment, savings target or limit of yours by itself: "
+        "what changes is your decision."
+    )
+
+
+def shortfall_question(x: IncomeShortfall, year: int, month: int) -> str:
+    name = say_month(year, month)
+    if x.for_user_to_decide <= ZERO:
+        return (
+            f"Shall I prepare a new {name} budget that fits your income? Nothing "
+            "changes until you confirm it."
+        )
+    return (
+        f"What should change in the {name} budget: one of your limits, a payment, "
+        "the savings target — or is the income on file no longer right?"
+    )
+
+
+def _shortfall_first(cal, currency: str) -> List[str]:
+    found = cal.forecast.income_shortfall if cal.forecast is not None else None
+    if found is None:
+        return []
+    return [shortfall_sentence(found, cal.year, cal.month, currency)]
 
 
 def _names(keys: Iterable[str]) -> str:
@@ -111,8 +164,14 @@ def period_sentence(window, line_windows, currency: str) -> str:
         )
     limit = f"Your monthly {name} limit is {say_money(line_windows.planned, currency)}"
     if line_windows.spent > ZERO:
-        limit += f", {say_money(line_windows.remaining, currency)} left this month"
+        limit += f", {say_money(line_left(line_windows), currency)} left this month"
     return f"{head}. {limit}."
+
+
+def line_left(line_windows) -> Decimal:
+    """What is left of a line with periods and there to spend: without what
+    unpaid bills, savings and a too small income leave out (``withheld``)."""
+    return max(ZERO, line_windows.remaining - line_windows.withheld)
 
 
 def say_days(days: List[date]) -> str:
@@ -169,7 +228,14 @@ def before_start_questions(cal, currency: str) -> List[str]:
 
 
 def _line_left(cal) -> Dict[str, Decimal]:
-    return {line.key: max(ZERO, line.remaining) for line in cal.lines}
+    """What each everyday line has left to spend, never more together than the
+    month has (``spending_rhythm.cap``)."""
+    if cal.suggestions is None:
+        return {}
+    return {
+        line.line: line.held + sum((o.amount for o in line.opportunities), ZERO)
+        for line in cal.suggestions.lines
+    }
 
 
 def today_sentences(cal, currency: str) -> List[str]:
@@ -181,7 +247,8 @@ def today_sentences(cal, currency: str) -> List[str]:
     today = cal.today
     windows = cal.windows
     found = cal.suggestions
-    out: List[str] = []
+    out: List[str] = _shortfall_first(cal, currency)
+    short = bool(out)
     line_windows = {lw.line: lw for lw in windows.lines} if windows else {}
 
     # 1. the periods open today, each with its line's monthly limit
@@ -199,8 +266,9 @@ def today_sentences(cal, currency: str) -> List[str]:
     if withheld > ZERO:
         out.append(
             f"Bills not paid yet and savings come first, so "
-            f"{say_money(withheld, currency)} of these budgets' money is held "
-            "for them and is not in the periods."
+            f"{say_money(withheld, currency)} of these budgets' money is "
+            + ("not there to spend" if short else "held for them")
+            + " and is not in the periods."
         )
 
     # 2. purchases dated today (the user's days, MITA's dates for a stated
@@ -354,7 +422,7 @@ def month_sentences(cal, currency: str) -> List[str]:
     line by line; [] otherwise."""
     if not cal.plan_generated or cal.position != "future":
         return []
-    out: List[str] = []
+    out: List[str] = _shortfall_first(cal, currency)
     windows = cal.windows
     if windows is not None:
         by_line: Dict[str, list] = defaultdict(list)

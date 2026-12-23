@@ -1,16 +1,17 @@
-# MITA 2.13.2 — a budget holds what the person said: once, and for the month it is
+# MITA 2.13.2 — a budget holds what the person said: once, for the month it is, and never more than there is
 
-Two briefs of the owner, both of 2026-12-23. The errors of sections 1 and 2 were
-found while the website's example month was played on MITA 2.13.1. Sections 3 and
-4 answer the second brief: what the next month does with a price and days, and
-the same money budgeted twice.
+Three briefs of the owner, all of 2026-12-23. The errors of sections 1 and 2
+were found while the website's example month was played on MITA 2.13.1. Sections
+3 and 4 answer the second brief: what the next month does with a price and days,
+and the same money budgeted twice. Section 5 is the owner's decision about a
+month the income does not cover.
 
 | | |
 |---|---|
 | Branch | `feat/launch-readiness`, draft PR #294, on top of the tested 2.13.1 (`21a5a7eb`). The owner allowed the push for the checks on GitHub only: no merge, no deployment |
 | Database | No migration. Schema 0047 as before |
-| Tools | The same 30. New: `described_not_budgeted` and `amount_is` in the preview, the kind `unplanned` in the calendar, MITA's Coffee and Flights in `budget_line` |
-| Checks | Section 6 |
+| Tools | The same 30. New: `described_not_budgeted` and `amount_is` in the preview, the kind `unplanned` in the calendar, MITA's Coffee and Flights in `budget_line`, `income_shortfall` in every answer about money, an income of 0 |
+| Checks | Section 7 |
 | Staging, ChatGPT | **Still 2.13.1, with all of these errors** |
 
 ## 1. A described expense disappeared
@@ -129,10 +130,14 @@ Nothing is asked where every month costs the same (four times a month, on the
 
 **What a new month never touches:** a month that is saved or already open, a
 limit, savings, bills, any line without a price. Fewer purchases free money.
-More take only money nobody has: never from another line, and none when the
-income is not known. If a longer month does not fit, the line gets what there is.
-In ChatGPT the same month is refused with the reason: "Counted for this month:
+More are counted in full too, unless the income is not known: then no line
+grows. What the income does not cover is said, as section 5 describes. In
+ChatGPT the same month is refused with the reason: "Counted for this month:
 Matcha $115.00 (23 purchases at $5.00)."
+
+(For a few hours of this day a longer month took only money nobody had. A line
+of the person's own then got $105.00 for purchases that cost $115.00, and MITA
+called that "on track", while its own preview refused the same month.)
 
 **Two more errors in a month the app opens**, found while this was tested. Both
 are about a payment that begins in it:
@@ -174,7 +179,81 @@ one for the whole month. The limit of the month stays.
 
 The whole rule as a table: `../user-budget-lines.md`.
 
-## 5. Budgets that are already saved
+## 5. A month the income does not cover
+
+A made-up person: $3,600 a month, a rent of $1,250, $400 of savings, and one
+limit of their own for everything else, $1,950. They save December. Then
+something changes, and the app opens January by itself.
+
+| What changed | Left to spend in January, before | Now | MITA says is missing |
+|---|---|---|---|
+| The income falls to $3,000 | $1,950.00, "on track" | $1,350.00 | $600.00 |
+| The rent grows to $1,450 | $1,950.00, "on track" | $1,750.00 | $200.00 |
+| Both | $1,950.00, "on track" | $1,150.00 | $800.00 |
+| The income falls to $1,700 | $1,950.00, "on track" | $50.00 | $1,900.00 |
+| The income is $0 | $1,950.00, "on track" | −$1,650.00 | $3,600.00 |
+| The income is $0 and the rent $1,450 | $1,950.00, "on track" | −$1,850.00 | $3,800.00 |
+
+**Cause.** What was left to spend came from the plan alone: the plan, less what
+was spent, the savings and the unpaid bills. Once a budget was saved, nothing
+held it against the income again. The app opened each month with the amounts of
+the month before, and an income of 0 was read as "nobody said".
+
+**The rule now**, one for the app's server and for ChatGPT
+(`app/services/core/engine/income_fit.py`):
+
+1. **Never more to spend than there is.** What is left is at most what the
+   income leaves after the spending, the savings and the bills not paid yet. So
+   in every month that has not ended, saved ones too.
+2. **MITA never lowers** a payment, the savings, money for a goal, or an amount
+   the person set.
+3. **MITA's own suggestions give way first**, in a month the app opens by itself.
+   First what MITA suggested without a word from the person, every line by the
+   same share. Last what it counted from their price and days. MITA says which
+   line went from how much to how much. The next month starts from the old
+   amounts again: an income that comes back brings them back.
+4. **What is still missing is said to the cent**, first, with a question: "The
+   January budget asks for $3,600.00 and the monthly income is $3,000.00:
+   $600.00 is missing. MITA lowers no payment, savings target or limit of yours
+   by itself: what changes is your decision." Such a budget is never "on track",
+   and the next step MITA offers is to review it.
+5. **A saved month keeps every row.** Only what MITA says about it changes.
+
+The same person with nine suggestions of MITA's, $1,764.00 together, instead of
+the limit:
+
+| What changed | December, saved before it | January, opened after it |
+|---|---|---|
+| The income falls to $3,000 | $1,350.00 left, $414.00 missing | Lowered to $1,350.00, nothing missing |
+| The rent grows to $1,450 | $1,564.00 left, $14.00 missing | Lowered to $1,750.00 |
+| Both | $1,150.00 left, $614.00 missing | Lowered to $1,150.00 |
+| The income falls to $1,700 | $50.00 left, $1,714.00 missing | Lowered to $50.00 |
+
+About that December MITA says: "A new preview can make it fit: MITA lowers only
+what it suggested itself."
+
+**Where it is said.** The budget, the calendar, the forecast, the summary, what
+can be spent now, the setup answer, and the answer to a changed income, payment
+or goal: all in one field, `income_shortfall`, with the same sentence. The
+drawn calendar shows it above the month with a button, "Ask ChatGPT to review
+this budget", and the saved picture has it too.
+
+On the app's server the forecast and the live status carry the same field. Five
+more answers used to offer money the month does not have, and no longer do:
+today's targets on the dashboard, "can I afford this", what is left of each
+budget and each date, what scheduled payments leave a day, and the notice after
+an expense, "Only $4.00 left".
+
+**Several limits at once.** What is left of one limit is that limit's own:
+"$220.50 left of $400.00". When the month has less than the limits hold
+together, MITA says that beside them: "These budgets still hold $721.55 of their
+own amounts together, and the month has $491.55 left to spend for all of them."
+Before, nothing said so, also when the money was gone for another reason.
+
+**An income nobody gave** limits nothing, and nothing is said to be missing. **An
+income of 0** can be told to ChatGPT now, and counts as 0.
+
+## 6. Budgets that are already saved
 
 **Nothing changes by itself.** Ten made-up people saved their months with
 2.13.1: with habits, with a lost coffee, with a flat tire, overspent, begun in
@@ -198,28 +277,34 @@ amount of a line of the person's own is a limit, so that amount stays, and MITA
 says how to have it counted. A plan with two lines for one spending keeps both,
 and MITA asks when the person looks at that month.
 
-## 6. What was checked
+Section 5 changes no row either. A saved month that the income does not cover
+used to offer all of its limits as money to spend; now MITA names what is
+missing.
+
+## 7. What was checked
 
 On a Mac, with made-up people. **What GitHub ran is in the description of PR
 #294.**
 
-The finished version, all four sections:
+The finished version, all five sections:
 
 | | The code before | 2.13.2 |
 |---|---|---|
 | The tests of sections 1 and 2, 120 | 68 fail on 2.13.1 | All pass |
 | The tests of sections 3 and 4, 70 | 60 fail on the code of sections 1 and 2 | All pass |
-| All tests of the ChatGPT service, 1,501, with the calendar drawn in Chromium and WebKit and the accessibility check | | All pass, none skipped |
-| All tests of the app's server, 1,436, on a clean Python 3.12 with the pinned packages | | All pass |
+| The cases of section 5, 22 of them, the same questions put to both versions | All 22 fail on the code of sections 1 to 4 | All right |
+| The tests of section 5, 106 | They ask for answers that code does not have | All pass |
+| All tests of the ChatGPT service, 1,555, with the calendar drawn in Chromium and WebKit and the accessibility check | | All pass, none skipped |
+| All tests of the app's server, 1,488, on a clean Python 3.12 with the pinned packages | | All pass |
 | The release check for staging, played at eight dates, from the first of a month to a February and a year later | | All pass, the new rules included |
 | The mixed-order test described below, with 36 more made-up people | | No difference |
 | The release and every way back from it on PostgreSQL 17.12, as `production-rehearsal.yml` plays it. A push that changes no file the workflow watches does not start it | | 107 of 107 |
-| A real server on the same Mac on PostgreSQL 17.12, connected with the restricted database role | | The release check 240 steps, the long conversation 86, the calendar 90: none failed. No error and nothing a person typed in its log |
+| A real server on the same Mac on PostgreSQL 17.12, connected with the restricted database role | | The release check 262 steps, the long conversation 86, the calendar 90: none failed. No error and nothing a person typed in its log |
 | The website's sample month, played again | | The same figures |
 | Style, security scan, known vulnerabilities, OpenAI package | | Clean, valid. The one vulnerability without a fix, in a part of Pillow MITA does not use, is known since 2.13.1 |
 
-Counted before sections 3 and 4 were written, and not counted again. The tests
-that hold these rules are among the 1,501:
+Counted before sections 3 to 5 were written, and not counted again. The tests
+that hold these rules are among the 1,555:
 
 | | 2.13.1 | 2.13.2 |
 |---|---|---|
@@ -256,9 +341,24 @@ file is named:
 | Every schedule, short months, a leap February, two New Years | `test_every_schedule_in_every_month_of_a_leap_year`, `test_mitas_lines_on_every_schedule_in_every_month`, `test_the_last_days_of_a_short_month`, `test_every_two_weeks_across_the_new_year` |
 | Lines of the person's own | `test_a_line_of_the_users_own_counts_its_purchases_too` |
 | Saved months, savings and bills stay | `test_saved_months_savings_and_bills_are_left_alone`, `test_a_month_that_is_there_is_never_counted_again` |
-| Too little money | `test_a_longer_month_takes_only_money_that_is_free`, `test_without_an_income_nothing_grows`; 5,000 made-up months in `app/tests/test_counted_purchases.py` |
+| Too little money | `test_a_longer_month_takes_nothing_from_what_the_user_set`, `test_a_longer_month_that_does_not_fit_says_what_is_missing`, `test_without_an_income_nothing_grows`; 5,000 made-up months in `app/tests/test_counted_purchases.py` |
 | A payment that begins with the month | `test_a_first_payment_has_its_line_in_the_next_month`, `test_a_new_payment_is_never_promised_as_money_to_spend` |
 | Fuel and the other names, payments, savings | `tests_mcp/test_one_spending_once.py` |
+
+The owner's decision on section 5, in `tests_mcp/test_income_no_longer_covers.py`
+unless another file is named:
+
+| | Test |
+|---|---|
+| The income falls, a payment grows, an income of 0, and both together, with limits of the person's own | `test_the_users_limits_stay_and_what_is_missing_is_said` |
+| The same with MITA's suggestions, in the saved month and in the one the app opens | `test_a_saved_month_keeps_what_mita_suggested_and_says_it_does_not_fit`, `test_the_month_the_app_opens_lowers_only_what_mita_suggested`, `test_an_income_of_nothing_leaves_only_what_the_user_must_decide` |
+| What gives way first, and what last | `test_what_a_described_habit_costs_gives_way_last_and_the_limit_never` |
+| The month the app opens is the one a preview shows | `test_the_month_the_app_opens_is_the_one_a_person_would_review` |
+| Payments, savings, limits and saved months stay | `test_nothing_the_user_said_is_changed_by_a_month_that_does_not_fit`; `test_a_month_that_is_there_is_never_changed` in `app/tests/test_income_shortfall.py` |
+| What ChatGPT says to a changed income, payment or goal | `test_every_answer_that_changes_the_sums_says_what_is_now_missing` |
+| Calendar, budget, forecast, summary and the app's server give one figure, never above what the income leaves | Every test there, and every step of `test_money_consistency.py` and `test_random_month.py`; eight made-up people counted by hand in `test_made_up_people_never_read_more_than_their_income_leaves` |
+| The app's own answers | `test_the_apps_routes_never_offer_more`, `test_after_an_expense_nothing_promises_more_than_the_month_has`, `test_the_app_never_calls_affordable_what_the_month_has_no_money_for` in `app/tests/test_income_shortfall.py` |
+| The drawn calendar | `test_a_budget_the_income_does_not_cover_is_never_drawn_as_a_right_one` |
 
 **How "to the cent" is tested.** Three people, 36 steps each, from November
 into December: they buy, pay bills, correct, move and delete expenses, describe
@@ -275,16 +375,20 @@ among them the one of section 1. It caught all nine. On 2.13.1 the sums agreed
 too: what was wrong was a line that was missing and a sentence that was false.
 
 Files: `app/tests/test_described_lines_engine.py`,
-`app/tests/test_counted_purchases.py`, `tests_mcp/test_described_spending.py`,
-`tests_mcp/test_unplanned_spending.py`, `tests_mcp/test_random_month.py`,
-`tests_mcp/test_purchases_month_to_month.py`,
-`tests_mcp/test_one_spending_once.py`, two drawn calendars in
+`app/tests/test_counted_purchases.py`, `app/tests/test_income_shortfall.py`,
+`tests_mcp/test_described_spending.py`, `tests_mcp/test_unplanned_spending.py`,
+`tests_mcp/test_random_month.py`, `tests_mcp/test_purchases_month_to_month.py`,
+`tests_mcp/test_one_spending_once.py`,
+`tests_mcp/test_income_no_longer_covers.py`, three drawn calendars in
 `tests_mcp/test_calendar_v9_rendering.py`.
 
-**Seven older tests said the opposite** and were changed on purpose: they
-expected January to repeat December's amount, a line called "Fuel" beside MITA's
-Fuel, an answer without `amount_is`, or one period of a whole month for a line
-called "Groceries".
+**Twelve older tests said the opposite** and were changed on purpose. Seven
+for sections 3 and 4: they expected January to repeat December's amount, a line
+called "Fuel" beside MITA's Fuel, an answer without `amount_is`, or one period of
+a whole month for a line called "Groceries". Five for section 5: two expected
+budgets that held 765.00 to have 765.00 left in a month with 465.00, two a longer
+month to give the person's own line less than its purchases cost, and one an
+income of 0 to be "not known" on every account.
 
 **The two tests that failed on this Mac** compare the installed packages with the
 pinned ones. The code is right and the environment was old: Python 3.11 with the
@@ -297,28 +401,29 @@ into `/`, and pytest walked the whole disk and wrote into another program. The
 plugin `scripts/dev/project_tests_only.py` refuses such a run before the first
 folder is read (`app/tests/test_project_tests_only.py`).
 
-## 7. What to know
+## 8. What to know
 
 | | |
 |---|---|
 | Coffees already recorded as dining out | Stay there. MITA offers to move one, never moves it itself |
 | A January that 2.13.1 has already opened | Keeps December's amounts until the person reviews it. In February MITA's lines count their own days; a line of the person's own stays as it is until they say what its amount means |
-| A new month the income no longer covers: a payment that grew, or a lower income | The app still opens it with every line as it was, so more is planned, and shown as left to spend, than there is: $600.00 more when the income fell from $3,600 to $3,000. Only a preview says so. The same on 2.13.1. Section 8, point 3 |
+| A month the income does not cover | Section 5. Each limit keeps its amount, so they can hold more together than there is; MITA says so beside them |
+| A saved month whose payment grew | The higher payment is held out of the other lines' money, also when the income has free money the budget never planned. A new preview puts it in order |
 | A limit that happens to be what some month's purchases cost | MITA asks about it once, in that month |
 | A goal of the person's own with the name of one of their lines | Not compared: the goal's money and the line are both kept |
 | A line taken out before 2.13.2 and described again before that | MITA may ask about it once |
 | ChatGPT's own copy of the tools and the calendar | Until a Refresh it does not know `amount_is`, and still shows "$60.00 of $60.00 planned" for the tire |
-| The mobile app | No code of it changed. The months it opens count their purchases as section 3 says |
+| The mobile app | No code of it changed. The months it opens count their purchases as section 3 says. Two screens still do a sum of their own: the main screen shows the income less what was spent, the calendar its days' plan less what was spent. Savings and unpaid bills are in both, the calendar's can be more than the income, and neither says what a budget lacks. The server's forecast has the right figures; the screens need a change in Flutter |
 
-## 8. What is left
+## 9. What is left
 
 1. **The owner's yes** to staging: a new build, no database step.
 2. Refresh in ChatGPT, then the check in the real ChatGPT
-   (`../release-2.13.1/owner-steps.md` §1) with four sentences more: "I buy a $5
+   (`../release-2.13.1/owner-steps.md` §1) with five sentences more: "I buy a $5
    coffee every working day" before the budget is made, "I paid $60 for a flat
-   tire" after it is saved, "What will January look like?", and "I spend $200 a
-   month on fuel".
-3. **The owner's decision on a month the income no longer covers** (section 7).
-   MITA can show no more as left to spend than there is, not open such a month
-   until the person has looked at it, or lower its own lines, never the
-   person's.
+   tire" after it is saved, "What will January look like?", "I spend $200 a
+   month on fuel", and at the very end "My income is $1,000 now": MITA has to say
+   what is missing, and must not call the budget fine.
+3. **Before 1 January, if possible.** Staging opens January with 2.13.1 as long
+   as it runs it: with December's amounts, and with all of a budget the income
+   may not cover. A month that is open is not counted again.

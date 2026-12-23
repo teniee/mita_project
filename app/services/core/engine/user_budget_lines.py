@@ -92,19 +92,28 @@ class PlanConflict:
     bills: Decimal
     savings: Decimal
     user_set: Decimal
+    # what the user's savings goals already reserve in the month
+    goals: Decimal = ZERO
+
+    @property
+    def asked(self) -> Decimal:
+        return self.bills + self.savings + self.user_set + self.goals
 
     @property
     def excess(self) -> Decimal:
-        return self.bills + self.savings + self.user_set - self.income
+        return self.asked - self.income
 
     def details(self) -> Dict[str, str]:
-        return {
-            "stated_monthly_income": format(self.income, "f"),
-            "bills_and_fixed_payments": format(self.bills, "f"),
-            "savings_target": format(self.savings, "f"),
-            "amounts_set_by_user": format(self.user_set, "f"),
-            "exceeds_income_by": format(self.excess, "f"),
+        found = {
+            "stated_monthly_income": self.income,
+            "bills_and_fixed_payments": self.bills,
+            "savings_target": self.savings,
+            "amounts_set_by_user": self.user_set,
+            "exceeds_income_by": self.excess,
         }
+        if self.goals > ZERO:
+            found["reserved_for_goals"] = self.goals
+        return {name: format(amount, ".2f") for name, amount in found.items()}
 
 
 class PlanDoesNotFit(ValueError):

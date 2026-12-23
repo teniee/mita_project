@@ -838,10 +838,12 @@ async def test_a_month_without_a_purchase_keeps_the_line(mcp, seed, connection):
 # --- not enough money --------------------------------------------------------------------
 
 
-async def test_a_longer_month_takes_only_money_that_is_free(mcp, seed, connection):
+async def test_a_longer_month_takes_nothing_from_what_the_user_set(
+    mcp, seed, connection
+):
     """February's 20 coffees fit; March has 23 and only $8 is free. Savings,
     the rent and the user's limit are not touched, and the plan stays within
-    the income."""
+    the income: MITA's own line gets what there is."""
     m, token, user = await person(
         mcp, seed, income="1808.00", rent="1250.00", start=on(2027, 2, 1)
     )
@@ -869,6 +871,10 @@ async def test_a_longer_month_takes_only_money_that_is_free(mcp, seed, connectio
 async def test_the_users_own_line_comes_first_when_money_is_short(
     mcp, seed, connection
 ):
+    """March has 23 working days: $115.00 each, and $212 for both. The user's
+    own line is what the user said, MITA's gives way - in the month the app
+    opens as in the one a person reviews (until the owner's decision of
+    2026-12-23 the app's March gave the user's line $112.00)."""
     m, token, user = await person(
         mcp, seed, income="1862.00", rent="1250.00", start=on(2027, 2, 1)
     )
@@ -882,9 +888,12 @@ async def test_the_users_own_line_comes_first_when_money_is_short(
     assert where_is(draft, "coffee") == ("budgeted", "100.00")
     assert draft["unallocated"] == "12.00"
     await save(m, token, draft)
+    reviewed = await preview(m, token, month="2027-03")
+    assert line_of(reviewed, "my:Matcha")["amount"] == "115.00"
+    assert where_is(reviewed, "coffee") == ("budgeted", "97.00")
     [march] = (await open_months(connection, user, (2027, 3))).values()
-    assert total(march, "my:Matcha") == D("112.00")
-    assert total(march, "coffee") == D("100.00")
+    assert total(march, "my:Matcha") == D("115.00")
+    assert total(march, "coffee") == D("97.00")
 
 
 async def test_without_an_income_nothing_grows(mcp, seed, connection):
@@ -899,8 +908,12 @@ async def test_without_an_income_nothing_grows(mcp, seed, connection):
     assert total(march, "coffee") == D("100.00")
 
 
-async def test_a_reviewed_month_that_does_not_fit_is_refused(mcp, seed):
-    """In a preview somebody can answer: MITA names the parts, lowers nothing."""
+async def test_a_longer_month_that_does_not_fit_says_what_is_missing(
+    mcp, seed, connection
+):
+    """MITA names the parts and lowers nothing, in a preview and in the March
+    the app opens: until the owner's decision of 2026-12-23 that one held
+    $105.00 for purchases of $115.00 and said it was on track."""
     m, token, user = await person(
         mcp, seed, income="1755.00", rent="1250.00", start=on(2027, 2, 1)
     )
@@ -917,6 +930,13 @@ async def test_a_reviewed_month_that_does_not_fit_is_refused(mcp, seed):
     assert "10.00 over" in told
     # nobody set $115.00: it is what March's purchases cost
     assert "Matcha $115.00 (23 purchases at $5.00)" in told
+    [march] = (await open_months(connection, user, (2027, 3))).values()
+    assert set(march["my:Matcha"].values()) == {D("5.00")}
+    later = mcp.at(on(2027, 3, 1))
+    month = await call(later, later.token(user), "get_budget_forecast")
+    assert month["income_shortfall"]["missing"] == "10.00"
+    assert month["left_to_spend"] == "105.00"  # 1,755 - 1,250 - 400
+    assert month["status"] == "warning"
 
 
 # --- what ChatGPT may send --------------------------------------------------------------

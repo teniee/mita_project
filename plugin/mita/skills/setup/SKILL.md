@@ -316,6 +316,12 @@ calendar's `reminders`.
 ## Rules
 
 - Use MITA's figures exactly as returned, in the user's MITA currency.
+- When an answer has `income_shortfall`, the saved budget asks for more than
+  the monthly income (it fell, a payment grew): say its sentence first, with
+  the amount that is missing, and ask its question. Never call that budget
+  fine, and never add up what single budgets have left: only `left_to_spend`
+  is there to spend. The user's payments, savings and limits change only when
+  they say how: then preview the month again and show it before saving.
 - A saved regular payment (loan, rent, phone) is paid in MITA only when the
   user says which expense paid it: record that expense with the payment's
   `obligation_ref` (from `get_recurring_expenses` or the calendar's bills),

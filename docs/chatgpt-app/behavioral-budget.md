@@ -114,6 +114,14 @@ $100.00 in February. A limit stays a limit. Which of the two the user meant, and
 what MITA does when nobody said: `user-budget-lines.md`, "What the amount is".
 The rule is `app/services/core/engine/counted_purchases.py`.
 
+**A month the income does not cover (2.13.2).** A budget is held against the
+income also after it was saved. What is left to spend is never more than the
+income leaves; MITA lowers only its own suggestions, and only in a month it
+opens by itself; what is missing after that is said to the cent
+(`income_shortfall`). Examples and every place it shows:
+`release-2.13.2/README.md`, section 5. The rule is
+`app/services/core/engine/income_fit.py`.
+
 ### 3.3 Source semantics
 
 `set_by_you` (the user's amount, never changed by MITA), `fixed_payment`

@@ -123,7 +123,7 @@ from app.services.core.engine.spending_schedule import (
 )
 from app.services.core.engine.user_budget_lines import (
     ENGINE_BUCKETS,
-    PlanDoesNotFit,
+    PlanConflict,
     is_user_line,
 )
 from app.services.expense_lines import line_map
@@ -439,6 +439,9 @@ class BudgetDraft:
     # what MITA takes for granted about which spending is which
     # (``queries/same_spending``)
     assumed: Tuple[str, ...] = ()
+    # what the user's savings goals already reserve in the month, beside the
+    # plan: not in it, and nothing in it is planned with that money
+    goals: Decimal = ZERO
 
     @property
     def user_lines(self) -> FrozenSet[str]:
@@ -750,6 +753,62 @@ PLAN_DOES_NOT_FIT = (
     "(details) and ask what to change; never lower their amounts yourself."
 )
 
+NO_INCOME = (
+    "The user's stated monthly net income is 0.00, so there is nothing to "
+    "build a budget from and MITA prepared nothing. Ask whether an income is "
+    "expected (update_financial_profile); never assume one."
+)
+
+ASKS_FOR = (
+    " The month asks for {asked} — bills, savings, the user's own budget lines "
+    "and what their savings goals reserve — {excess} more than the income "
+    "(details)."
+)
+
+
+def _refuse_over_income(
+    ctx: UserContext, asks: PlanConflict, amounts: Mapping[str, OwnAmount]
+) -> None:
+    """What only the user can lower is more than the income: nothing is
+    prepared, and every part is said to the cent (owner decision 2026-12-23;
+    before, a zero income and bills above the income were refused without an
+    amount)."""
+    if asks.income <= ZERO:
+        text = NO_INCOME + (_asks_for(asks) if asks.asked > ZERO else "")
+        details = {"reason": "no_income", "currency": ctx.currency, **asks.details()}
+    elif asks.savings > ZERO and asks.savings >= asks.income:
+        # Never a stated target silently turned into zero (owner brief
+        # 2026-12-20, §2; the rollover's clamp did that here): a target the
+        # income cannot leave room beside is the user's choice to change.
+        text = SAVINGS_NOT_BELOW_INCOME.format(
+            savings=format(asks.savings, ".2f"), income=format(asks.income, ".2f")
+        )
+        details = {
+            "reason": "savings_not_below_income",
+            "currency": ctx.currency,
+            "monthly_savings_target": format(asks.savings, ".2f"),
+            "monthly_net_income": format(asks.income, ".2f"),
+        }
+        if asks.asked > asks.savings:
+            text += _asks_for(asks)
+            details.update(asks.details())
+    elif asks.excess > ZERO:
+        text = PLAN_DOES_NOT_FIT.format(excess=format(asks.excess, ".2f"))
+        if asks.goals > ZERO:
+            text += _asks_for(asks)
+        text += own_amounts.counted_words(amounts, ctx.currency)
+        details = {"reason": "plan_exceeds_income", "currency": ctx.currency}
+        details.update(asks.details())
+    else:
+        return
+    raise ValidationError(text, details=details)
+
+
+def _asks_for(asks: PlanConflict) -> str:
+    return ASKS_FOR.format(
+        asked=format(asks.asked, ".2f"), excess=format(asks.excess, ".2f")
+    )
+
 
 def _user_lines(
     db: Session,
@@ -948,21 +1007,6 @@ def build_draft(
         )
     income = ctx.stated_monthly_income
     savings = setup_queries.known_monthly_savings(ctx) or ZERO
-    if savings > ZERO and savings >= income:
-        # Never a stated target silently turned into zero (owner brief
-        # 2026-12-20, §2; the rollover's clamp did that here): a target the
-        # income cannot leave room beside is the user's choice to change.
-        raise ValidationError(
-            SAVINGS_NOT_BELOW_INCOME.format(
-                savings=format(savings, "f"), income=format(income, "f")
-            ),
-            details={
-                "reason": "savings_not_below_income",
-                "currency": ctx.currency,
-                "monthly_savings_target": format(savings, "f"),
-                "monthly_net_income": format(income, "f"),
-            },
-        )
     obligations = obligations_for_month(db, ctx, year, month)
     starts_later = payments_starting_after(db, ctx, year, month)
     fixed: Dict[str, Decimal] = {}
@@ -1073,6 +1117,17 @@ def build_draft(
         month,
         ctx.currency,
     )
+    _refuse_over_income(
+        ctx,
+        PlanConflict(
+            income=income,
+            bills=sum(fixed.values(), ZERO),
+            savings=savings,
+            user_set=sum((own.amount for own in amounts.values()), ZERO),
+            goals=view.goals,
+        ),
+        amounts,
+    )
     if carried is not None:
         # an amount this request sets, or what it says of one, is the user's
         # answer: nothing is continued there
@@ -1148,26 +1203,12 @@ def build_draft(
         income_tier=personalization.engine_tier(found.position),
         line_amounts=found.line_amounts,
         line_ranks=found.line_ranks,
+        reserved_for_goals=view.goals,
     )
-    try:
-        allocation = allocations_from_profile(
-            **engine_inputs,
-            replaced_buckets=elsewhere | set(excluded) | set(unknown),
-        )
-    except PlanDoesNotFit as error:
-        details = {"reason": "plan_exceeds_income", "currency": ctx.currency}
-        details.update(error.conflict.details())
-        raise ValidationError(
-            PLAN_DOES_NOT_FIT.format(excess=format(error.conflict.excess, "f"))
-            + own_amounts.counted_words(amounts, ctx.currency),
-            details=details,
-        ) from None
-    except ValueError:
-        raise ValidationError(
-            "The user's saved repeating obligations add up to more than their "
-            "stated monthly net income, so MITA cannot build a budget. Check both "
-            "with the user."
-        ) from None
+    allocation = allocations_from_profile(
+        **engine_inputs,
+        replaced_buckets=elsewhere | set(excluded) | set(unknown),
+    )
     # Each comparison is the draft against the same engine run with exactly
     # one set of lines kept, so each conserves to the cent and names only
     # lines of this draft: not_applicable lines (as in 2.7.0 when nothing is
@@ -1368,6 +1409,7 @@ def build_draft(
         as_payments=theirs.payments,
         own_amounts=amounts,
         assumed=tuple(assumed),
+        goals=view.goals,
     )
 
 

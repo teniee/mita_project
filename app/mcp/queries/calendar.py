@@ -101,6 +101,7 @@ from app.services.core.engine.budget_forecast_engine import (
     is_bill_line,
     is_recordable,
 )
+from app.services.core.engine.income_fit import Lowered
 from app.services.core.engine.spending_rhythm import (
     HELD_NO_CADENCE,
     NO_CADENCE,
@@ -233,6 +234,8 @@ class CalendarDay:
     # a legacy line's layout): ``planned_everyday`` without any flexible
     # budget's share.
     scheduled_everyday: Decimal = ZERO
+    # today: what the whole month has left to spend, never below 0
+    most: Optional[Decimal] = None
 
     @property
     def planned_scheduled(self) -> Decimal:
@@ -273,10 +276,12 @@ class CalendarDay:
     def everyday_left(self) -> Optional[Decimal]:
         """What the plan rows hold on the date minus the everyday spending,
         for a begun date with a verdict (``over`` or ``within``); negative
-        when over. None for a date with no scheduled everyday plan."""
+        when over, and today never more than the month has left. None for a
+        date with no scheduled everyday plan."""
         if self.status not in ("over", "within"):
             return None
-        return self.planned_everyday - self.spent_everyday
+        left = self.planned_everyday - self.spent_everyday
+        return left if self.most is None else min(left, self.most)
 
 
 @dataclass(frozen=True)
@@ -417,6 +422,8 @@ class CalendarMonth:
     # the day a line was first given its purchase dates, when after the
     # plan's own first day (owner brief 2026-12-22, §2)
     schedule_since: Mapping[str, date] = field(default_factory=dict)
+    # what MITA lowered of its own suggestions when it opened the month
+    lowered: Mapping[str, Lowered] = field(default_factory=dict)
 
     def line_started(self, line: str) -> Optional[date]:
         """The day a line's schedule began in this month, when after the 1st:
@@ -454,6 +461,15 @@ class CalendarMonth:
         return self._sum(GROUP_EVERYDAY, "planned")
 
     @property
+    def everyday_held(self) -> Decimal:
+        """``plan.held_together`` over the everyday lines the budget has."""
+        return plan.held_together(
+            line.remaining
+            for line in self.lines
+            if line.group == GROUP_EVERYDAY and line.spending_type != "unplanned"
+        )
+
+    @property
     def commitments_spent(self) -> Decimal:
         return self._sum(GROUP_COMMITMENT, "spent")
 
@@ -482,11 +498,21 @@ class CalendarMonth:
     def flexible_lines(self) -> List[CalendarLine]:
         return [line for line in self.lines if line.spending_type == "flexible"]
 
+    def _most(self) -> Optional[Decimal]:
+        """What is left to spend, never below 0: the most any budget of a month
+        not ended may still offer."""
+        if self.forecast is None or self.position == "past":
+            return None
+        return max(ZERO, self.forecast.left_to_spend)
+
     @property
     def flexible_left(self) -> Decimal:
         """What the flexible budgets still hold for the month (never below 0
-        per line: an overspent line holds nothing)."""
-        return sum((max(ZERO, line.remaining) for line in self.flexible_lines), ZERO)
+        per line: an overspent line holds nothing), and never more than what is
+        left to spend."""
+        held = sum((max(ZERO, line.remaining) for line in self.flexible_lines), ZERO)
+        most = self._most()
+        return held if most is None else min(held, most)
 
     def _flexible_guides(self) -> Optional[Decimal]:
         """The sum of the flexible lines' left per day; None when no line
@@ -498,12 +524,21 @@ class CalendarMonth:
     def _guide_cap(self) -> Optional[Decimal]:
         """The month's safe average a day (never below 0): the most the
         flexible budgets' guidance may say, for a month not ended."""
-        if self.forecast is not None and self.position != "past":
-            if self.forecast.safe_daily_limit is None:
-                # the month's last day: what is left today bounds it (ME-2)
-                return max(ZERO, self.forecast.left_to_spend)
+        most = self._most()
+        if most is not None and self.forecast.safe_daily_limit is not None:
             return max(ZERO, self.forecast.safe_daily_limit)
-        return None
+        return most  # the month's last day: what is left today bounds it (ME-2)
+
+    def line_guidance(
+        self, line: CalendarLine
+    ) -> Tuple[Optional[Decimal], Optional[Decimal]]:
+        """A line's own average a day and a week (``CalendarLine.guidance``),
+        never more than the whole month has left."""
+        per_day, per_week = line.guidance()
+        cap, most = self._guide_cap(), self._most()
+        if per_day is None or per_week is None or cap is None or most is None:
+            return per_day, per_week
+        return min(per_day, cap), min(per_week, most)
 
     @property
     def flexible_per_day(self) -> Optional[Decimal]:
@@ -783,6 +818,7 @@ def build_calendar(
     pay_days: Sequence[int] = (),
     undated: frozenset = frozenset(),
     schedule_since: Optional[Mapping[str, date]] = None,
+    lowered: Optional[Mapping[str, Lowered]] = None,
 ) -> CalendarMonth:
     """The calendar of one month from per-(local day, plan line) plan and
     spend. Pure: no I/O, no clock. ``replaces``: the user's own lines and
@@ -801,7 +837,8 @@ def build_calendar(
     line's cadence in the user's own complete months
     (``personalization.line_history``) — with the month's plan it gives the
     spending suggestions (``spending_rhythm``). ``schedule_since``: the day a
-    line was first given its purchase dates, when after the plan's first."""
+    line was first given its purchase dates, when after the plan's first.
+    ``lowered``: what MITA lowered when it opened the month."""
     replaces = replaces or {}
     paid = paid or {}
     kinds = kinds or {}
@@ -970,6 +1007,11 @@ def build_calendar(
                     ),
                     ZERO,
                 ),
+                most=(
+                    max(ZERO, forecast.left_to_spend)
+                    if day == today and forecast is not None and plan_generated
+                    else None
+                ),
                 purchases=tuple(purchases_by_day.get(day, ())),
                 lines=tuple(
                     sorted(
@@ -1108,6 +1150,7 @@ def build_calendar(
         windows=windows,
         plan_started=started,
         schedule_since=since,
+        lowered=lowered or {},
     )
 
 
@@ -1259,7 +1302,6 @@ def calendar_month(
     )
     spent = plan.month_spent(db, ctx, year, month, view)
     commitments = plan.commitments_from(db, ctx, year, month, view)
-    needs, paid_by_line = plan.by_display_line(commitments, planned)
     # Stored patterns describe the month's planned lines — and a line laid
     # out with no date this month although the user gave a pattern (every
     # two weeks from a date after it), which is held, not proposed periods.
@@ -1290,9 +1332,7 @@ def calendar_month(
         and not purchase_dates(stated[line], year, month)
     }
     forecast = (
-        plan.forecast_from_rows(
-            planned, spent, year, month, ctx.today, needs, paid_by_line
-        )
+        plan.plan_forecast(ctx, year, month, view, spent, commitments)
         if generated
         else None
     )
@@ -1346,6 +1386,7 @@ def calendar_month(
         schedule_since=view.schedule_since,
         # stated paydays split a few-times-a-month line per paycheck (2.12)
         pay_days=ctx.pay_days if ctx.pay_frequency == "twice_monthly" else (),
+        lowered=view.lowered,
     )
 
 

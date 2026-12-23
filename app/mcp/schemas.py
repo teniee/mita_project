@@ -46,6 +46,54 @@ NO_PLAN_NULL = (
 )
 
 
+class IncomeShortfallOut(_Out):
+    """The month's budget asks for more than the monthly income on file. Its
+    lines keep the amounts the user set, but the money for all of them is not
+    there: left_to_spend says what is."""
+
+    monthly_income: Money = money_field("The monthly income on file.")
+    budget_asks_for: Money = money_field(
+        "What the month asks for: bills + savings + user_budgets + " "mita_suggestions."
+    )
+    missing: Money = money_field("budget_asks_for minus monthly_income.")
+    bills: Money = money_field(
+        "The month's payments: what they ask now, or what the saved budget "
+        "still holds for them when more."
+    )
+    savings: Money = money_field("The savings set aside, savings goals included.")
+    user_budgets: Money = money_field(
+        "Every other amount the user set. MITA never lowers one by itself."
+    )
+    mita_suggestions: Money = money_field(
+        "The lines MITA suggested itself: the only ones MITA lowers."
+    )
+    covered_by_new_budget: Money = money_field(
+        "The part of missing a new preview finds by itself, by lowering what "
+        "MITA suggested."
+    )
+    for_user_to_decide: Money = money_field(
+        "The rest of missing: only the user can find it, in a limit, a payment, "
+        "the savings or the income."
+    )
+    say: str = Field(description="What MITA says about it. Say it as it is, first.")
+    question: str = Field(
+        description="What to ask next, in English: ask in the user's language."
+    )
+
+
+INCOME_SHORTFALL_DESCRIPTION = (
+    "Not null when this month's budget asks for more than the monthly income on "
+    "file (the income fell, a payment grew, a goal was added): say it first with "
+    "the missing amount and offer to review the budget — never present such a "
+    "budget as one that works. Null when the income covers it or is not known, "
+    "for a month that has ended and without a saved budget."
+)
+
+
+def shortfall_field() -> object:
+    return Field(default=None, description=INCOME_SHORTFALL_DESCRIPTION)
+
+
 CATEGORY_LABEL_DESCRIPTION = (
     "MITA's display name for this category (app/mcp/categories.py). Show it "
     "exactly as given, translated consistently if you answer in another "
@@ -192,7 +240,8 @@ class FinancialSummaryOut(_Out):
     stated_monthly_income: Optional[Money] = Field(
         description=(
             "Monthly income the user entered in MITA. It is self-reported, not "
-            "measured from deposits. Null when the user has not entered one."
+            "measured from deposits. 0.00 when they said they have none now; null "
+            "when they have not entered one."
         ),
         pattern=MONEY_PATTERN,
     )
@@ -203,9 +252,15 @@ class FinancialSummaryOut(_Out):
     )
     spent_total: Money = money_field("Total recorded expenses in the month.")
     remaining_total: Optional[Money] = Field(
-        description="planned_total minus spent_total; negative means over budget. Null without a plan.",
+        description="planned_total minus spent_total, savings and bills included: never what is free to spend (left_to_spend). Negative means over budget. Null without a plan.",
         pattern=MONEY_PATTERN,
     )
+    left_to_spend: Optional[Money] = Field(
+        default=None,
+        description="get_budget_forecast left_to_spend: what is left to spend this month after savings and unpaid bills, never more than the income leaves. Null without a plan.",
+        pattern=MONEY_PATTERN,
+    )
+    income_shortfall: Optional[IncomeShortfallOut] = shortfall_field()
     transaction_count: int
     top_categories: List[CategorySpendOut] = Field(
         description=(
@@ -248,7 +303,11 @@ class CategoryBudgetOut(_Out):
     )
     spent: Money = money_field("Recorded spending in this category this month.")
     remaining: Optional[Money] = Field(
-        description="planned minus spent; negative means over budget." + NO_PLAN_NULL,
+        description=(
+            "planned minus spent; negative means over budget. The rest of this "
+            "budget's own amount: no budget has more to spend than left_to_spend."
+            + NO_PLAN_NULL
+        ),
         pattern=MONEY_PATTERN,
     )
     percent_used: Optional[str] = Field(
@@ -293,7 +352,8 @@ class DayBudgetOut(_Out):
     everyday_spent: Money = money_field("Recorded spending today outside bills.")
     everyday_remaining: Optional[Money] = money_field(
         "everyday_planned minus everyday_spent: what today's plan leaves for "
-        "everyday spending. The average a day for the rest of the month is "
+        "everyday spending, never more than the month has (left_to_spend). The "
+        "average a day for the rest of the month is "
         "get_budget_forecast.safe_daily_limit."
     )
 
@@ -312,9 +372,17 @@ class BudgetStatusOut(_Out):
         "Total recorded spending in the month (a fact, with or without a plan)."
     )
     total_remaining: Optional[Money] = Field(
-        description="total_planned minus total_spent." + NO_PLAN_NULL,
+        description="total_planned minus total_spent, savings and bills included: never what is free to spend (left_to_spend)."
+        + NO_PLAN_NULL,
         pattern=MONEY_PATTERN,
     )
+    left_to_spend: Optional[Money] = Field(
+        default=None,
+        description="get_budget_forecast left_to_spend: what is left to spend this month after savings and unpaid bills, never more than the income leaves — the lines' remaining can add up to more."
+        + NO_PLAN_NULL,
+        pattern=MONEY_PATTERN,
+    )
+    income_shortfall: Optional[IncomeShortfallOut] = shortfall_field()
     categories: List[CategoryBudgetOut]
     today: Optional[DayBudgetOut] = Field(description="Only for the current month.")
     notes: List[str]
@@ -351,8 +419,9 @@ class ForecastOut(_Out):
     currency: str
     plan_status: PlanStatus
     status: Optional[Literal["on_track", "warning", "danger", "no_data"]] = Field(
-        description="on_track: projected balance ≥ 0; warning: projected overspend under 10% of plan; danger: 10% or more; no_data: month not started or nothing planned. Null without a plan. The projection compares spending with the whole plan, including savings_set_aside."
+        description="on_track: projected balance ≥ 0; warning: projected overspend under 10% of plan; danger: 10% or more; no_data: month not started or nothing planned. A plan that asks for more than the income (income_shortfall) is never on_track: warning when under 10% of it is missing, danger from 10%, also before the month starts. Null without a plan. The projection compares spending with the whole plan, including savings_set_aside."
     )
+    income_shortfall: Optional[IncomeShortfallOut] = shortfall_field()
     method: str
     days_in_month: int
     days_elapsed: int
@@ -379,14 +448,19 @@ class ForecastOut(_Out):
         description="Part of remaining_budget that the month's bills still need. Bills are the rent, mortgage and utilities lines and the categories of saved regular payments due this month; each needs its reviewed plan — or the saved payments due on it when more — minus what is recorded under that category, never below zero. Not spendable, so safe_daily_limit leaves it out. Other plan lines, including medical insurance, are everyday money: no expense is recorded under them, so MITA cannot see them paid.",
         pattern=MONEY_PATTERN,
     )
+    not_covered_by_income: Optional[Money] = Field(
+        default=None,
+        description="Part of the plan the monthly income on file does not cover: planned, but not money the user has, so left_to_spend leaves it out. 0.00 when the income covers the plan or is not known, and for a month that has ended.",
+        pattern=MONEY_PATTERN,
+    )
     left_to_spend: Optional[Money] = Field(
         default=None,
-        description="remaining_budget minus savings_set_aside minus commitments_reserved: what is left to spend this month; on the month's last day, what is left today.",
+        description="remaining_budget minus not_covered_by_income minus savings_set_aside minus commitments_reserved: what is left to spend this month; on the month's last day, what is left today. Negative when the bills and savings alone need more than there is.",
         pattern=MONEY_PATTERN,
     )
     safe_daily_limit: Optional[Money] = Field(
         default=None,
-        description="Null when no day is left after today (the month's last day, or a month that has ended): no future-day average exists, and left_to_spend is what remains. Otherwise (remaining_budget minus savings_set_aside minus commitments_reserved) / days_remaining: how much can be spent per day after today while keeping the money set aside and the money the bills still need untouched. Negative when spending has already used more than the plan leaves for spending.",
+        description="Null when no day is left after today (the month's last day, or a month that has ended): no future-day average exists, and left_to_spend is what remains. Otherwise left_to_spend / days_remaining: how much can be spent per day after today while keeping the money set aside and the money the bills still need untouched. Negative when there is less than that left.",
         pattern=MONEY_PATTERN,
     )
     projected_month_end_spend: Optional[Money] = Field(
@@ -394,7 +468,7 @@ class ForecastOut(_Out):
     )
     projected_month_end_balance: Optional[Money] = Field(
         default=None,
-        description="total_planned minus projected_month_end_spend (the whole plan, including savings_set_aside); negative is projected overspend.",
+        description="total_planned minus not_covered_by_income minus projected_month_end_spend (the whole plan, including savings_set_aside); negative is projected overspend.",
         pattern=MONEY_PATTERN,
     )
     categories_at_risk: List[CategoryRiskOut] = Field(
@@ -665,6 +739,7 @@ NextStep = Literal[
     "describe_spending",
     "build_budget",
     "refine_plan",
+    "review_budget",
     "record_expenses",
     "ready",
 ]
@@ -681,6 +756,8 @@ NEXT_STEP_DESCRIPTION = (
     "is still current before budgeting (review_recurring_expense). refine_plan: "
     "this month's plan was built on MITA's suggestions with questions never asked — "
     "offer to refine it, asking only state.questions; never mandatory. "
+    "review_budget: this month's budget asks for more than the monthly income — "
+    "say income_shortfall.say first and ask its question. "
     "record_expenses / ready: nothing to set up."
 )
 
@@ -964,6 +1041,7 @@ class SetupStatusOut(_Out):
             "conflicts, the next action and at most three questions."
         )
     )
+    income_shortfall: Optional[IncomeShortfallOut] = shortfall_field()
     region: RegionOut
     notes: List[str]
 
@@ -1010,6 +1088,7 @@ class ProfileUpdateOut(_Out):
             "conflicts, the next action and at most three questions."
         )
     )
+    income_shortfall: Optional[IncomeShortfallOut] = shortfall_field()
     region: RegionOut
     notes: List[str]
 
@@ -1091,6 +1170,7 @@ class RecurringCreatedOut(_Out):
     next_due_date: dt.date = Field(
         description="The next due date MITA computed from what the user said."
     )
+    income_shortfall: Optional[IncomeShortfallOut] = shortfall_field()
     notes: List[str]
 
 
@@ -1200,6 +1280,7 @@ class ObligationReviewAppliedOut(_Out):
     can_undo: bool = Field(
         description="review_recurring_expense with action 'undo' reverses it."
     )
+    income_shortfall: Optional[IncomeShortfallOut] = shortfall_field()
     notes: List[str]
 
 
@@ -1228,6 +1309,7 @@ class GoalCreatedOut(_Out):
             "cannot be given one (or a contribution) after it is created."
         )
     )
+    income_shortfall: Optional[IncomeShortfallOut] = shortfall_field()
     notes: List[str]
 
 
@@ -2212,6 +2294,15 @@ class BudgetPreviewOut(_Out):
         "Set aside for savings this month: the user's target, exactly. A plan "
         "it does not fit is refused, never saved with a lower target."
     )
+    goal_reservations: Optional[Money] = Field(
+        default=None,
+        description=(
+            "What the user's savings goals already reserve in this month, beside "
+            "plan_total: the same income pays for both, so nothing here is "
+            "planned with it. Null when they reserve nothing."
+        ),
+        pattern=MONEY_PATTERN,
+    )
     category_allocations: List[AllocationOut] = Field(
         description=(
             "Spending lines: the user's own budget lines first (source "
@@ -2305,8 +2396,8 @@ class BudgetPreviewOut(_Out):
         "Money MITA's rules leave unassigned to any line (free to spend)."
     )
     flexible_total: Money = money_field(
-        "Income minus fixed obligations, savings and the user's own lines: "
-        "MITA's lines plus unallocated."
+        "Income minus fixed obligations, savings, goal_reservations and the "
+        "user's own lines: MITA's lines plus unallocated."
     )
     plan_total: Money = money_field(
         "Everything the saved plan lays out over the month's days."
@@ -2560,7 +2651,7 @@ BillState = Literal["paid", "overdue", "due_today", "upcoming", "later"]
 
 class CalendarSummaryOut(_Out):
     stated_monthly_income: Optional[Money] = Field(
-        description="Monthly income the user entered (self-reported); null when not stated.",
+        description="Monthly income the user entered (self-reported; 0.00 when they said they have none now); null when not stated.",
         pattern=MONEY_PATTERN,
     )
     total_planned: Optional[Money] = Field(
@@ -2592,8 +2683,13 @@ class CalendarSummaryOut(_Out):
         description="get_budget_forecast savings_set_aside: money the plan still sets aside; not spendable.",
         pattern=MONEY_PATTERN,
     )
+    not_covered_by_income: Optional[Money] = Field(
+        default=None,
+        description="get_budget_forecast not_covered_by_income: the part of total_planned the monthly income does not cover; not money to spend.",
+        pattern=MONEY_PATTERN,
+    )
     left_to_spend: Optional[Money] = Field(
-        description="total_remaining minus savings_set_aside minus commitments_reserved.",
+        description="get_budget_forecast left_to_spend: total_remaining minus not_covered_by_income minus savings_set_aside minus commitments_reserved.",
         pattern=MONEY_PATTERN,
     )
     average_per_day: Optional[Money] = Field(
@@ -2640,7 +2736,7 @@ class CalendarSummaryOut(_Out):
         pattern=MONEY_PATTERN,
     )
     flexible_left: Optional[Money] = Field(
-        description="What the month's flexible budgets still hold (each line never below 0).",
+        description="What the month's flexible budgets still hold (each line never below 0), never more than left_to_spend.",
         pattern=MONEY_PATTERN,
     )
     flexible_per_day: Optional[Money] = Field(
@@ -2719,7 +2815,10 @@ class CalendarLineOut(_Out):
         "what MITA moved there from other budgets to cover the spending."
     )
     spent: Money = money_field("Recorded on this line in the month.")
-    remaining: Money = money_field("planned minus spent; negative means over.")
+    remaining: Money = money_field(
+        "planned minus spent; negative means over. The rest of this budget's own "
+        "amount: no budget has more to spend than summary.left_to_spend."
+    )
     source: Optional[LineSource] = Field(description=SOURCE_DESCRIPTION + NO_LINE_NULL)
     replaces: List[str] = Field(
         description="For a line the user set: MITA's own lines it takes the place of, as saved. Empty otherwise."
@@ -2754,7 +2853,7 @@ class CalendarLineOut(_Out):
             "(include_averages). "
             "For flexible lines of a month not ended: what is left on the line ÷ the "
             "days left (today included) — '$100 left over 20 days is about $5 a day "
-            "on average'. "
+            "on average'; never more than the whole month's average_per_day. "
             + NO_MODEL
             + " Not a purchase, not a limit or a target for any date — the user may "
             "spend the rest on one day or none. The calendar filtered to the line "
@@ -2844,7 +2943,8 @@ class CalendarDayOut(_Out):
     everyday_left: Optional[Money] = Field(
         description=(
             "For a begun date whose state is over or within: planned_everyday minus "
-            "spent_everyday; negative means over. It counts the flexible budgets' share kept "
+            "spent_everyday; negative means over; today, never more than the month has "
+            "(summary.left_to_spend). It counts the flexible budgets' share kept "
             "on the date, so it is not money left for that date alone. Null otherwise."
         ),
         pattern=MONEY_PATTERN,
@@ -2998,7 +3098,7 @@ class SuggestionLineOut(_Out):
     )
     withheld: Money = money_field(
         "What the suggestions leave out because unpaid bills, savings or "
-        "overspending elsewhere need it first."
+        "overspending elsewhere need it first, or the income does not cover it."
     )
 
 
@@ -3121,7 +3221,9 @@ class WindowLineOut(_Out):
         "(it may have been spent without being recorded) — ask; the user can "
         "record what they spent or move it with set_spending_windows."
     )
-    withheld: Money = money_field("What unpaid bills and savings need first.")
+    withheld: Money = money_field(
+        "What unpaid bills and savings need first, or the income does not cover."
+    )
     over_by: Money = money_field("Spent beyond the whole line (shown apart).")
     spent_before_start: Money = money_field(
         "Recorded on the line before its first period (a plan begun after the "
@@ -3220,7 +3322,7 @@ class SpendingNowItemOut(_Out):
     line_left_this_month: Optional[Money] = Field(
         default=None,
         pattern=MONEY_PATTERN,
-        description="What is left of the line this month (all its periods together).",
+        description="What is left of the line to spend this month (all its periods together): without what unpaid bills and savings need first or the income does not cover.",
     )
 
 
@@ -3294,8 +3396,9 @@ class SpendingNowOut(_Out):
     )
     left_to_spend_this_month: Optional[Money] = Field(
         pattern=MONEY_PATTERN,
-        description="What is left of the plan this month after bills and savings (the forecast's).",
+        description="What is left of the plan this month after bills and savings, never more than the income leaves (the forecast's).",
     )
+    income_shortfall: Optional[IncomeShortfallOut] = shortfall_field()
     bills_due_soon: List[SpendingNowBillOut]
     average: Optional[SpendingNowAverageOut] = Field(
         description=(
@@ -3370,6 +3473,7 @@ class CalendarMonthOut(_Out):
     reminder_days: int = Field(
         description="How many days before its due date a bill is announced (a reminder, not an allocation)."
     )
+    income_shortfall: Optional[IncomeShortfallOut] = shortfall_field()
     notes: List[str]
     suggestions: Optional[CalendarSuggestionsOut] = Field(
         default=None,
@@ -3423,6 +3527,7 @@ class CalendarViewOut(_Out):
         description="Budget line the calendar is filtered to, when one was asked for and found."
     )
     summary: CalendarSummaryOut
+    income_shortfall: Optional[IncomeShortfallOut] = shortfall_field()
     reminders: List[CalendarBillOut] = Field(
         description="get_calendar_month reminders: bills due soon, due today or past due and not paid."
     )

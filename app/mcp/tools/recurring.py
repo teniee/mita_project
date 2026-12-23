@@ -32,6 +32,7 @@ from app.mcp.serializers import money, recurring_out
 from app.mcp.tools.common import (
     NO_MONEY_MOVEMENT,
     READ_ONLY_DISCLAIMER,
+    month_shortfall,
     read_only_annotations,
     tool_meta,
     write_annotations,
@@ -398,6 +399,9 @@ def register(server: MCPServer, runtime: McpRuntime) -> None:
                 currency=user_ctx.currency,
                 recurrence=recurrence,
                 next_due_date=due.day,
+                income_shortfall=await session.run_sync(
+                    lambda s: month_shortfall(s, user_ctx)
+                ),
                 notes=notes,
             )
 
@@ -646,9 +650,9 @@ def register(server: MCPServer, runtime: McpRuntime) -> None:
                 reliability = review_queries.reliability_by_obligation(
                     s, user_ctx.user_id, [row.id]
                 ).get(row.id, review_queries.UNCONFIRMED)
-                return effect, reliability
+                return effect, reliability, month_shortfall(s, user_ctx)
 
-            effect, reliability = await session.run_sync(read_back)
+            effect, reliability, shortfall = await session.run_sync(read_back)
             notes: List[str] = []
             if status == "already_applied":
                 notes.append(
@@ -682,6 +686,7 @@ def register(server: MCPServer, runtime: McpRuntime) -> None:
                 after=terms_out(review_queries.terms_of(row)),
                 this_month=effect,
                 can_undo=str(claims["a"]) not in ("undo",),
+                income_shortfall=shortfall,
                 notes=notes,
             )
 

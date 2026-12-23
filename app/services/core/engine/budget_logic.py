@@ -30,7 +30,7 @@ def _money(value) -> Decimal:
     return value.quantize(_CENT, rounding=ROUND_HALF_UP)
 
 
-def _scale_by_rank(allocations: dict, ranks: dict, available: Decimal) -> dict:
+def scale_by_rank(allocations: dict, ranks: dict, available: Decimal) -> dict:
     """``allocations`` fitted into ``available``, strongest evidence first:
     lines of a lower rank number keep their amount while the money lasts; the
     group where it runs out is scaled down proportionally and every weaker
@@ -308,7 +308,7 @@ def generate_budget_from_answers(
             # shares (no rank), then statistics, then the user's history,
             # then what the user said — each group scaled down proportionally
             # only when the money left after the stronger ones is too little.
-            base_allocations = _scale_by_rank(base_allocations, ranks, discretionary)
+            base_allocations = scale_by_rank(base_allocations, ranks, discretionary)
         else:
             # Overspent - scale down proportionally, to the cent: the parts
             # add up to the money left exactly (largest remainder).

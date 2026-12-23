@@ -53,7 +53,13 @@ through the public endpoints:
 * 2.13.2: next month's budget counts its own working days for that coffee and
   for a line of the user's own that counts its purchases, while a limit stays;
   "Fuel" is one line, never MITA's beside it; a line called like a saved
-  payment is refused.
+  payment is refused;
+* 2.13.2: an income that falls below the saved budget is answered with what is
+  missing, to the cent, by the write itself and by every answer that says what
+  is left; all of them leave exactly what the income leaves after the payment
+  and the savings, the saved budget keeps every amount, and it is not called on
+  track; the same with an income of 0; the old income brings the month back to
+  the last field.
 
 Valid on any run date (owner brief 2026-12-20, §6): every figure that
 depends on the date — which bills fall in this month, when the rent starts,
@@ -1141,6 +1147,7 @@ async def isolation(s: Session, refs: Dict[str, str], review_token: str) -> None
     await a_goal_is_never_lowered(s, today)
     await nothing_described_is_lost(s, today)
     await a_new_month_counts_its_own_days(s, today)
+    await an_income_that_falls_is_never_hidden(s, today)
 
 
 async def a_goal_is_never_lowered(s: Session, today: date) -> None:
@@ -1316,6 +1323,62 @@ async def a_new_month_counts_its_own_days(s: Session, today: date) -> None:
         {"budget_lines": [{"label": "Mortgage", "amount": "5000.00"}]},
         "already budgeted as a saved payment",
         "a line called like a saved payment is refused, not budgeted twice",
+    )
+
+
+async def an_income_that_falls_is_never_hidden(s: Session, today: date) -> None:
+    """2.13.2, the owner's decision: never more to spend than the income leaves,
+    no amount of the user's lowered, what is missing said to the cent. The month
+    saved before holds 5,000.00 for a payment, 500.00 of savings, 200.00 for
+    Fuel and three lines of $5 on every working day, one of them MITA's own."""
+    each = D("5") * working_days(today)
+    asks = D("5700") + 3 * each
+    before = await s.call("get_calendar_month")
+    spent = D(before["summary"]["total_spent"])
+    for income in ("5600.00", "0"):
+        left = cents(D(income) - 5500 - spent)
+        said = await s.call("update_financial_profile", {"monthly_net_income": income})
+        lacks = said["income_shortfall"]
+        check(
+            f"an income of {income} is saved, and what the budget lacks is said",
+            (lacks["budget_asks_for"], lacks["missing"], lacks["mita_suggestions"])
+            == (cents(asks), cents(asks - D(income)), cents(each))
+            and said["suggested_next_step"] == "review_budget",
+            str(lacks)[:300],
+        )
+        answers = {
+            tool: await s.call(tool)
+            for tool in (
+                "get_calendar_month",
+                "get_budget_forecast",
+                "get_budget_status",
+                "get_financial_summary",
+                "get_spending_now",
+            )
+        }
+        shown = {
+            tool: a.get("left_to_spend_this_month")
+            or (a.get("summary") or a)["left_to_spend"]
+            for tool, a in answers.items()
+        }
+        check(
+            f"every answer leaves {left} and names the same missing amount",
+            set(shown.values()) == {left}
+            and all(a["income_shortfall"] == lacks for a in answers.values()),
+            str(shown),
+        )
+        month = answers["get_calendar_month"]
+        check(
+            "the saved budget keeps every amount and is not called on track",
+            [(c["category"], c["planned"]) for c in month["categories"]]
+            == [(c["category"], c["planned"]) for c in before["categories"]]
+            and answers["get_budget_forecast"]["status"] in ("warning", "danger"),
+            answers["get_budget_forecast"]["status"],
+        )
+    await s.call("update_financial_profile", {"monthly_net_income": "9000.00"})
+    check(
+        "the income of before brings the month back to the last field",
+        await s.call("get_calendar_month") == before,
     )
 
 

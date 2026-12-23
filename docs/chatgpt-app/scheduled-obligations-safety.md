@@ -166,7 +166,7 @@ edited date.
 | MCP payment links (`writes/obligation_payments`: due date validation, candidates) | the same function |
 | Processor | pending, not deleted, due today / in 3 days, **origin `app`** |
 | MCP obligations (names, lookup by id), setup counts, the transaction tool's link lookup, `similar_pending` | no due dates, origin-independent |
-| App list / get / impact (`scheduled_expense_service`, `compute_scheduled_impact`) | the app's own date semantics, unchanged |
+| App list / get / impact (`scheduled_expense_service`, `compute_scheduled_impact`) | the app's own date semantics, unchanged. Since 2.13.2 neither daily limit is above what the month's forecast leaves (`left_to_spend`; before unpaid bills for the base one): the plan alone counted rent and savings as money to spend |
 
 ## `paid_without_linking()` audit (mobile forecast only)
 

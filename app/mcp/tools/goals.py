@@ -22,6 +22,7 @@ from app.mcp.serializers import goals_out, money
 from app.mcp.tools.common import (
     NO_MONEY_MOVEMENT,
     READ_ONLY_DISCLAIMER,
+    month_shortfall,
     read_only_annotations,
     tool_meta,
     write_annotations,
@@ -243,6 +244,9 @@ def register(server: MCPServer, runtime: McpRuntime) -> None:
                     money(required) if required is not None else None
                 ),
                 reserved_in_budget_plan=reserved,
+                income_shortfall=await session.run_sync(
+                    lambda s: month_shortfall(s, user_ctx)
+                ),
                 notes=notes,
             )
 

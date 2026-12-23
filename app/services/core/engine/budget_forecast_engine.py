@@ -18,6 +18,9 @@ DESIGN PHILOSOPHY:
   The month-end projection and status still compare spending with the whole
   plan (owner decision 2026-10-23 covers the safe daily limit; see
   docs/brand/AUTH-UI-DESIGN.md for why the projection waits for the pace fix).
+- A plan never makes money: in a month that has not ended, what the income on
+  file does not cover is not there to spend, and a plan that asks for more than
+  the income is never "on_track" (owner decision 2026-12-23, ``income_fit``).
 """
 
 from __future__ import annotations
@@ -31,6 +34,7 @@ from typing import Dict, List, Mapping, Optional
 
 from app.core.category_priority import is_sacred, is_set_aside
 from app.core.financial_constants import FinancialConstants
+from app.services.core.engine.income_fit import IncomeShortfall
 
 logger = logging.getLogger(__name__)
 
@@ -168,21 +172,29 @@ class ForecastResult:
     # what the set-aside lines still hold: per line max(0, planned - deposited)
     savings_set_aside: Decimal
     current_daily_pace: Decimal  # total_spent / days_elapsed
-    # (remaining_budget - savings_set_aside - commitments_reserved) / days_remaining;
-    # None when no day is left after today (a month's last day, or a past
-    # month): a future-day average cannot be calculated (ME-2), never 0.00
+    # left_to_spend / days_remaining; None when no day is left after today (a
+    # month's last day, or a past month): a future-day average cannot be
+    # calculated (ME-2), never 0.00
     safe_daily_limit: Optional[Decimal]
     projected_month_end_spend: Decimal  # total_spent + pace * days_remaining
-    projected_month_end_balance: Decimal  # total_planned - projected_spend
+    # total_planned - not_covered - projected_spend
+    projected_month_end_balance: Decimal
     status: str  # "on_track" | "warning" | "danger" | "no_data"
     categories_at_risk: List[CategoryForecast]  # sorted desc by overspend_ratio
     all_categories: List[CategoryForecast]  # sorted desc by monthly_planned
     goals: List[GoalForecast]
     # what the month's bills still need: per bill max(0, expected - recorded)
     commitments_reserved: Decimal = _ZERO
-    # remaining_budget - savings_set_aside - commitments_reserved: what is left
-    # to spend — on a month's last day, what is left today (ME-2)
+    # remaining_budget - not_covered - savings_set_aside - commitments_reserved:
+    # what is left to spend — on a month's last day, what is left today (ME-2)
     left_to_spend: Decimal = _ZERO
+    # the part of the plan the income on file does not cover: planned, but not
+    # money anybody has. 0 when it covers the plan, is unknown, or the month
+    # has ended
+    not_covered: Decimal = _ZERO
+    # what the month asks for beyond the income, with the payments as they are
+    # now; None when it fits (``income_fit.shortfall_of``)
+    income_shortfall: Optional[IncomeShortfall] = None
 
     def to_dict(self) -> Dict:
         return {
@@ -203,6 +215,10 @@ class ForecastResult:
                 else None
             ),
             "left_to_spend": float(self.left_to_spend),
+            "not_covered_by_income": float(self.not_covered),
+            "income_shortfall": (
+                self.income_shortfall.to_dict() if self.income_shortfall else None
+            ),
             "projected_month_end_spend": float(self.projected_month_end_spend),
             "projected_month_end_balance": float(self.projected_month_end_balance),
             "status": self.status,
@@ -449,11 +465,11 @@ def commitment_expectations(
     return {c: max(base_planned.get(c, _ZERO), saved_due.get(c, _ZERO)) for c in lines}
 
 
-def _still_reserved(
+def held_for_bills(
     daily_plans: List[DailyPlanData],
     commitments: Mapping[str, Decimal],
     paid: Optional[Mapping[str, Decimal]] = None,
-) -> Decimal:
+) -> Dict[str, Decimal]:
     """Per bill, what is not paid yet: never below zero, so a bill paid in
     full (or above its plan) holds nothing back, and spending beyond it has
     already left the remaining budget through total_spent.
@@ -467,19 +483,25 @@ def _still_reserved(
     for p in daily_plans:
         if p.category in commitments:
             recorded[p.category] = recorded.get(p.category, _ZERO) + p.spent_amount
-    return sum(
-        (
-            max(_ZERO, need - (paid[c] if c in paid else recorded.get(c, _ZERO)))
-            for c, need in commitments.items()
-        ),
-        _ZERO,
-    )
+    return {
+        c: max(_ZERO, need - (paid[c] if c in paid else recorded.get(c, _ZERO)))
+        for c, need in commitments.items()
+    }
+
+
+def _still_reserved(
+    daily_plans: List[DailyPlanData],
+    commitments: Mapping[str, Decimal],
+    paid: Optional[Mapping[str, Decimal]] = None,
+) -> Decimal:
+    return sum(held_for_bills(daily_plans, commitments, paid).values(), _ZERO)
 
 
 def _determine_status(
     projected_balance: Decimal,
     total_planned: Decimal,
     days_elapsed: int,
+    shortfall: Optional[IncomeShortfall] = None,
 ) -> str:
     """
     Map (projected_balance, total_planned, days_elapsed) → status string.
@@ -488,15 +510,24 @@ def _determine_status(
     "on_track" — projected month-end balance >= 0
     "warning"  — projected overspend < 10% of total plan
     "danger"   — projected overspend >= 10% of total plan
+
+    A plan that asks for more than the income (``shortfall``) is a "warning"
+    or a "danger" by the same 10%, before anything is spent and before the
+    month begins: it cannot work as it is.
     """
-    if days_elapsed == 0 or total_planned <= _ZERO:
+    begun = days_elapsed > 0 and total_planned > _ZERO
+    if not begun and shortfall is None:
         return "no_data"
 
-    if projected_balance >= _ZERO:
-        return "on_track"
-
     # How much over budget as a fraction of the plan?
-    over_fraction = (-projected_balance) / total_planned
+    over_fraction = _ZERO
+    if begun and projected_balance < _ZERO:
+        over_fraction = (-projected_balance) / total_planned
+    if shortfall is not None:
+        over_fraction = max(over_fraction, shortfall.missing / shortfall.asked)
+
+    if over_fraction <= _ZERO:
+        return "on_track"
     return "danger" if over_fraction >= DANGER_RATIO else "warning"
 
 
@@ -513,6 +544,8 @@ def compute_forecast(
     today: Optional[date] = None,
     commitments: Optional[Mapping[str, Decimal]] = None,
     commitments_paid: Optional[Mapping[str, Decimal]] = None,
+    monthly_income: Optional[Decimal] = None,
+    income_shortfall: Optional[IncomeShortfall] = None,
 ) -> ForecastResult:
     """
     Compute full budget forecast for a user for the given month.
@@ -530,6 +563,12 @@ def compute_forecast(
         commitments_paid: per bill MITA can identify, what the expenses linked
                       to it paid (``obligation_lines.month_commitments``).
                       Bills not in it count what is recorded on their line.
+        monthly_income: the income on file (``income_fit.income_on_file``);
+                      None = not known. A month that has not ended never says
+                      more is left to spend than it leaves.
+        income_shortfall: what the month asks for beyond that income
+                      (``obligation_lines.plan_shortfall``). Past months take
+                      neither: they were lived on another income.
 
     Returns:
         ForecastResult with all projection metrics.
@@ -604,9 +643,21 @@ def compute_forecast(
     else:
         current_daily_pace = _ZERO
 
+    # What the plan holds beyond the income is not money: it leaves what is
+    # left to spend, never the savings or the bills.
+    if today > month_end:
+        monthly_income = income_shortfall = None
+    not_covered = (
+        max(_ZERO, total_planned - monthly_income)
+        if monthly_income is not None
+        else _ZERO
+    )
+
     # Safe limit: how much can be spent per remaining day and still end the
     # month at 0 without touching the money the plan sets aside.
-    left_to_spend = remaining_budget - savings_set_aside - commitments_reserved
+    left_to_spend = (
+        remaining_budget - not_covered - savings_set_aside - commitments_reserved
+    )
     # No day after today (the last day, a past month): not applicable, never
     # 0.00 — what is left today is left_to_spend (owner decision ME-2).
     safe_daily_limit = (
@@ -615,7 +666,9 @@ def compute_forecast(
 
     # Projection: if no pace yet, projected spend = total already spent
     projected_month_end_spend = _q(total_spent + current_daily_pace * days_remaining_d)
-    projected_month_end_balance = _q(total_planned - projected_month_end_spend)
+    projected_month_end_balance = _q(
+        total_planned - not_covered - projected_month_end_spend
+    )
 
     # ── Category-level forecasts ─────────────────────────────────────────────
     all_categories = _compute_category_forecasts(
@@ -636,7 +689,9 @@ def compute_forecast(
     )
 
     # ── Overall status ───────────────────────────────────────────────────────
-    status = _determine_status(projected_month_end_balance, total_planned, days_elapsed)
+    status = _determine_status(
+        projected_month_end_balance, total_planned, days_elapsed, income_shortfall
+    )
 
     logger.info(
         "forecast: %d-%02d status=%s pace=%.2f safe_limit=%s balance=%.2f at_risk=%d",
@@ -669,4 +724,6 @@ def compute_forecast(
         all_categories=all_categories_sorted,
         goals=goal_forecasts,
         commitments_reserved=commitments_reserved,
+        not_covered=not_covered,
+        income_shortfall=income_shortfall,
     )

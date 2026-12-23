@@ -179,8 +179,10 @@ async def test_capped_says_when_the_guide_is_the_safe_average(mcp, seed):
     assert seen.summary["average_per_day"] == "27.32"  # 765.00 / 28
     assert seen.summary["flexible_per_day_capped"] is False
 
-    # €300 of shopping nobody planned: the budgets still show 765.00, the
-    # month as a whole has 465.00 after bills and savings — 16.61 a day.
+    # €300 of shopping nobody planned: the budgets' own limits still add up
+    # to 765.00, the month as a whole has 465.00 after bills and savings —
+    # 16.61 a day. What is said to be left is what the month has (owner
+    # decision 2026-12-23; before, 765.00 was shown as left).
     await call(
         m2,
         token,
@@ -188,7 +190,8 @@ async def test_capped_says_when_the_guide_is_the_safe_average(mcp, seed):
         {"amount": "300.00", "category": "shopping", "idempotency_key": key()},
     )
     seen = await see(m2, token)
-    assert seen.summary["flexible_left"] == "765.00"
+    assert seen.summary["flexible_left"] == "465.00"
+    assert seen.summary["left_to_spend"] == "465.00"
     assert sum(D(g) for g in guides_of(seen).values()) == D("26.38")  # unchanged
     assert seen.summary["average_per_day"] == "16.61"
     assert seen.summary["flexible_per_day"] == "16.61"
@@ -207,8 +210,11 @@ async def test_capped_says_when_the_guide_is_the_safe_average(mcp, seed):
     assert seen.summary["flexible_per_day"] == "0.00"
     assert seen.summary["flexible_per_day_rounded"] == "0"
     assert seen.summary["flexible_per_day_capped"] is True
-    # each budget keeps its own guide: the user's lines are never donors
-    assert guides_of(seen)[GROCERIES] == "11.03"
+    # no budget is given an average the month has no money for (before, the
+    # groceries still said 11.03 a day); its own limit stays what the user set
+    assert set(guides_of(seen).values()) == {"0.00"}
+    groceries = [c for c in seen.data["categories"] if c["category"] == GROCERIES]
+    assert [c["planned"] for c in groceries] == ["320.00"]
     # and still nothing of it is scheduled
     assert seen.summary["scheduled_after_today"] == "340.00"
 

@@ -219,21 +219,44 @@ Rules for anyone touching this:
   December 2026, $105.00 in January, $100.00 in February. Only what was MITA's
   count moves: a MITA line the user gave a price and days for, and a line of
   their own when they said so. A limit, an amount nobody explained and a count
-  somebody changed since stay to the cent. Nobody reviews this month, so fewer
-  purchases only free money, and more take only money nobody has: never from
-  another line, savings or a bill, and none when the income is not known. A
-  month that is there is never counted again.
+  somebody changed since stay to the cent. Fewer purchases only free money;
+  more are counted in full (the user gave the price and the days), and without
+  an income on file no line grows. A month that is there is never counted again.
 - **A payment due in the new month has a line of its own there**, its first
   month too. Until 2.13.2 a month after one without any payment had no line for
   it and held its money out of the other lines': 365.00 left to spend instead
-  of 1,605.00. A payment that is new and that the income has no room for keeps
-  no line and is held out of the lines' money, like one added to a saved month
-  (`_payments_without_room`): with a line, the month offered 1,950.00 where the
-  income leaves 950.00.
+  of 1,605.00.
+- **A month the income does not cover** (the owner's decision of 2026-12-23,
+  2.13.2; one rule in `app/services/core/engine/income_fit.py`):
+  - **What is left to spend is never more than the income leaves** after the
+    spending, savings and unpaid bills. `compute_forecast` alone works it out
+    (`not_covered`), for every month that has not ended, saved ones too. Any
+    new figure of "left" comes from `left_to_spend` or is capped by it; never
+    from the plan minus what was spent. The app's routes, and the sentences it
+    sends, take it from `month_forecast.app_month`: `left_of` for one budget or
+    one date of it, `day_budget` for a whole date.
+  - **MITA never lowers** a payment, savings, what goals reserve, or an amount
+    the user set. Only `ENGINE_BUCKETS` lines give way, only in a month MITA
+    opens itself (`lower_suggestions`), down to 0 and no further than needed:
+    first what MITA suggested, all by the same share, last what it counted from
+    the user's price and days, as in the reviewed budget.
+  - **What is still missing is an `IncomeShortfall`, to the cent**, and equals
+    what a preview refuses the same facts with. With one, a forecast is never
+    `on_track` or `no_data`, and the next step is never `ready`. Every answer
+    that says what is left carries it (`income_shortfall`), with the sentence of
+    `today_words` first.
+  - **What MITA lowered is on the month's first plan row** (`LOWERED_KEY`), so
+    the next month starts from the old amounts again. A user's save replaces the
+    rows, and the stamp goes with them.
+  - **A saved month keeps every row.** Only what is read about it changes.
+  - **An income of 0 is an income when somebody said so** (the app's onboarding,
+    or ChatGPT); the 0 of a new account is "not known", and an unknown income
+    limits nothing and lacks nothing (`income_on_file`).
 
 Regressions: `app/tests/test_monthly_plan_rollover.py`,
-`app/tests/test_counted_purchases.py`,
-`tests_mcp/test_purchases_month_to_month.py`.
+`app/tests/test_counted_purchases.py`, `app/tests/test_income_shortfall.py`,
+`tests_mcp/test_purchases_month_to_month.py`,
+`tests_mcp/test_income_no_longer_covers.py`.
 
 ## Calendar day budget — invariant (added 2026-09-03)
 
@@ -2273,7 +2296,7 @@ Rules:
   owner's brief of 2026-12-23, no migration;
   `docs/chatgpt-app/release-2.13.2/`).** In draft PR #294, on top of the tested
   code of `21a5a7eb`; the owner allowed the push for CI only. Staging still runs
-  2.13.1 with these defects. Results: section 6 there. Rules:
+  2.13.1 with these defects. Results: section 7 there. Rules:
   - **Evidence reaches every MITA line** (`budget_logic`, `ENGINE_BUCKETS`).
     Until 2.13.1 only a line that already had a share took it, so an amount
     for coffee or flights (`LINES_WITHOUT_SHARE`) was lost on every schedule
@@ -2335,6 +2358,18 @@ Rules:
     Never decide it from the figures, and never let a repeated amount count as a
     new word. A price and days need no amount: `amount_is: purchases` alone. A
     new schedule has to pass `test_every_schedule_in_every_month_of_a_leap_year`.
+  - **A budget the income does not cover** follows the rule under "Monthly plan
+    rollover". In ChatGPT: `income_shortfall` stands in the budget, the
+    calendar, the forecast, the summary, what can be spent now, the setup answer
+    and the answer to a changed income, payment or goal, and `SHORTFALL_FIRST`
+    is in the description of each such read tool. The next step is
+    `review_budget`. The preview counts what goals reserve in the month
+    (`goal_reservations`): the same income pays for both.
+  - **One budget's "left" is its own amount less what was spent on it, and never
+    more than the month has.** When the budgets hold more together than the
+    month (`everyday_held` over `left_to_spend`), that is said beside them, in
+    the notes and in the component (`togetherNote`): nobody may add them up.
+    `flexible_left` and a line's average a day are capped the same way.
   - **One spending is budgeted once** (`queries/same_spending.py`). A line of the
     user's own with exactly the name or the code of one of MITA's IS that line
     ("Fuel"); MITA says so. Everything else is asked, never joined: a word that

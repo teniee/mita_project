@@ -120,6 +120,9 @@ def compute_scheduled_impact(
     pending_expenses: List[ScheduledExpenseData],
     daily_plans: List[DailyBudgetData],
     today: Optional[date] = None,
+    *,
+    left_to_spend: Optional[Decimal] = None,
+    held_for_bills: Decimal = Decimal("0"),
 ) -> ScheduledImpactResult:
     """
     Compute how pending scheduled expenses affect the safe daily budget limit.
@@ -129,6 +132,10 @@ def compute_scheduled_impact(
                            Caller is responsible for filtering; engine trusts its input.
         daily_plans:       this month's DailyPlan rows (all categories, all days).
         today:             anchor date; defaults to date.today() — override in tests.
+        left_to_spend:     what the month's forecast leaves to spend, after savings,
+                           the bills not paid yet (``held_for_bills``) and what the
+                           income does not cover: neither limit is ever above it.
+                           The plan alone counts rent and savings as spendable.
 
     Returns:
         ScheduledImpactResult with adjusted_safe_daily_limit and per-expense impacts.
@@ -146,6 +153,8 @@ def compute_scheduled_impact(
     total_planned = _sum(p.planned_amount for p in daily_plans)
     total_spent = _sum(p.spent_amount for p in daily_plans)
     remaining_budget = _q(total_planned - total_spent)
+    if left_to_spend is not None:
+        remaining_budget = min(remaining_budget, _q(left_to_spend + held_for_bills))
 
     base_safe_daily_limit = _q(remaining_budget / Decimal(str(days_remaining)))
 
@@ -162,6 +171,10 @@ def compute_scheduled_impact(
 
     # adjusted remaining = remaining minus what is already earmarked
     adjusted_remaining = _q(max(remaining_budget - total_committed, Decimal("0")))
+    if left_to_spend is not None:
+        adjusted_remaining = min(
+            adjusted_remaining, _q(max(left_to_spend, Decimal("0")))
+        )
     adjusted_safe_daily_limit = _q(adjusted_remaining / Decimal(str(days_remaining)))
 
     # ── Per-category lookup: date → DailyBudgetData ──────────────────────────

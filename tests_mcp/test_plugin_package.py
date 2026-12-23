@@ -398,6 +398,8 @@ def test_skill_names_only_published_tools():
         "spending_type",  # a field of a preview line
         "per_day",  # a field of a preview line
         "per_day_rounded",  # a field of a preview line
+        "income_shortfall",  # a field of every answer that says what is left
+        "left_to_spend",  # the figure of money left in those answers
         "obligation_ref",  # an argument of add_transaction / update_transaction
         "us_state",  # an argument of update_financial_profile (2.12)
         # 2.8 personalized onboarding

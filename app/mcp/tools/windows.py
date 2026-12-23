@@ -40,17 +40,24 @@ from app.mcp.schemas import (
 )
 from app.mcp.serializers import (
     earlier_spending_question,
+    income_shortfall_out,
     money,
     optional_money,
     plan_revision,
     stale_acceptance_question,
     windows_out,
 )
-from app.mcp.today_words import before_start_questions, period_kind, today_sentences
+from app.mcp.today_words import (
+    before_start_questions,
+    line_left,
+    period_kind,
+    today_sentences,
+)
 from app.mcp.tools.calendar import Month, Year, _match_category
 from app.mcp.tools.common import (
     NO_MONEY_MOVEMENT,
     READ_ONLY_DISCLAIMER,
+    SHORTFALL_FIRST,
     read_only_annotations,
     tool_meta,
     write_annotations,
@@ -80,7 +87,9 @@ NOW_DESCRIPTION = (
     "average to it (average is null unless the user asks for one: "
     "include_average). MITA does not see the user's bank balance: "
     "available_now is what the plan leaves, not cash on hand — say so when it "
-    "matters and ask the question it returns. Without a saved plan every budget "
+    "matters and ask the question it returns. "
+    + SHORTFALL_FIRST
+    + "Without a saved plan every budget "
     "figure is null and only what was spent is shown. " + READ_ONLY_DISCLAIMER
 )
 
@@ -186,7 +195,7 @@ def _now_out(user_ctx, cal, include_average: bool = False) -> SpendingNowOut:
                     window_id=w.window_id,
                     period=period_kind(w),  # type: ignore[arg-type]
                     line_planned=money(lw.planned),
-                    line_left_this_month=money(lw.remaining),
+                    line_left_this_month=money(line_left(lw)),
                 )
             )
         held_ended = windows.held
@@ -233,6 +242,9 @@ def _now_out(user_ctx, cal, include_average: bool = False) -> SpendingNowOut:
             ),
         )
     questions: List[str] = []
+    shortfall = income_shortfall_out(user_ctx, forecast, cal.year, cal.month)
+    if shortfall is not None:
+        questions.append(shortfall.question)
     if held_ended > ZERO and windows is not None:
         names = ", ".join(
             category_label(line.line) for line in windows.lines if line.held > ZERO
@@ -277,6 +289,7 @@ def _now_out(user_ctx, cal, include_average: bool = False) -> SpendingNowOut:
         bills_held=optional_money(forecast.commitments_reserved),
         savings_held=optional_money(forecast.savings_set_aside),
         left_to_spend_this_month=optional_money(forecast.left_to_spend),
+        income_shortfall=shortfall,
         bills_due_soon=[
             SpendingNowBillOut(
                 name=bill.occurrence.merchant
@@ -292,7 +305,8 @@ def _now_out(user_ctx, cal, include_average: bool = False) -> SpendingNowOut:
         basis=(
             f"The saved budget for {cal.year:04d}-{cal.month:02d}: what is left in "
             "the periods open today and the purchases dated today, after unpaid "
-            "bills and savings. MITA does not see a bank balance."
+            "bills and savings, never more than the monthly income leaves. MITA "
+            "does not see a bank balance."
         ),
         question=question,
         notes=notes,
