@@ -3,6 +3,19 @@
 MITA 2.13.1. Product features are frozen. **Nothing here has touched
 production, `main` or the public website, and nothing was submitted.**
 
+## What was tested
+
+The release is `21a5a7eb`. Later commits change documents only, and CI does not
+run on those.
+
+| | Result |
+|---|---|
+| [CI](https://github.com/teniee/mita_project/actions/runs/51243957727) | Green. Backend 1,376 passed; MCP 254 and 1,346 passed with the drawn calendar, none skipped; the image driven in a container; Mobile 663 passed, 3 skipped |
+| [The release rehearsed on PostgreSQL 17.12](https://github.com/teniee/mita_project/actions/runs/51243957841), production's version | 107 of 107 |
+| The ChatGPT service of this commit with its restricted database role, on a Mac | The release scenario 215 of 215, the whole conversation 86 of 86, the calendar with the accessibility check 90 of 90 |
+| Staging | **Not yet.** It runs `3ba8ffe3`: the same version without the new libraries, the privacy fixes and the correction about categories |
+| The real ChatGPT | **Not yet** |
+
 ## Read in this order
 
 | | Document | For |
@@ -17,9 +30,14 @@ production, `main` or the public website, and nothing was submitted.**
 
 ## The pull requests
 
-All are drafts. The first four rows build on one another and #294 contains the
-others, so of these only #294 is merged. #293 is merged before it. #291 stands
-alone.
+The first four rows build on one another and #294 contains the others, so of
+these only #294 is merged. #293 is merged before it. #291 stands alone.
+
+**Three older ones are open, are not drafts and go to `main`: #254, #287 and
+#288.** One click on "Merge" would deploy production; #287 and #288 would also
+change its database without the way back. Close all three, nothing is lost: #287
+and #288 are inside #294, and #254 is the old redesign of the website, which
+#291 replaces. The branches stay.
 
 | PR | Branch | What |
 |---|---|---|

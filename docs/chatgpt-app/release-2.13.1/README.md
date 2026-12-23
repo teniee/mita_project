@@ -9,7 +9,8 @@ migration, no change to the calendar or the budget engine.
 
 | | |
 |---|---|
-| Release candidate | `3ba8ffe3f19c77c49cb1c719fbb89b76e6be2400`. Later commits change documents only and ship the same build |
+| Candidate of this brief, on staging | `3ba8ffe3f19c77c49cb1c719fbb89b76e6be2400` |
+| What will be released | `21a5a7eb`, PR #294: the same version with the packages of #290, the privacy fixes of #292 and one correction of what MITA answers about a category (`../../release/README.md`). Staging does not run it yet |
 | Tests, CI | **Green** on that exact commit: [run 51031502212](https://github.com/teniee/mita_project/actions/runs/51031502212); the numbers are in `evidence.md` §6 |
 | Staging | **2.13.1 since 2026-12-22 11:10 UTC**; every check from outside passed, the test accounts and the temporary key are gone (`evidence.md` §5) |
 | Real ChatGPT, web and iPhone | **not checked**: `owner-steps.md` §1 |

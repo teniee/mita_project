@@ -37,6 +37,8 @@ time. All of it was rehearsed: [recovery.md](recovery.md), "What was rehearsed".
       green on it. A push that changes only documents starts neither: then
       they are green on the last commit before it that changed anything else,
       and `git diff --stat <that commit> <head>` lists only `docs/` and `.md`.
+      **Owner:** close #254, #287 and #288. They are open, are not drafts, and
+      merging any of them would deploy production past this checklist.
       **STOP** if anything is red, or code was changed after the green run.
 - [ ] **2. Staging runs it** and the owner has accepted it in the real ChatGPT
       (`../chatgpt-app/release-2.13.1/owner-steps.md` §1).
@@ -160,7 +162,7 @@ Choose a quiet hour. Allow two hours for B and C.
 - [ ] **18. Owner: merge PR #294** into `main` (change its base to `main`
       first), "Create a merge commit". One deployment. Its log has **no**
       `Running upgrade` line. `/health`: the new commit, still `0047`.
-      Close #288, #289, #290 and #292: they are in it.
+      Close #289, #290 and #292: they are in it.
       **STOP** if the log shows a migration, or it does not become healthy.
 - [ ] **19. The checks of step 15 again**, and delete the account in the app
       (Settings → Delete Account). Ask for a password reset: the answer is

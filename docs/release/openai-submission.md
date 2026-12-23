@@ -2,7 +2,8 @@
 
 Step 28 of [the checklist](production-runbook.md). **Nothing has been uploaded
 or submitted.** Written after OpenAI's pages about plugins as they stood on
-2026-12-22. They change often: on the day, read
+2026-12-22; the twelve that matter were the same, word for word, on 2026-12-23.
+They change often: on the day, read
 [Upload and submit your plugin](https://developers.openai.com/plugins/deploy/submission)
 once more.
 

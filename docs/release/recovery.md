@@ -160,12 +160,12 @@ each started by `start.sh` in production mode: what runs today (`27ed25d4`),
 the recovery build (`a565eb77`) and the release; the ChatGPT service with its
 own database role.
 
-| | PostgreSQL 17.12, GitHub Actions run 51160559178 | PostgreSQL 15.18, a Mac |
+| | PostgreSQL 17.12, [GitHub Actions run 51243957841](https://github.com/teniee/mita_project/actions/runs/51243957841) | PostgreSQL 15.18, a Mac |
 |---|---|---|
-| Checks | **106 of 106** | **106 of 106** |
-| Backup of 9 MB made, restored and compared row by row | 4.1 s | 4 s |
-| Start of step 1 with the migration, to the first healthy answer | 6.5 s | 7 s |
-| Back from the release to step 1 | 6.0 s | 7 to 8 s |
+| Checks | **107 of 107** | **107 of 107** |
+| Backup of 9 MB made, restored and compared row by row | 4.1 s | 4 to 13 s |
+| Start of step 1 with the migration, to the first healthy answer | 7.0 s | 7 to 8 s |
+| Back from the release to step 1 | 6.5 s | 7 to 13 s |
 
 | What was tried | What happened |
 |---|---|
@@ -180,7 +180,7 @@ own database role.
 | Back to step 1 with the release's data | No row lost; the account made in ChatGPT signs in, and its plan holds the same money to the cent |
 | Forward again | ChatGPT is still connected and counts the expense recorded in between |
 | Writing paused | The app and ChatGPT go on reading; an expense is refused in both, and nothing is written |
-| 40 changed and 7 deleted expenses | Brought back to the cent. A person's correction and three newer expenses stay |
+| 40 changed and 7 deleted expenses | Brought back to the cent, while everybody else is still paused. A person's correction and three newer expenses stay |
 
 **What this cannot show**
 

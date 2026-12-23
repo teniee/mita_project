@@ -2004,7 +2004,8 @@ Rules:
   - **A push of documents only gets no CI** (`main-ci.yml` `paths-ignore`:
     `**.md`, `docs/**`, `.gitignore`), and the MCP image copies only `app/`
     and the lock. The release candidate is therefore the last commit CI ran
-    on (2.13.1: `3ba8ffe3`, run 51031502212; 2.13: `374da23a`, run 50989038770;
+    on (the release: `21a5a7eb`, run 51243957727; 2.13.1 as staging runs it:
+    `3ba8ffe3`, run 51031502212; 2.13: `374da23a`, run 50989038770;
     2.12: `e17c252d`, run 50869215166;
     before the review `70f4085b`, run 50599335249), and later docs-only
     commits ship
@@ -2167,7 +2168,9 @@ Rules:
 - **2.13.1 (the owner's second brief of 2026-12-22, no migration;
   `docs/chatgpt-app/release-2.13.1/`).** Release candidate `3ba8ffe3` (CI run
   51031502212 green; on staging since 2026-12-22 11:10 UTC, deployment
-  `2daaf446`). Rules:
+  `2daaf446`). What is released is `21a5a7eb`, the head of PR #294: the same
+  version with the new libraries, the privacy fixes and the category
+  correction (CI run 51243957727 green). Rules:
   - **The US state can be forgotten alone (P-1b).**
     `update_financial_profile(forget_us_state=true)`, only when the user asks
     for it; `false` or nothing changes nothing; with a state in the same call
