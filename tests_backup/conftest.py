@@ -14,6 +14,7 @@ from __future__ import annotations
 import http.server
 import os
 import re
+import shutil
 import socket
 import subprocess
 import sys
@@ -260,6 +261,19 @@ def job(live, s3, monitor, owner, capsys, monkeypatch, tmp_path):
     left = list(short.iterdir())
     subprocess.run(["rm", "-rf", str(short)], check=True)
     assert not left, "the job left files behind"
+
+
+@pytest.fixture
+def programs(monkeypatch, tmp_path):
+    """Puts a script in front of one of PostgreSQL's programs, from then on."""
+
+    def replace(name: str, script: str) -> None:
+        real = shutil.which(name)
+        (tmp_path / name).write_text(f'#!/bin/bash\nreal="{real}"\n{script}\n')
+        (tmp_path / name).chmod(0o755)
+        monkeypatch.setenv("PATH", f"{tmp_path}:{Path(real).parent}:/usr/bin:/bin")
+
+    return replace
 
 
 @pytest.fixture

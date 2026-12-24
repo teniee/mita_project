@@ -46,19 +46,6 @@ def bad_day(job, words: str, now=NOW + DAY, **settings) -> str:
     return text
 
 
-@pytest.fixture
-def programs(monkeypatch, tmp_path):
-    """Puts a script in front of one of PostgreSQL's programs, from then on."""
-
-    def replace(name: str, script: str) -> None:
-        real = shutil.which(name)
-        (tmp_path / name).write_text(f'#!/bin/bash\nreal="{real}"\n{script}\n')
-        (tmp_path / name).chmod(0o755)
-        monkeypatch.setenv("PATH", f"{tmp_path}:{Path(real).parent}:/usr/bin:/bin")
-
-    return replace
-
-
 # --- a good day -----------------------------------------------------------------
 
 

@@ -7,9 +7,11 @@ import hashlib
 import json
 import os
 import shutil
+import signal
 import subprocess
 import sys
 import tempfile
+import time
 from contextlib import contextmanager, suppress
 from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
@@ -277,6 +279,35 @@ def ended(tool, said) -> None:
 
 # --- a PostgreSQL for one check -------------------------------------------------
 
+ROOMS = []
+
+
+@contextmanager
+def room():
+    """A folder that only this user can open, deleted afterwards."""
+    folder = Path(tempfile.mkdtemp(prefix="mita-"))
+    ROOMS.append(folder)
+    try:
+        yield folder
+    finally:
+        clear(folder)
+
+
+def clear(folder: Path) -> None:
+    """What was in it is everybody's data. So the server that runs there goes first,
+    and once is not enough: a program that was just stopped may still be writing."""
+    stop = ["pg_ctl", "-D", folder / "data", "-m", "immediate", "-w", "stop"]
+    for wait in (0.1, 0.3, 1, 3, 0):
+        if (folder / "data").exists():
+            subprocess.run(stop, env=os.environ | ENGLISH, capture_output=True)
+        shutil.rmtree(folder, ignore_errors=True)
+        if not folder.exists():
+            ROOMS.remove(folder)
+            return
+        time.sleep(wait)
+    raise Refused(f"could not delete {folder}, and it may hold people's data")
+
+
 THROWAWAY = """
 listen_addresses = ''
 port = 5432
@@ -293,30 +324,44 @@ autovacuum = off
 """
 
 
+# What a closed window, Ctrl-C and a polite request to end send
+ENDINGS = (signal.SIGHUP, signal.SIGINT, signal.SIGTERM)
+
+
+@contextmanager
+def undisturbed():
+    """They wait until this is over, for the programs started here as well."""
+    before = signal.pthread_sigmask(signal.SIG_BLOCK, ENDINGS)
+    try:
+        yield
+    finally:
+        signal.pthread_sigmask(signal.SIG_SETMASK, before)
+
+
 @contextmanager
 def empty_server():
-    """No network address, a folder only this user can open, deleted afterwards."""
-    folder = Path(tempfile.mkdtemp(prefix="mita-"))
-    data, env = folder / "data", os.environ | ENGLISH
+    """No network address, and gone afterwards with everything in it. It takes a second
+    to start, and nothing cuts that short: a PostgreSQL that is killed while it begins
+    keeps its place in the shared memory, and a Mac has 32 of them. When they are used
+    up no PostgreSQL starts there any more, the owner's neither."""
 
     def run(*command) -> None:
+        env = os.environ | ENGLISH
         done = subprocess.run(command, env=env, capture_output=True, text=True)
         if done.returncode:
             what = f"{command[0]} ended with status {done.returncode}"
             raise Refused(", ".join([what, *known(done.stdout + done.stderr)]))
 
-    try:
-        run("initdb", "-D", data, "-U", "check", "-A", "trust", "-E", "UTF8",
-            "--locale=C", "--no-sync")  # fmt: skip
-        with (data / "postgresql.conf").open("a") as settings:
-            settings.write(THROWAWAY.format(folder=folder))
-        # Its log can quote rows: it stays in this folder and goes with it
-        run("pg_ctl", "-D", data, "-l", folder / "log", "-w", "start")
+    with room() as folder:
+        data = folder / "data"
+        with undisturbed():
+            run("initdb", "-D", data, "-U", "check", "-A", "trust", "-E", "UTF8",
+                "--locale=C", "--no-sync")  # fmt: skip
+            with (data / "postgresql.conf").open("a") as settings:
+                settings.write(THROWAWAY.format(folder=folder))
+            # Its log can quote rows: it stays in this folder and goes with it
+            run("pg_ctl", "-D", data, "-l", folder / "log", "-w", "start")
         yield f"postgresql://check@:5432/postgres?host={folder}"
-    finally:
-        stop = ["pg_ctl", "-D", data, "-m", "immediate", "-w", "stop"]
-        subprocess.run(stop, env=env, capture_output=True)
-        shutil.rmtree(folder, ignore_errors=True)
 
 
 def major(program: str) -> int:

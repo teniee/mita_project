@@ -3,8 +3,13 @@
 import os
 import re
 import shutil
+import signal
 import subprocess
 import sys
+import threading
+import time
+from contextlib import suppress
+from pathlib import Path
 
 import compare_databases
 import copies
@@ -184,6 +189,132 @@ def test_older_programs_than_the_database(job, tool, keyfile):
     job.store.mark(name, job.store.facts(name) | {"server": "99.1"})
     status, said = tool("drill", "--key", keyfile)
     assert status == 1 and "the copy is of PostgreSQL 99.1" in said
+
+
+class InTerminal:
+    """The command as a program of its own. ``stop`` tells it and everything it has
+    started, as a closed window and Ctrl-C do."""
+
+    def __init__(self, job, *arguments, **settings):
+        self.folder = Path(copies.tempfile.gettempdir())
+        more = {"PATH": os.environ["PATH"], "TMPDIR": str(self.folder)}
+        self.program = subprocess.Popen(
+            [sys.executable, restore_backup.__file__, *arguments],
+            env=job.env | more | settings,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.STDOUT,
+            text=True,
+            start_new_session=True,
+        )
+
+    def wait(self, moment) -> None:
+        """So many seconds, or until this is true. `job` has switched time.sleep off."""
+        limit = time.monotonic() + (8 if callable(moment) else moment)
+        while self.program.poll() is None and time.monotonic() < limit:
+            if callable(moment) and moment():
+                break
+            threading.Event().wait(0.01)
+
+    def at_work(self) -> bool:
+        return any(self.folder.iterdir())
+
+    def stop(self, ends) -> None:
+        # A Mac refuses when the program has just ended
+        with suppress(ProcessLookupError, PermissionError):
+            os.killpg(self.program.pid, ends)
+
+    def left(self) -> tuple:
+        """(exit status, its files, its programs), what it said"""
+        said = self.program.communicate(timeout=20)[0]
+        files = [path.name for path in self.folder.iterdir()]
+        ask = ["pgrep", "-f", self.folder]
+        running = subprocess.run(ask, capture_output=True, text=True).stdout.split()
+        return (self.program.returncode, files, running), said
+
+
+@pytest.fixture
+def slow(job, programs, tmp_path):
+    """There is a copy. Two short moments of what comes next take longer from now on:
+    everything is restored, and it clears up."""
+    assert job.run() == 0
+    restored, clearing = tmp_path / "restored", tmp_path / "clearing"
+    ask = '[ "$1" = --version ] && exec "$real" "$@"; '
+    programs("pg_restore", f'{ask}"$real" "$@"; touch "{restored}"; sleep 1')
+    stop = f'[[ "$*" == *stop* ]] && touch "{clearing}" && sleep 0.5; '
+    programs("pg_ctl", f'{stop}exec "$real" "$@"')
+    return {"restored": restored.exists, "clearing": clearing.exists}
+
+
+@pytest.mark.parametrize("ends", (signal.SIGHUP, signal.SIGINT, signal.SIGTERM))
+@pytest.mark.parametrize("moments", (("restored", "clearing", 0.2), ("clearing", 0.2)))
+def test_a_drill_that_is_interrupted(job, slow, keyfile, ends, moments):
+    """The window is closed, or Ctrl-C, pressed again and again. By then the drill has
+    restored everybody's data: neither that nor its server may stay on the Mac."""
+    drill = InTerminal(job, "drill", "--key", keyfile)
+    for moment in moments:
+        drill.wait(slow.get(moment, moment))
+        drill.stop(ends)
+    left, said = drill.left()
+    assert left == (1, [], []), said
+    assert "Stopped. Everything it restored is deleted again.\n" in said
+
+
+def test_a_drill_that_is_interrupted_at_any_moment(job, keyfile):
+    def begun():
+        drill = InTerminal(job, "drill", "--key", keyfile)
+        drill.wait(drill.at_work)
+        return time.monotonic(), drill
+
+    assert job.run() == 0
+    began, drill = begun()
+    left, said = drill.left()
+    assert left == (0, [], []), said
+    work, during = time.monotonic() - began, 0
+    for i in range(12):
+        _, drill = begun()
+        drill.wait(work * i / 12)
+        drill.stop((signal.SIGHUP, signal.SIGINT)[i % 2])
+        (_, *left), said = drill.left()
+        assert left == [[], []], (i, said)
+        during += "Stopped. Everything it restored is deleted again." in said
+    # On a busy computer a late one may find it done, and that proves nothing
+    assert during >= 4
+
+
+def test_the_start_of_its_server_is_not_cut_short(job, programs, tmp_path, keyfile):
+    """Killed while it begins, it would keep one of the 32 places a Mac has."""
+    assert job.run() == 0
+    begins, done = tmp_path / "begins", tmp_path / "done"
+    programs("initdb", f'touch "{begins}"; sleep 0.5; "$real" "$@" && touch "{done}"')
+    drill = InTerminal(job, "drill", "--key", keyfile)
+    drill.wait(begins.exists)
+    drill.stop(signal.SIGINT)
+    left, said = drill.left()
+    assert (left, done.exists()) == ((1, [], []), True), said
+
+
+def test_a_folder_that_does_not_go(monkeypatch):
+    """A program that was just stopped may still be writing into it. So it is tried
+    again, and what stays is said: it may hold everybody's data."""
+    tries = []
+    monkeypatch.setattr("copies.time.sleep", lambda _: None)
+    monkeypatch.setattr("copies.shutil.rmtree", lambda *_, **__: tries.append(1))
+    with pytest.raises(copies.Refused, match="could not delete /.*people's data"):
+        with copies.room() as folder:
+            (folder / "copy").write_text("made up")
+    assert folder.exists() and len(tries) == 5
+    monkeypatch.undo()
+    copies.clear(folder)
+    assert not folder.exists() and folder not in copies.ROOMS
+
+
+def test_a_restore_that_is_interrupted(job, slow, keyfile, empty):
+    tool = InTerminal(job, "restore", "--key", keyfile, TARGET_URL=empty)
+    tool.wait(slow["restored"])
+    tool.stop(signal.SIGINT)
+    left, said = tool.left()
+    assert left == (1, [], []), said
+    assert "TARGET_URL may hold a part of the copy. Next time an empty one.\n" in said
 
 
 def test_the_list(job, tool, monkeypatch):

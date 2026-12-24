@@ -25,8 +25,8 @@ from __future__ import annotations
 
 import argparse
 import os
+import signal
 import sys
-import tempfile
 from datetime import datetime, timezone
 from pathlib import Path
 
@@ -34,13 +34,17 @@ from pyrage import IdentityError, x25519
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from copies import (  # noqa: E402
+    ENDINGS,
+    ROOMS,
     Refused,
     Store,
+    clear,
     contents,
     empty_server,
     major,
     reason,
     restore,
+    room,
     setting,
     sha256,
 )
@@ -94,8 +98,8 @@ def bring(store: Store, copy, key, url: str) -> None:
             f"the copy is of PostgreSQL {facts['server']}, the programs here are"
             f" {major('pg_restore')}"
         )
-    with tempfile.TemporaryDirectory(prefix="mita-") as folder:
-        file = Path(folder, "copy")
+    with room() as folder:
+        file = folder / "copy"
         store.get(copy.name, file)
         if facts and sha256(file) != facts["sha256"]:
             raise Refused("this is not the file that was tested")
@@ -114,6 +118,24 @@ def bring(store: Store, copy, key, url: str) -> None:
         raise Refused("the numbers are not those of the day it was tested")
     else:
         print("The same numbers as on the day it was made and tested.")
+
+
+STOPPED = {
+    "drill": " Everything it restored is deleted again.",
+    "restore": " TARGET_URL may hold a part of the copy. Next time an empty one.",
+}
+stopped = False
+
+
+def tidy_up_first(*_) -> None:
+    """The window is closed, or Ctrl-C. Left alone, a drill ends at once and leaves
+    everybody's data on the disk, with its server running. A second signal must not
+    stop the tidying up, nor the programs that do it: they inherit this."""
+    global stopped
+    stopped = True
+    for ending in ENDINGS:
+        signal.signal(ending, signal.SIG_IGN)
+    raise SystemExit(1)
 
 
 def main() -> int:
@@ -146,10 +168,18 @@ def main() -> int:
             " then the new DATABASE_URL of the service and of the backup job."
         )
         return 0
-    except Exception as error:
-        print(f"Stopped: {reason(error)}.", file=sys.stderr)
+    except (Exception, SystemExit) as error:
+        if stopped:
+            # It may have come while a folder was being cleared. Nothing stops this
+            for folder in [*ROOMS]:
+                clear(folder)
+            print(f"Stopped.{STOPPED.get(options.what, '')}", file=sys.stderr)
+        else:
+            print(f"Stopped: {reason(error)}.", file=sys.stderr)
         return 1
 
 
 if __name__ == "__main__":
+    for ending in ENDINGS:
+        signal.signal(ending, tidy_up_first)
     sys.exit(main())

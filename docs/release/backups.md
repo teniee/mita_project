@@ -1,7 +1,7 @@
 # The daily copy of the database
 
-**Written, and tested on a Mac with made-up people. At Railway nothing of it exists
-yet:** every step of "Switching it on" waits for the owner's yes.
+**Written, and tested on a Mac and on GitHub with made-up people. At Railway nothing
+of it exists yet:** every step of "Switching it on" waits for the owner's yes.
 
 MITA stays on Railway's Hobby plan (the owner, 2026-12-24), and Hobby makes no
 daily backups. So MITA makes its own. A small program starts once a day, copies the
@@ -53,7 +53,7 @@ stopped working for a week.
 | A database user who can read everything and change nothing | `scripts/backup/backup_role.sql` |
 | Its image, with PostgreSQL 18, and Railway's settings | `deploy/backup/` |
 | Its packages, apart from MITA's | `requirements-backup.lock` |
-| 72 tests and the build of the image | `tests_backup/`, `.github/workflows/backup-job.yml` |
+| 82 tests and the build of the image | `tests_backup/`, `.github/workflows/backup-job.yml` |
 
 **Four older scripts make copies too and must not be used:**
 `scripts/backup_database.py`, `scripts/production_backup.py`, `scripts/pg_backup.sh`
@@ -183,6 +183,11 @@ Part of [the plan for the new project](production-own-project.md), after its ste
 this proves that the owner's key still opens the copies. Claude can remind, but not
 do it.
 
+**For a minute the drill has everybody's data on the Mac,** in a folder only the owner
+can open. It deletes it at the end, and also after Ctrl-C or a closed window: give it a
+second. Only if the Mac itself goes off in that minute, something stays: delete the
+folders whose name begins with `mita-` in `$TMPDIR`.
+
 ## When it is needed
 
 Before anything else: **pause writing** ([recovery.md](recovery.md), section 6), and
@@ -280,16 +285,16 @@ encrypted file.
 
 ## What was tested
 
-On 2026-12-24, on a Mac and [on GitHub](https://github.com/teniee/mita_project/actions/runs/51662480057),
+On 2026-12-24 and 25, on a Mac and [on GitHub](https://github.com/teniee/mita_project/actions/runs/51662480057),
 with 120 made-up people in MITA's real tables, and a bucket and a monitor that live
 only for the test. **No real data, no connection to Railway.**
 
 | | Result |
 |---|---|
-| All tests | 72 of 72 with PostgreSQL 18.7 on GitHub, and with 15.18 and 17.12 on the Mac |
+| All tests | 82 of 82 with PostgreSQL 15.18 and 17.12 on the Mac. With 18 on GitHub, again after every change of the program: [the runs](https://github.com/teniee/mita_project/actions/workflows/backup-job.yml) |
 | The image | Built on GitHub. Started the way Railway starts it, it made a good copy of a PostgreSQL 18 |
 | The program `age` itself | Opened a copy on GitHub, and `pg_restore` of PostgreSQL 18 brought it back: [the two commands](#by-hand) that need nothing of ours |
-| Errors planted on purpose in the program, one at a time | 44 of 44 are noticed by the tests |
+| Errors planted on purpose in the program, one at a time | 51 of 51 are noticed by the tests |
 | Good days | In 60 days in a row there are never more than 29 copies |
 | People write during the copy | Six at the same time, over and over: expenses, corrections, deletions, new and deleted accounts, over 500 changes in one run. The copy is identical to its moment, the database is another one by then, and nothing is in the copy by half. A copy of a moment 0.3 seconds later is refused, and so is one wrong cent |
 | Bad days | The database away or full, a wrong password, a missing right, another database, a table held by a migration, a full disk, the bucket away or gone, a dump that stops half-way, a program that hangs, a monitor that is away. Each time an error, the right sentence, and the older copies untouched |
@@ -297,6 +302,7 @@ only for the test. **No real data, no connection to Railway.**
 | A damaged copy | Cut or changed by one bit at seven places: refused each time |
 | Nothing private outside | After every test the log and the words to the monitor were searched for addresses, names, amounts, keys and passwords: none |
 | The way back | With the owner's key into an empty database: identical, row by row. With another key, over a full database or with older programs: refused |
+| A drill that is interrupted | At 40 moments, and by several signals one after the other: nothing that it restored stays on the disk, and none of its programs runs on. Before 2026-12-25 both stayed when the window was closed |
 | The mails | With the program healthchecks.io itself runs (version 5.1, its source is open) on this Mac: a mail for a failed day, one when all was well again, one when a day stayed silent |
 | Our copies and the format | The JavaScript version by the author of age opens them. Another key does not |
 | A larger database | 825 MB, 1,000 people with half a year: 75 seconds, a copy of 129 MB ([the cost](hosting-cost.md)). Then the comparison was made lighter: 644 MB with 2.5 million rows took 70 seconds before and 53 after, and the live database wrote 220 MB of temporary files before and none after |

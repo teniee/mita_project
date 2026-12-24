@@ -2368,8 +2368,8 @@ Rules:
     (`docs/release/data-retention.md`).
   - **So MITA copies the database itself, once a day** (added 2026-12-24;
     `docs/release/backups.md`, code in `scripts/backup/` and `deploy/backup/`).
-    Written and tested on a Mac; at Railway nothing of it exists, and each step
-    waits for the owner's yes. Rules:
+    Written, tested on a Mac and on GitHub; at Railway nothing of it exists, and
+    each step waits for the owner's yes. Rules:
     - **A copy counts only when it was fetched back, decrypted, restored and
       compared with the database, all in the same run.** Then it gets its mark,
       `<name>.ok`. The way back takes marked copies only.
@@ -2392,6 +2392,18 @@ Rules:
       stand in the conversation. The daily test uses a key that lives as long as
       the run, so only the owner's drill proves that the owner's key works. The mark
       names the ends of the public keys, and the owner gets one mail when they change.
+    - **What a drill restores is everybody's data on the owner's Mac** (added
+      2026-12-25). It stands in a `copies.room()` and nowhere else, and a room is
+      cleared after Ctrl-C and a closed window too: a signal ends Python without its
+      `finally`, so a `TemporaryDirectory` would stay, and the server in it would run
+      on. Its tests stop the drill at chosen and at twelve other moments
+      (`test_a_drill_that_is_interrupted`). In these tests `time.sleep` is switched
+      off: wait with `InTerminal.wait`, or a moment is over before it began.
+    - **Never kill a PostgreSQL that is just starting** (`copies.undisturbed()`). It
+      keeps its shared memory, a Mac has 32 places (`ipcs -m`), and when they are
+      used up `initdb` says "No space left on device" with half of the disk free, and
+      the owner's own PostgreSQL would not start again. After tests that stop servers
+      count the places; remove (`ipcrm -m`) only what you made and nobody uses.
     - **A second place outside Railway is a proposal** (Cloudflare R2). Connect
       nothing before the lawyer's answer and the owner's yes.
     - The job has a set of packages, an image and tests of its own. Tests:
