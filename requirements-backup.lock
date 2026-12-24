@@ -1,0 +1,11 @@
+# Exact versions of every package of the backup job, made from
+# requirements-backup.txt in a clean virtualenv on 2026-12-24.
+boto3==1.44.23
+botocore==1.44.23
+jmespath==1.1.0
+psycopg2-binary==2.9.13
+pyrage==1.4.0
+python-dateutil==2.9.0.post0
+s3transfer==0.19.5
+six==1.17.0
+urllib3==2.8.1

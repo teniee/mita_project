@@ -1,0 +1,9 @@
+# Tests and checks of the daily backup job
+-r requirements-backup.lock
+
+moto[s3,server]==5.2.6
+pytest==8.3.3
+black==24.10.0
+isort==5.13.2
+ruff==0.7.4
+bandit==1.8.0

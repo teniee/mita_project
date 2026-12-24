@@ -106,6 +106,18 @@ class Database:
             cur.execute(query)
             yield from cur
 
+    def checksum(self, table: str) -> tuple:
+        """(rows, two sums over the digests of all of them). In no order, so the
+        server has nothing to sort, and no row leaves it."""
+        if table not in self.columns:
+            return ("no",)
+        query = sql.SQL(
+            "SELECT count(*), sum(('x' || left(d, 16))::bit(64)::bigint),"
+            " sum(('x' || right(d, 16))::bit(64)::bigint)"
+            " FROM (SELECT md5(ROW({all})::text) AS d FROM {table}) AS digests"
+        ).format(all=names(list(self.columns[table])), table=named(table))
+        return self.rows(query)[0]
+
     def total(self, table: str, column: str):
         return self.rows(
             sql.SQL("SELECT coalesce(sum({c}), 0) FROM {t}").format(
@@ -202,6 +214,22 @@ def compare(first: Database, second: Database):
             line += f"; sum of {column} {x}" + ("" if x == y else f" and {y}")
         report.append(line)
     return report, found
+
+
+def unequal(first: Database, second: Database) -> list:
+    """The tables that are not the same. compare() also finds the rows, but it
+    sorts each table on both servers, and a sort of a large one needs room on the
+    disk. The live database may have none to spare."""
+    lines = []
+    for table in sorted(set(first.columns) | set(second.columns)):
+        here, there = first.checksum(table), second.checksum(table)
+        if here == there:
+            continue
+        if here[0] == there[0]:
+            lines.append(f"{table}: {here[0]} rows in both, but not the same")
+        else:
+            lines.append(f"{table}: {here[0]} rows and {there[0]}")
+    return lines
 
 
 def structure(first: Database, second: Database) -> list:
