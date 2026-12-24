@@ -59,15 +59,15 @@ Found on 2026-12-23 in 2.13.1
   and what is missing is said to the cent).
 
 No database step. **On staging since 2026-12-24 06:36 UTC**
-([record](../chatgpt-app/staging.md)); looked at again at 11:18 UTC: the same
+([record](../chatgpt-app/staging.md)); looked at again at 22:10 UTC: the same
 build. The one made-up account left from the checks is deleted. The owner refreshed
 the tools in ChatGPT the same day and looked at the calendar there. **The check is
 not finished:** there are remarks.
 
-**The rehearsal does not start by itself on this change.** Its workflow looks
-only at migrations, packages and the release's own scripts, and 2.13.2 touches
-none of them. The same script was run on this Mac instead, against PostgreSQL
-17.12 of its own; the result is in #294.
+**The rehearsal does not start by itself on a change like this.** Its workflow looks
+only at migrations, packages and the release's own scripts, and 2.13.2 touches none
+of them, so the same script was run on a Mac. The daily copy did touch one of the
+scripts, and with it GitHub rehearsed 2.13.2 as well, on 2026-12-24: 107 of 107.
 
 ## What was tested
 
@@ -105,15 +105,15 @@ them has to be merged for the launch:** the new project runs one fixed commit of
 #294, the way staging does. #293 and the merge of #294 into `main` belong to the
 app's production, on the day it comes back. #291 stands alone.
 
-**Three older ones are open, are not drafts and go to `main`: #254, #287 and
-#288.** One click on "Merge" would deploy production; #287 and #288 would also
-change its database without the way back. Close all three, nothing is lost: #287
-and #288 are inside #294, and #254 is the old redesign of the website, which
-#291 replaces. The branches stay.
+**Three older ones were closed on 2026-12-23, not merged: #254, #287 and #288.**
+Leave them closed. They go to `main`, so a merge would deploy production, and #287
+and #288 would also change its database without the way back. Nothing is lost: #287
+and #288 are inside #294, and #254 is the old redesign of the website, which #291
+replaces. Their branches stay, #289 is built on one of them.
 
 | PR | Branch | What |
 |---|---|---|
-| #288 → #289 | `feat/chatgpt-auth-ui`, `feat/chatgpt-release-2.12` | The ChatGPT app up to 2.13.1 |
+| #289, with the closed #288 in it | `feat/chatgpt-auth-ui`, `feat/chatgpt-release-2.12` | The ChatGPT app up to 2.13.1 |
 | #290 | `feat/backend-dependency-security` | The app server's libraries: 146 known weaknesses before, 1 after |
 | #292 | `feat/launch-privacy-fixes` | Three privacy defects, and requests about one's own data answered |
 | **#294** | `feat/launch-readiness` | **The release**: the documents here, the scripts that prove them, the review material |

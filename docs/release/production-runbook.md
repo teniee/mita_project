@@ -43,7 +43,7 @@ time. All of it was rehearsed: [recovery.md](recovery.md), "What was rehearsed".
       green on it. A push that changes only documents starts neither: then
       they are green on the last commit before it that changed anything else,
       and `git diff --stat <that commit> <head>` lists only `docs/` and `.md`.
-      **Owner:** close #254, #287 and #288. They are open, are not drafts, and
+      #254, #287 and #288 are still closed, as they have been since 2026-12-23:
       merging any of them would deploy production past this checklist.
       **STOP** if anything is red, or code was changed after the green run.
 - [ ] **2. Staging runs it** and the owner has accepted it in the real ChatGPT
