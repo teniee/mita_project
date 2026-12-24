@@ -259,6 +259,8 @@ The given order holds, with three corrections:
   with the corrected text and a working support address.
 
 ### 5. Age requirement: ToS 18+ vs OpenAI's 13–17 rule
+> Decided by the owner on 2026-12-24: from 13. `../release/age-13-plus.md`.
+
 * **A — done:** the facts.
   * OpenAI plugin guidelines: "Plugins must be suitable for general
     audiences, including users aged 13–17." "Plugins may not explicitly

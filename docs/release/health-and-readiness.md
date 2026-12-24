@@ -1,7 +1,11 @@
 # Is the service ready? A proposal for the health checks
 
-For the owner's decision, 2026-12-23. **Nothing of it is built.** No setting in
-Railway was changed or looked at.
+**Postponed by the owner on 2026-12-24.** It is about the server of the mobile
+app, which is paused. The ChatGPT service already answers 503 while its database
+is away. This page waits for the day the app's server is switched on again.
+
+The proposal is of 2026-12-23. **Nothing of it is built.** No setting in Railway
+was changed or looked at.
 
 ## What happens today
 

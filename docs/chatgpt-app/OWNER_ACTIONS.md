@@ -176,9 +176,10 @@ draft says so.
 
 ## Step 5 — Age requirement
 
-**O-9c Decide** between 13+, keeping 18+ and submitting anyway, or keeping 18+
-and waiting for OpenAI's 18+ category: `../release/age-13-plus.md`. Nothing in
-the app enforces an age today.
+**O-9c Decided on 2026-12-24:** from 13, or the higher minimum age of a country;
+under 18 with a parent's or guardian's permission. A lawyer's look and the page
+for a new account are left: `../release/age-13-plus.md`. Nothing in the app
+enforces an age today.
 
 ## Step 6 — Production MCP service (after Step 7)
 

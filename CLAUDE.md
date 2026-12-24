@@ -2240,12 +2240,10 @@ Rules:
 - **2.13.1 (the owner's second brief of 2026-12-22, no migration;
   `docs/chatgpt-app/release-2.13.1/`).** Release candidate `3ba8ffe3` (CI run
   51031502212 green; on staging from 2026-12-22 11:10 UTC, deployment
-  `2daaf446`). What is released is `21a5a7eb`, the tested code of PR #294: the
-  same version with the new libraries, the privacy fixes and the category
-  correction (CI run 51243957727 green; on staging since 2026-12-23 08:03 UTC,
-  deployment `82558f64`, every check from outside passed, the 23 existing
-  accounts the same row by row; the owner's check in the real ChatGPT is
-  open). Rules:
+  `2daaf446`). Then `21a5a7eb`, the same version with the new libraries, the
+  privacy fixes and the category correction (CI run 51243957727 green; on
+  staging from 2026-12-23 08:03 UTC until 2.13.2 replaced it, deployment
+  `82558f64`; it is the way back, the schema is the same). Rules:
   - **The US state can be forgotten alone (P-1b).**
     `update_financial_profile(forget_us_state=true)`, only when the user asks
     for it; `false` or nothing changes nothing; with a state in the same call
@@ -2294,9 +2292,19 @@ Rules:
     slip one into another change.
 - **2.13.2: nothing the user described leaves the budget without a word (the
   owner's brief of 2026-12-23, no migration;
-  `docs/chatgpt-app/release-2.13.2/`).** In draft PR #294, on top of the tested
-  code of `21a5a7eb`; the owner allowed the push for CI only. Staging still runs
-  2.13.1 with these defects. Results: section 7 there. Rules:
+  `docs/chatgpt-app/release-2.13.2/`).** What is meant to be released: commit
+  `8e9b00cf`, draft PR #294, CI run 51457214624 green. **On staging since
+  2026-12-24 06:36 UTC** (deployment `9b7ef541`, no migration, every check from
+  outside passed, the 23 existing accounts the same row by row:
+  `docs/chatgpt-app/staging.md`). Open: a Refresh in ChatGPT and the owner's
+  check there. The owner's decisions of the same day: only MITA in ChatGPT
+  launches, the mobile app is paused and its server stays off, its `/ready`
+  check is postponed; people can use MITA from 13, or the higher minimum age of
+  their country, under 18 with a parent's or guardian's permission
+  (`docs/release/age-13-plus.md`). **The page for a new account links neither the
+  terms nor the privacy policy**; two documents claimed it did until then. The
+  change is on `feat/sign-up-terms`, not published. Never write that a page shows
+  something without looking at the page. Rules:
   - **Evidence reaches every MITA line** (`budget_logic`, `ENGINE_BUCKETS`).
     Until 2.13.1 only a line that already had a share took it, so an amount
     for coffee or flights (`LINES_WITHOUT_SHARE`) was lost on every schedule

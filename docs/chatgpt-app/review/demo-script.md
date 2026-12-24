@@ -32,8 +32,9 @@ How to record:
 2. **Connect and create an account (45 s).**
    * Open MITA Finance in ChatGPT's plugin directory and connect it.
    * On MITA's page, show the permissions; "MITA cannot move money, make
-     payments or connect to your bank"; the privacy policy and terms links;
-     the usage-statistics box (unticked).
+     payments or connect to your bank"; the usage-statistics box (unticked).
+     (The page has no links to the terms and the privacy policy yet. Once the
+     change of `../../release/age-13-plus.md` is live, show them here too.)
    * **Create an account** with a fictional e-mail, then return to ChatGPT.
 3. **Setup, one topic at a time (60 s).** Starter prompt: "Build my monthly
    budget."

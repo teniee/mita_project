@@ -11,6 +11,11 @@ the time and what you saw, and open [recovery.md](recovery.md) at "Where am I?".
 `"database": "connected"`. `"status": "degraded"` alone is no reason to stop: it
 says so whenever Sentry or Firebase is not set up.
 
+**Since 2026-12-24 only MITA in ChatGPT launches; the mobile app is paused.** This
+checklist still updates the app's production first (steps 3 to 20). Whether that
+is needed at all is question 19 of the [questionnaire](owner-questionnaire.md).
+Do not start before it is answered.
+
 ## What goes out, and in which order
 
 | Step | What | Database | If it goes wrong |
@@ -44,12 +49,9 @@ time. All of it was rehearsed: [recovery.md](recovery.md), "What was rehearsed".
       (`../chatgpt-app/release-2.13.1/owner-steps.md` §1).
       `python scripts/mcp/build_fingerprint.py --base-url <staging>
       --expect-commit <sha>` says MATCH.
-      **Not the final build yet:** 2.13.2 corrects errors in the money
-      ([README.md](README.md)). It has to run on staging before the owner's
-      check.
-      (2026-12-23: staging runs `21a5a7eb` since 08:03 UTC, MATCH, and every
-      check from outside passed: `../chatgpt-app/staging.md`. The owner's
-      acceptance is what is missing.)
+      (2026-12-24: staging runs `8e9b00cf`, MITA 2.13.2, since 06:36 UTC,
+      MATCH, and every check from outside passed: `../chatgpt-app/staging.md`.
+      The owner's acceptance is what is missing.)
       **STOP** if a step of the acceptance failed or was BLOCKED.
 - [ ] **3. Look at production again**, reading only, and compare:
 
@@ -240,51 +242,34 @@ Choose a quiet hour. Allow two hours for B and C.
 
 ## F. Step 4: the website
 
-The owner decided on 2026-12-23: Cloudflare Pages, with the domain's DNS in
-Cloudflare. What is said here about Cloudflare was read in its documentation
-that day and not tried.
+The owner decided on 2026-12-23: Cloudflare Pages, built from this repository,
+with the domain's DNS in Cloudflare. What is said here about Cloudflare was read
+in its documentation and not tried. **Every click is in `CLAUDE.md` of
+`website-launch-pages`, "Publishing": where the two differ, that page is newer.**
 
-- [ ] **25. It is complete, approved and fits Cloudflare Pages.** On
-      `website-launch-pages`:
-
-      * **Not done yet, a small change.** The pages were made
-        for a server that reads `.htaccess`. Cloudflare Pages reads
-        [`_redirects`](https://developers.cloudflare.com/pages/configuration/redirects/)
-        and [`_headers`](https://developers.cloudflare.com/pages/configuration/headers/)
-        from the same folder instead, and
-        [serves](https://developers.cloudflare.com/pages/configuration/serving-pages/)
-        `privacy/index.html` at `/privacy/`, with a slash, but `privacy.html`
-        at `/privacy`. So the three pages become `privacy.html`, `terms.html`
-        and `support.html`, the old addresses and the security headers move to
-        those two files, and the browser checks run again. The policy also has
-        to name Cloudflare and IONOS.
-      * `python build.py --release` succeeds. It refuses while a fact, the
-        lawyer's approval or the check of a mailbox is missing.
-- [ ] **26. Owner: publish `public/`**, all of it and nothing else.
-
-      * Cloudflare → Workers & Pages → Create application → Get started → Drag
-        and drop your files. Look at it at its `pages.dev` address first. The
-        waitlist form does not work there: the API accepts it only from
-        `mitafinance.com`.
-      * Write down the present records of `mitafinance.com` and `www`: they
-        are the way back. Then add `mitafinance.com` to the project as its
-        custom domain; Cloudflare enters the new record itself. `www` leads
-        there with [a Bulk Redirect](https://developers.cloudflare.com/pages/how-to/www-redirect/).
-        **Leave the records for mail (MX, TXT) alone.**
-      * **Do not connect the GitHub repository while pages are drafts.** By
-        default Cloudflare then publishes every commit of every branch at an
-        address anybody can open
-        ([previews](https://developers.cloudflare.com/pages/configuration/preview-deployments/)),
-        the drafts of the policy and the terms among them. If you connect it
-        later: production branch `website`, never `main`, and Settings → Build
-        → Branch control → Preview branch: None. That is a new project; one
-        made by hand cannot be connected.
+- [ ] **25. It is complete and approved.** The pages fit Cloudflare Pages
+      since 2026-12-23 (`privacy.html`, `_headers`, `_redirects`), and since
+      2026-12-24 there is no waitlist form: the site calls no server at all.
+      `python3 build.py --release` succeeds. It refuses while one of its 11 open
+      points is left, the lawyer's approval among them.
+- [ ] **26. Owner: publish it.** In this order: the approved version is merged
+      into `website`, never `main`; Cloudflare → Workers & Pages → Create
+      application → Import an existing Git repository, production branch
+      `website`, build command `python3 build.py --release`, output `public`;
+      directly afterwards Settings → Build → Branch control → Preview branch →
+      **None**. By default Pages publishes every commit of every branch at an
+      address anybody can open
+      ([previews](https://developers.cloudflare.com/pages/configuration/preview-deployments/)),
+      so until that is saved nobody pushes anything.
+      Then the domain: write down the present record of `mitafinance.com`, it is
+      the way back; add the domain to the project; `www` leads there with
+      [a Bulk Redirect](https://developers.cloudflare.com/pages/how-to/www-redirect/).
+      **Leave the records for mail (MX, TXT) alone.**
 - [ ] **27. Check:** `https://mitafinance.com`, `/privacy`, `/terms`,
       `/support`, `/privacy-policy`, `/terms-of-service` open over **HTTPS**
       without a warning, each with its own page; `http://` and `www` lead
-      there; the waitlist form works (the API accepts it only from
-      `https://`); a mail to `support@` and one to `privacy@mitafinance.com`
-      still arrive and can be answered.
+      there; the demo works; a mail to `support@` and one to
+      `privacy@mitafinance.com` still arrive and can be answered.
       **STOP** if one fails: OpenAI's reviewers open every one of them.
 
 ## G. Step 5: the submission

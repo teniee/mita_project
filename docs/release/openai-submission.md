@@ -15,6 +15,9 @@ Everything on this page is ready except what is marked **Owner**.
 - [ ] `https://mitafinance.com`, `/privacy`, `/terms` and `/support` open over
       HTTPS and are final (steps 25–27). Reviewers read them, and they must
       name the same publisher as the submission.
+- [ ] MITA's page for a new account shows the terms and links the privacy
+      policy. **It does neither today.** The change is prepared, not published:
+      [the age rule](age-13-plus.md).
 - [x] The organisation is verified (the owner, 2026-12-23). One look is left:
       the verified name becomes the developer's name in the listing, so it has
       to be YAKOVLEV LTD, as in the policy and the terms:
@@ -136,7 +139,7 @@ sections 3, 4 and 6.
 | Location only roughly, from the system (6.4) | ChatGPT's hint is reduced to a country, offered as a question and never stored | – |
 | No payments, transfers or trades (5.2) | No tool does any of them; a negative case shows it | – |
 | Nothing digital sold, no plans or upgrades shown (5.1) | MITA in ChatGPT sells nothing and names no price or plan. What MITA will cost is not decided (the owner, 2026-12-23), so neither the listing nor the website promises that it is free | Keep it so |
-| Suitable for ages 13–17 (3.2) | The drafts say 18+ | **Owner:** [the 13+ option](age-13-plus.md) |
+| Suitable for ages 13–17 (3.2) | From 13, or the country's higher minimum age; under 18 with a parent's or guardian's permission (the owner, 2026-12-24). The website's drafts say so | The lawyer's yes, and the page for a new account: [the age rule](age-13-plus.md) |
 | A way to reach a person (2.2) | `/support` and its mailbox | The mailboxes work (the owner, 2026-12-23); the page itself is a draft |
 
 What MITA receives from ChatGPT, what it stores, and for how long:

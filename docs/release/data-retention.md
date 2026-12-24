@@ -1,11 +1,14 @@
 # How long MITA keeps what: proposals, and what does not delete itself yet
 
-For the owner and counsel. Checked against the code on 2026-12-23. A policy may
-only promise what really happens, so the last column matters: **"by hand"
-means nothing deletes it today.**
+For the owner and counsel. Checked against the code on 2026-12-23, the periods
+of the drafts entered on 2026-12-24. A policy may only promise what really
+happens, so the last column matters: **"by hand" means nothing deletes it
+today.**
 
 "The draft says" quotes `/privacy` of the website branch. A period in *italics*
-is a proposal, open in its `facts.json`.
+is a proposal, open in its `facts.json`. The periods for logs and backups are the
+owner's of 2026-12-24 and hold for MITA in ChatGPT, not for Cloudflare, OpenAI or
+the app's own server.
 
 ## MITA in ChatGPT and the website
 
@@ -21,17 +24,18 @@ is a proposal, open in its `facts.json`.
 | Counts linked to nobody | `analytics.events` | They stay | No limit: they are about nobody | – |
 | Records that stop a repeated request | `mcp_idempotency_keys` | 30 days, then until the next time you save something | 30 days | Partly: only when that person saves again |
 | Sign-in codes and tokens of ChatGPT, as one-way digests | `mcp_oauth_*` | Access ends after 30 days without use | Erase a week after they expire | **No.** The function exists (`purge_expired`) and nothing calls it |
-| Records of the ChatGPT service: time, tool, result, scrambled account code | Railway's log | *Up to 30 days* | the same | Yes, by Railway: 7 days on Hobby, 30 on Pro |
-| IP addresses and browsers | Railway's own request log | *Up to 30 days* | the same | Yes, by Railway |
-| Waitlist | `waitlist` | Until you ask, and at most *24 months after you join* | the same | On request (`answer_request.py waitlist`); otherwise **by hand** |
-| Mails to support and privacy | The mailbox | *2 years after the last message* | the same | **By hand**, or a rule in the mailbox |
-| Backups | Railway | *Up to 30 days* | Daily and weekly on, **monthly off** | Yes, by Railway: daily ones after 6 days, weekly after 27, monthly after 89 |
+| Records of the ChatGPT service: time, tool, result, scrambled account code | Railway's log | Up to 7 days | the same. On Railway's Pro plan it would be 30: the plan stays Hobby, or the policy changes first | Yes, by Railway: 7 days on Hobby, 30 on Pro |
+| IP addresses and browsers | Railway's own request log | Up to 7 days | the same | Yes, by Railway |
+| Waitlist of the earlier website | `waitlist`, in the app's production | The new website has none. Whether anybody ever joined is *open* | Delete what is there, then the policy needs no word about it | On request (`answer_request.py waitlist`); otherwise **by hand** |
+| Mails to support and privacy | The mailbox at IONOS | *Up to 12 months after the last message* | the same | **By hand**, once a month. IONOS's [filter rules](https://www.ionos.co.uk/help/index.php?id=19651) act when a mail arrives, not on its age |
+| Backups | Railway | Up to 30 days from creation | Daily and weekly on, **monthly off**, a copy made by hand deleted within 30 days | Yes, by Railway: daily ones after 6 days, weekly after 27, monthly after 89 |
 | The backup of the release day | Two encrypted copies outside Railway | – | 7 days | **By hand**, in the [checklist](production-runbook.md) |
 
 ## The app's own server, the API
 
-It serves the mobile app, which is not public yet, and the website's waitlist
-form, which is.
+It serves the mobile app, which is paused, and stays switched off for the launch
+of MITA in ChatGPT. The new website does not call it. The periods in this table
+are proposals for the day it comes back.
 
 | What | Where | The draft says | Proposed | Deleted by itself today? |
 |---|---|---|---|---|
