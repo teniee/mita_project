@@ -13,7 +13,7 @@ month the income does not cover.
 | Tools | The same 30. New: `described_not_budgeted` and `amount_is` in the preview, the kind `unplanned` in the calendar, MITA's Coffee and Flights in `budget_line`, `income_shortfall` in every answer about money, an income of 0 |
 | Checks | Section 7 |
 | Staging | **Since 2026-12-24 06:36 UTC**, with the owner's word, and checked: [record](../staging.md) |
-| The real ChatGPT | Not checked yet. It needs a Refresh first (section 9) |
+| The real ChatGPT | **Begun on 2026-12-24, not finished:** tools refreshed, calendar looked at, remarks found (section 9) |
 
 ## 1. A described expense disappeared
 
@@ -421,8 +421,9 @@ folder is read (`app/tests/test_project_tests_only.py`).
 1. **Done on 2026-12-24:** staging runs this version, before it opens January.
    December and earlier months keep their rows. A month that is open is not
    counted again.
-2. **The owner:** a Refresh in ChatGPT, then the check in the real ChatGPT
-   (`../release-2.13.1/owner-steps.md` §1) with five sentences more: "I buy a $5
+2. **The owner:** the Refresh in ChatGPT is done (2026-12-24), the calendar was
+   looked at, and there are remarks. **Not finished, so not accepted:** the check in
+   the real ChatGPT (`../release-2.13.1/owner-steps.md` §1) with five sentences more: "I buy a $5
    coffee every working day" before the budget is made, "I paid $60 for a flat
    tire" after it is saved, "What will January look like?", "I spend $200 a
    month on fuel", and at the very end "My income is $1,000 now": MITA has to say

@@ -24,11 +24,11 @@ Cloudflare, OpenAI or the app's own server.
 | Counts linked to nobody | `analytics.events` | They stay | No limit: they are about nobody | – |
 | Records that stop a repeated request | `mcp_idempotency_keys` | 30 days, then until the next time you save something | 30 days | Partly: only when that person saves again |
 | Sign-in codes and tokens of ChatGPT, as one-way digests | `mcp_oauth_*` | Access ends after 30 days without use | Erase a week after they expire | **No.** The function exists (`purge_expired`) and nothing calls it |
-| Records of the ChatGPT service: time, tool, result, scrambled account code | Railway's log | Up to 7 days | the same on Hobby. **On Pro it is 30 days, and the policy has to say so:** question 20 of the [questionnaire](owner-questionnaire.md) | Yes, by Railway: 7 days on Hobby, 30 on Pro |
+| Records of the ChatGPT service: time, tool, result, scrambled account code | Railway's log | Up to 7 days | **7 days: MITA stays on Hobby** (the owner, 2026-12-24) | Yes, by Railway |
 | IP addresses and browsers | Railway's own request log | Up to 7 days | the same | Yes, by Railway |
-| Waitlist of the earlier website | `waitlist`, in the app's production | The new website has none. Whether anybody ever joined is *open* | **Not touched for now** (the owner, 2026-12-24); deleting it is agreed separately. Then the policy needs no word about it | On request (`answer_request.py waitlist`); otherwise **by hand** |
+| Waitlist of the earlier website | `waitlist`, in the app's production | Nothing: the waitlist is given up for good (the owner, 2026-12-24), and the new website has none | **Deleted before the website is published,** with the copies of the old databases, by a plan of the owner's. So the policy needs no word about it. Nothing is deleted yet | **By hand**, once |
 | Mails to support and privacy | The mailbox at IONOS | Up to 12 months after the last message (the owner, 2026-12-24) | the same | **By hand**, on the 15th of every month, for the first time on November 15, 2027: [how](support-mail.md). IONOS's [filter rules](https://www.ionos.co.uk/help/index.php?id=19651) act when a mail arrives, not on its age |
-| Backups | Railway | Up to 30 days from creation | **Pro:** daily and weekly on, **monthly off**; a copy made by hand deleted within 30 days. **Hobby:** Railway offers no schedule, so the copy job of [the plan](production-own-project.md), each copy deleted after 29 days | Pro: yes, by Railway: daily ones after 6 days, weekly after 27, monthly after 89. Hobby: only the copy Railway makes itself before a security update, after 30 days |
+| Backups | A private bucket at Railway, encrypted with a key that only the owner has | Up to 30 days from creation | **[One copy a day](backups.md), deleted after 29 days.** Written and tested, not switched on yet | Yes, twice: by the program every day, and by the bucket's own rule. Should Railway make a copy itself before a security update of PostgreSQL, as it did on staging, that one goes after 30 days |
 | The backup of the release day | Two encrypted copies outside Railway | – | 7 days. Only with the app's production: the new one starts empty | **By hand**, in the [older checklist](production-runbook.md) |
 
 ## The app's own server, the API
@@ -65,14 +65,11 @@ the job below.
 
 **One small job, run once a day**, in the API's service: it deletes what is
 older than its period and logs only counts. It covers the security log,
-feedback, usage statistics, the waitlist, expired codes and tokens, old
-repeated-request records and expenses deleted long ago.
+feedback, usage statistics, expired codes and tokens, old repeated-request
+records and expenses deleted long ago.
 
-Until it runs, a published number has to be kept by hand:
-
-1. **Security log, 90 days:** a deployment of the API at least every 90 days.
-2. **Waitlist, 24 months:** true by itself until 24 months after the first
-   person joined.
+Until it runs, a published number has to be kept by hand. For the security log, 90
+days, that is a deployment of the API at least every 90 days.
 
 **Before the app launches:** receipt photos deleted after 90 days and with the
 account; amounts and mail addresses out of the API's console.
@@ -85,8 +82,8 @@ migration, and it can go out before the website does.
 
 Everything about the person in the database goes, at once or not at all, in
 every table that names them (`app/services/account_deletion.py`; tested). What
-stays: copies in backups until they expire; log lines at Railway until they
+stays: copies in backups until they expire (after a restore the deletions of the
+days between are repeated, [backups.md](backups.md)); log lines at Railway until they
 expire; the API's log files until its next deployment; counts linked to nobody;
-the mails themselves; receipt photos (see above); a place on the waitlist,
-which is removed on request with `scripts/mcp/answer_request.py waitlist`; and
-what ChatGPT showed, which the person deletes in ChatGPT.
+the mails themselves; receipt photos (see above); and what ChatGPT showed, which
+the person deletes in ChatGPT.

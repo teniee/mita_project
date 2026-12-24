@@ -1,18 +1,19 @@
 # Mita Finance — Project Guide for Claude
 
 ## What is this project
-Landing page + waitlist for **Mita Finance** — a daily budget redistribution app (iOS + Android, coming soon).
-The site is a **single-file** `index.html` — no framework, no build step, pure HTML/CSS/JS.
+The product: MITA in ChatGPT (`app/mcp/`), the server of the mobile app (`app/`) and
+the mobile app itself (`mobile_app/`), both paused. **Only MITA in ChatGPT is
+launched** (the owner, 2026-12-24). Where everything is: `docs/release/README.md`.
 
-## Live site
-https://mitafinance.com
+## The website is on another branch
+https://mitafinance.com is made on `website-launch-pages`, with a `CLAUDE.md` of its
+own, and is not published yet. `index.html` in this folder is the landing page of
+March 2026. Nothing publishes it, and nobody works on it.
 
-## Key file
-`F:/adata/MITA FINANCE/index.html` — the only file you edit for the website.
-
-## Backend API
-`https://mita-production-production.up.railway.app`
-- `POST /api/waitlist/join` — join waitlist, returns `{ effective_position, total_signups, referral_link, ref_code }`
+**There is no waitlist any more** (the owner, 2026-12-24, for good): no form, no
+invitations, no places in a queue, on no page. Never build on `app/api/waitlist/` or
+repair it; it goes when the app's server is worked on again. The addresses it once
+collected are deleted by the owner's plan, never without a yes on the day.
 
 ## Brand guidelines
 All brand files are in `F:/adata/MITA FINANCE/brand/` (26 PNG files).
@@ -52,51 +53,11 @@ All brand files are in `F:/adata/MITA FINANCE/brand/` (26 PNG files).
 > never a redraw. Inventory: `docs/brand/AUTH-UI-DESIGN.md`.
 
 ### Background
-The site is **LIGHT** — warm cream `#FFF8F0`. NOT dark. Glass cards use white `rgba(255,255,255,0.72)` with navy borders.
+**LIGHT:** warm cream. NOT dark. Glass cards use white `rgba(255,255,255,0.72)` with
+navy borders.
 
 ### Brand personality
 Confident but not loud. Structured. Calm. Forward-thinking. Never financial jargon or fear language.
-
-## Preserved JS IDs (never rename or remove)
-These IDs are wired to the waitlist API and phone engine:
-- Forms: `heroFormWrap`, `heroForm`, `heroBtn`, `heroSuccess`, `ctaFormWrap`, `ctaForm`, `ctaBtn`, `ctaSuccess`
-- Success data: `hPos`, `hTotal`, `hLink`, `cPos`, `cTotal`, `cLink`
-- Counters: `totalCount`
-- Phone mockup: `phBc`, `phCal`, `phPanel`
-- UI: `nav`, `confetti`, `cur`, `curRing`, `heroSocial`
-
-## Preserved JS globals
-- `window.mitaDay(d)` — show day detail in phone
-- `window.mitaBack()` — return to calendar in phone
-
-## Key features to never break
-1. **Waitlist API** — hero form + CTA form both POST to the backend
-2. **Referral system** — `?ref=CODE` URL param, referral link after signup
-3. **Confetti** — triggers on successful signup (`boom()`)
-4. **Interactive phone** — MITA Interactive Phone Engine IIFE at bottom of `<script>`; the calendar shows March 2026, days are clickable, shows budget redistribution detail
-5. **Custom cursor** — `.cur` + `.cur-ring`
-6. **Scroll reveal** — `.reveal` + IntersectionObserver
-
-## Figma integration
-- Figma capture script is already in the HTML: `<script src="https://mcp.figma.com/mcp/html-to-design/capture.js" async></script>`
-- To push to Figma: start `npx http-server . -p 8765 --cors -s`, then use `mcp__plugin_figma_figma__generate_figma_design`
-- Latest Figma file: https://www.figma.com/design/hGPeeY99LUn1Q2MSpmHBQu
-
-## Local dev server
-```bash
-cd "F:/adata/MITA FINANCE"
-npx http-server . -p 8765 --cors -s
-```
-Then open http://localhost:8765
-
-## Design decisions made
-- Hero accent gradient: Red → Teal (brand-approved)
-- CTA button: Navy background + Yellow text (Navy→Purple gradient)
-- Step numbers use `Space Mono` font
-- Stat numbers use `Space Mono` font
-- Feature icon backgrounds: solid brand color tints (not gradients)
-- Phone mockup exterior stays dark (phone frames are conventionally dark)
-- Dot grid on body uses navy dots `rgba(25,60,87,0.06)` instead of white dots
 
 ## Backend deployment (Railway) — verified 2026-08-23
 
@@ -2400,10 +2361,47 @@ Rules:
     merge into `main`. Its commands were run on a Mac against an empty database;
     change one, then run it from the text again. A tag for the release never
     begins with `v`: that starts an old workflow which builds the app's server.
-  - **Hobby offers no backups to switch on** and no way back to a minute; the only
-    copy is the one Railway makes before a security update of PostgreSQL. On Pro
-    logs stay 30 days, so the policy changes with the plan
+  - **It stays on Railway's Hobby plan** (the owner, 2026-12-24; Pro is not allowed
+    for now). Logs stay 7 days, a database ends at 5 GB, and there are no backups
+    to switch on. On Pro logs would stay 30 days: plan and policy change together
     (`docs/release/data-retention.md`).
+  - **So MITA copies the database itself, once a day** (added 2026-12-24;
+    `docs/release/backups.md`, code in `scripts/backup/` and `deploy/backup/`).
+    Written and tested on a Mac; at Railway nothing of it exists, and each step
+    waits for the owner's yes. Rules:
+    - **A copy counts only when it was fetched back, decrypted, restored and
+      compared with the database, all in the same run.** Then it gets its mark,
+      `<name>.ok`. The way back takes marked copies only.
+    - **Counting, copying and comparing use one moment of the database**, one
+      exported snapshot held until the end. So people may write meanwhile, and
+      "identical" is exact. Whatever is read of the live database for the comparison
+      is read through that same connection.
+    - **Nothing is sorted on the live database** (`compare_databases.unequal`, not
+      `compare`): a sort of a large table needs room on its disk.
+    - **Its log and its monitor get our own sentences and numbers.** Another
+      program's error can quote an address or a person's row: only the phrases in
+      `copies.KNOWN` are repeated. Every program is started with `LC_ALL=C`: on a
+      Russian Mac `pg_restore` answers in Russian, and without any language
+      PostgreSQL does not even start on a Mac.
+    - **29 days** stands in `KEEP_DAYS` and in the bucket's own rule, 30 in the
+      privacy policy. They change together. Old copies are deleted on bad days
+      too: a promise to delete does not wait for a repair.
+    - **The private key is the owner's alone.** Never ask for it, never read its
+      file, never run `age-keygen` for the owner in a session: its output would
+      stand in the conversation. The daily test uses a key that lives as long as
+      the run, so only the owner's drill proves that the owner's key works. The mark
+      names the ends of the public keys, and the owner gets one mail when they change.
+    - **A second place outside Railway is a proposal** (Cloudflare R2). Connect
+      nothing before the lawyer's answer and the owner's yes.
+    - The job has a set of packages, an image and tests of its own. Tests:
+      `pytest -c tests_backup/pytest.ini tests_backup`, with
+      `requirements-backup-dev.txt` installed, the programs of a PostgreSQL first in
+      `PATH`, and `MITA_PYTHON` naming a Python that can run the migrations. They
+      start servers of their own and never touch the one on port 5432. Only GitHub
+      runs them on PostgreSQL 18, builds the image and opens a copy with the real
+      `age` (`backup-job.yml`).
+    - The older scripts named in `docs/release/recovery.md` make no such copy.
+      Never use them.
   - **Railway asks a live service for `/health` every 30 seconds** (seen on staging
     since 2026-12-21) and restarts it when it fails. The ChatGPT service answers
     503 without its database, starts without one and recovers by itself.
@@ -2485,7 +2483,7 @@ Rules:
     /api/waitlist/status/{ref_code}` is public and the code is in the link
     people pass around; it answered with the sender's e-mail address. The
     waitlist's log lines name the entry, never the address. Nothing is ever
-    added there that identifies the person
+    added there that identifies the person (the waitlist is given up since)
     (`app/tests/test_waitlist_privacy.py`).
   - **No link with a token to a place MITA does not run.** Reset links named
     `app.mita.finance`; nobody has registered `mita.finance`, so whoever does

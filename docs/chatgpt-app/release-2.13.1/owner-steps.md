@@ -9,10 +9,14 @@ and click-paths.
 
 ## 1. Check MITA in the real ChatGPT (about 15 minutes)
 
+**Begun on 2026-12-24, not finished.** The owner refreshed the tools and looked at the
+calendar in the real ChatGPT; there are remarks. The build is **not accepted** until
+they are dealt with and the steps below are done.
+
 **Staging is ready for it:** since 2026-12-24 06:36 UTC it runs MITA 2.13.2
 (`8e9b00cf`), the build that is meant to be released.
 
-**First, refresh.** Open [chatgpt.com/plugins](https://chatgpt.com/plugins) →
+**First, refresh** (done for 2.13.2; again after every new version). Open [chatgpt.com/plugins](https://chatgpt.com/plugins) →
 MITA → **Refresh** (it used to be Settings → Apps → MITA), then a **new
 chat**. ChatGPT keeps a copy of MITA's tools and does not notice a new version
 by itself. That is why `only_this_month` was missing on 2026-12-22: the server
@@ -72,7 +76,8 @@ not repeat a "save" in other words.
    "ok".
 3. [The plan](../../release/production-own-project.md): a production of its own for
    the ChatGPT service (your decision of 2026-12-24). No merge into `main`, and the
-   app's old production is not touched. First of all: Railway's Hobby or Pro.
+   app's old production is not touched. It stays on Railway's Hobby plan (your
+   decision of 2026-12-24), with [a daily copy of its own](../../release/backups.md).
 4. [The submission](../../release/openai-submission.md).
 
 Every step on production happens after your explicit yes.

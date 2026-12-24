@@ -16,8 +16,10 @@ with the three real builds ("What was rehearsed").
    what is in them: every ChatGPT connection, the budget lines people named
    themselves, payment links, feedback. `scripts/rollback/automated_rollback.py`
    does exactly that. Do not run it, nor `scripts/migration_manager.py`,
-   `scripts/production_database_backup.py` or `scripts/pg_backup.sh`: they are
-   from 2025 and know nothing of this release.
+   `scripts/production_database_backup.py`, `scripts/production_backup.py`,
+   `scripts/backup_database.py` or `scripts/pg_backup.sh`: they are from 2025 and
+   know nothing of this release. For MITA in ChatGPT there is
+   [a program of its own](backups.md).
 3. **Never start the build of before on schema 0047.** It cannot.
 
 ## Where am I?
@@ -156,6 +158,9 @@ in step 6 of the checklist.
    people's data.
 
 ## 7. The database is lost
+
+**For MITA in ChatGPT, the project of its own:** [backups.md](backups.md), "When it is
+needed". What follows here is the app's production.
 
 Only the owner decides this: **everything after the last backup is gone.**
 

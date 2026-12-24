@@ -187,7 +187,7 @@ Choose a quiet hour. Allow two hours for B and C.
 
 - [ ] **15. Ten minutes of checks**, with an account made for it: sign up in
       the app, sign in, record an expense, open the calendar, the dashboard and
-      the forecast; send the website's waitlist form once. No error in the log.
+      the forecast. No error in the log.
       **STOP** if one fails.
 - [ ] **16. Leave it for a day.** Then look at the log once more.
       **STOP** on errors that were not there the day before.
@@ -250,7 +250,8 @@ in its documentation and not tried. **Every click is in `CLAUDE.md` of
 
 - [ ] **25. It is complete and approved.** The pages fit Cloudflare Pages
       since 2026-12-23 (`privacy.html`, `_headers`, `_redirects`), and since
-      2026-12-24 there is no waitlist form: the site calls no server at all.
+      2026-12-24 the site calls no server at all. The addresses of the earlier
+      website are deleted, by the owner's plan: the policy says nothing about them.
       `python3 build.py --release` succeeds. It refuses while one of its open
       points is left, the lawyer's approval among them.
 - [ ] **26. Owner: publish it.** In this order: the approved version is merged

@@ -159,7 +159,8 @@ Seen on the way, on 2026-12-24:
 * **PostgreSQL is 18.7.** Railway installed the security update itself on
   2026-12-13 at 09:06 UTC, in its weekend window, and made a copy of the volume
   just before, kept for 30 days. There is no other backup and no schedule: Hobby
-  offers none.
+  offers none. For the production of its own MITA makes a daily copy itself
+  (`../release/backups.md`); staging, with made-up people, has none.
 * **Railway asks the live version for `/health` every 30 seconds**, since the
   deployment of 2026-12-21. Nobody switched that on
   (`../release/health-and-readiness.md`).

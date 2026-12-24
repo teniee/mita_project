@@ -9,8 +9,14 @@ The owner's decisions of 2026-12-24:
 
 * The mobile app is paused, and its server stays switched off. What this folder
   says about them waits: the documents stay for that day.
-* The website is only about MITA in ChatGPT: no waitlist, no mail addresses
-  collected. The newest version is on the owner's Mac and is not published.
+* The website is only about MITA in ChatGPT and collects no mail addresses. The
+  newest version is on the owner's Mac and is not published.
+* **The waitlist is given up for good:** no form, no invitations, no places in a
+  queue, and no work on it any more. The addresses of the earlier website are deleted
+  for good, in the old databases and in their copies, by a plan of the owner's.
+  **Nothing is deleted yet,** and it has to be done before the website is published:
+  its policy says nothing about them. The code for it goes when the app's server is
+  worked on again.
 * People can use MITA from 13, or from the higher minimum age of their country;
   under 18 with a parent's or guardian's permission
   ([the rule](age-13-plus.md)).
@@ -21,17 +27,21 @@ The owner's decisions of 2026-12-24:
   written, nothing is created: [the plan](production-own-project.md),
   [what it costs](hosting-cost.md). So nothing is merged into `main` for this
   launch, and the older checklist waits for the app.
+* **It stays on Railway's Hobby plan.** Hobby has no backups that can be switched
+  on, so MITA makes its own encrypted copy every day: [written and
+  tested](backups.md), not switched on. Railway keeps logs for 7 days, as the
+  privacy policy says.
 * The website's promises: an answer within 3 business days, an account deleted
   within 7 days after the person has proved that it is theirs, help with a lost
   password by mail, mails kept up to 12 months
-  ([how it is done](support-mail.md)). The old waitlist is not touched for now.
+  ([how it is done](support-mail.md)).
 * The page for a new account, with the box for the terms, the link to the privacy
   policy and the age rule: a **preliminary** yes. The lawyer's yes is still
   needed, and until then it stays on its own branch.
 
-**Open for the owner:** Railway's Hobby or Pro. Hobby has no backups that can be
-switched on, and the privacy policy depends on the answer
-([why](production-own-project.md)).
+**Open for the owner:** the check in the real ChatGPT. It is begun, not finished:
+the tools are refreshed, the calendar was looked at, and there are remarks. **Until
+they are dealt with, 2.13.2 is not accepted.**
 
 ## What 2.13.2 corrects
 
@@ -50,8 +60,9 @@ Found on 2026-12-23 in 2.13.1
 
 No database step. **On staging since 2026-12-24 06:36 UTC**
 ([record](../chatgpt-app/staging.md)); looked at again at 11:18 UTC: the same
-build. The one made-up account left from the checks is deleted. What is missing: a
-Refresh of the tools in ChatGPT, and the owner's check there.
+build. The one made-up account left from the checks is deleted. The owner refreshed
+the tools in ChatGPT the same day and looked at the calendar there. **The check is
+not finished:** there are remarks.
 
 **The rehearsal does not start by itself on this change.** Its workflow looks
 only at migrations, packages and the release's own scripts, and 2.13.2 touches
@@ -60,8 +71,9 @@ none of them. The same script was run on this Mac instead, against PostgreSQL
 
 ## What was tested
 
-The release is `8e9b00cf`. Commits after it change documents only, and CI does
-not run on those.
+The release is `8e9b00cf`. Commits after it change no line of the service: they are
+documents, and the program for the daily copy, which has an image and tests of its
+own.
 
 | | Result |
 |---|---|
@@ -69,7 +81,8 @@ not run on those.
 | The release rehearsed on PostgreSQL 17.12, production's version | 107 of 107, on a Mac with the same script. On GitHub the last one ran for `21a5a7eb` ([107 of 107](https://github.com/teniee/mita_project/actions/runs/51243957841)) |
 | The ChatGPT service of this commit with its restricted database role, on a Mac | The release scenario 262 of 262, the whole conversation 86 of 86, the calendar with the accessibility check 90 of 90 |
 | Staging, over public HTTPS | **It runs this commit since 2026-12-24 06:36 UTC.** The same three: 262, 86 and 90; hostile requests 25 of 25; the corrected sums on accounts made before the update; a new password, a data copy and account deletion; all 23 existing accounts the same, row by row ([record](../chatgpt-app/staging.md)). Staging has the ChatGPT service only: the app's own server is proven by CI and the rehearsal |
-| The real ChatGPT | **Not yet.** Staging is ready for [the owner's check](../chatgpt-app/release-2.13.1/owner-steps.md) |
+| The real ChatGPT | **Begun, not finished** (2026-12-24): tools refreshed, calendar looked at, remarks found. The steps: [the owner's check](../chatgpt-app/release-2.13.1/owner-steps.md) |
+| The daily copy of the database | 72 of 72 on PostgreSQL 15 and on 17, on a Mac with made-up people. Its image and PostgreSQL 18 are tried on GitHub ([what was tested](backups.md)) |
 
 ## Read in this order
 
@@ -79,7 +92,7 @@ not run on those.
 | 2 | [credential-rotation-checklist.md](credential-rotation-checklist.md) | Passwords and keys that were once public. Can and should be done today |
 | 3 | [age-13-plus.md](age-13-plus.md), [data-retention.md](data-retention.md) | For the lawyer, together with the drafts of the policy and the terms and `review/` of the website's branch |
 | 4 | [../chatgpt-app/release-2.13.1/owner-steps.md](../chatgpt-app/release-2.13.1/owner-steps.md) §1 | The check in the real ChatGPT |
-| 5 | [production-own-project.md](production-own-project.md), [hosting-cost.md](hosting-cost.md) | **The launch:** the new project in 20 steps, each with what stops it, and what it costs. First of all: Hobby or Pro |
+| 5 | [production-own-project.md](production-own-project.md), [backups.md](backups.md), [hosting-cost.md](hosting-cost.md) | **The launch:** the new project in 20 steps, each with what stops it; the daily copy of its database; what it costs |
 | 6 | [support-mail.md](support-mail.md) | Requests by mail: who proves what, the answers, and the monthly clean-up |
 | 7 | [production-runbook.md](production-runbook.md) | Its steps 25 to 27, the website. The rest is for the day the app comes back |
 | 8 | [openai-submission.md](openai-submission.md) | The last step |
@@ -113,11 +126,12 @@ and #288 are inside #294, and #254 is the old redesign of the website, which
 |---|---|
 | `scripts/release/rehearse_production.py` | The whole release and every way back, with fictional people. Also in CI, on PostgreSQL 17 |
 | `scripts/release/compare_databases.py` | Is the backup good? What would a restore destroy? Bring back only the damaged rows |
+| `scripts/backup/run_backup.py`, `restore_backup.py` | The daily encrypted copy, and the way back: list, try, restore ([backups.md](backups.md)) |
 | `scripts/release/preflight.sql` | GO or STOP, minutes before the migration |
 | `scripts/mcp/check_leaked_secrets.py` | Does a variable still hold a value that was public? Prints names only |
 | `scripts/mcp/build_plugin.py --release` | The package for OpenAI. Refuses while something is missing |
 | `scripts/mcp/build_fingerprint.py` | Does a server run exactly this commit? |
-| `scripts/mcp/delete_account.py`, `answer_request.py` | A person asks by mail: delete the account, a copy, a new password, off the waitlist. How a person proves who they are: [support-mail.md](support-mail.md). The new project has no container with these scripts, so they run from a Mac through a tunnel: a deletion took 77 seconds, a copy almost six minutes |
+| `scripts/mcp/delete_account.py`, `answer_request.py` | A person asks by mail: delete the account, a copy, a new password. How a person proves who they are: [support-mail.md](support-mail.md). The new project has no container with these scripts, so they run from a Mac through a tunnel: a deletion took 77 seconds, a copy almost six minutes |
 
 ## Found on the way and not changed
 
@@ -130,7 +144,6 @@ nothing in the Flutter folder).
 | **"Forgot password" works for nobody**: the stored reset code never matches, no page can open the link, production has no mail service, and the sign-in page in ChatGPT does not offer it | Now, for people in ChatGPT | Support gives a new password ([how](support-mail.md)), and nobody can change it themselves afterwards. A page for it needs a mail service. Repair it with the app, or earlier |
 | The API's security log cannot create its table and writes files instead | With the daily deletion job | [data-retention.md](data-retention.md) |
 | Receipt photos stay after an account is deleted | Before the app launches | The same |
-| The waitlist's confirmation mail tells everybody "you're near the front", has no way to unsubscribe and no postal address. It is never delivered today | Before production sends mail | New text |
 | The iPhone app declares access to contacts, calendars, tracking and the local network, which it does not need | Before the app is submitted to Apple | Remove the texts |
 | `mobile_app/scripts/requirements-prod.txt` asks for a package that does not exist | Nobody should install from it | Remove the line |
 | **The page where people create an account in ChatGPT neither shows nor links the terms and the privacy policy** | Before the submission | A change is prepared on a branch of its own, not published. The owner said a preliminary yes on 2026-12-24; it waits for the lawyer and the website ([the rule](age-13-plus.md)) |

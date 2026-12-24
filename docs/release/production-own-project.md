@@ -2,10 +2,10 @@
 
 **A plan. Nothing on this page has been created, bought or switched on.** The
 owner asked for it on 2026-12-24: a Railway project of its own, with its own
-database, new secrets, backups and the address `mcp.mitafinance.com`. **From step 5
-on nothing happens without the owner's yes on that day.** The steps marked
-**Owner** also need their own hands: their account at Railway, Cloudflare or
-OpenAI.
+database, new secrets, backups and the address `mcp.mitafinance.com`, on the
+**Hobby** plan. **From step 5 on nothing happens without the owner's yes on that
+day.** The steps marked **Owner** also need their own hands: their account at
+Railway, Cloudflare or OpenAI.
 
 It replaces steps 3 to 24 of the [older checklist](production-runbook.md) for
 this launch. That one updates the app's production first, and the app is paused.
@@ -17,68 +17,54 @@ to "Ways back" below.
 
 | | |
 |---|---|
-| What is new | One Railway project with two parts: the service `mita-mcp` and its PostgreSQL. The way staging is built |
+| What is new | One Railway project with three parts: the service `mita-mcp`, its PostgreSQL, and `mita-backup`, a small program that runs once a day. A second project holds nothing but the bucket with the copies |
 | What is not touched | The app's old production, its database, `main`, staging |
 | Merges into `main` | **None.** The service runs one fixed commit. #294 stays a draft, and #293 is not needed |
 | Migrations on real data | **None.** The database starts empty, at schema 0047 |
 | Old secrets that were once public | None is used here. They still have to be replaced where they are: [checklist](credential-rotation-checklist.md) |
-| Cost of the new project | About $3 a month with 100 active people, $5 with 1,000, $19 to $24 with 10,000: [the calculation](hosting-cost.md) |
+| Cost of the new project | About $3 a month with 100 active people, $5 to $6 with 1,000. 10,000 would cost $19 and don't fit on Hobby for long: [the calculation](hosting-cost.md) |
 | The price of this way | Accounts of the old app are not in the new database. The day the app comes back, the two have to be joined |
 
-## What has to be decided first
+## What is decided
 
-**1. Hobby or Pro.** It comes first because the privacy policy names how long
-logs and backups are kept, and the lawyer should read the final text.
+**It stays on Railway's Hobby plan.** The owner, 2026-12-24; a change to Pro is not
+allowed for now. What follows from it:
 
-| | Hobby | Pro |
-|---|---|---|
-| Backups of the database | **None that you can switch on.** Railway makes one itself before a security update of PostgreSQL | Daily and weekly, switched on from the start |
-| Back to any minute | No | Yes, about four weeks |
-| Largest database | 5 GB. Full after about two months with 10,000 active people | 1 TB |
-| Service logs | 7 days: what the draft policy says | 30 days: **the policy has to say so** |
-| Meant for | "personal projects". For a commercial application Railway recommends Pro | – |
-| Help | The community | Railway's support |
-| Costs at least, for all projects of the account together | $5 a month, $5 of usage included | $20 a month, $20 of usage included |
+| | |
+|---|---|
+| Backups of the database | Railway has none that can be switched on. (Staging got one by itself before a security update of PostgreSQL. The documentation promises that on Pro only, so nothing here relies on it.) **So MITA makes its own, encrypted, once a day: [backups.md](backups.md).** Written and tested here, not yet at Railway. Nobody may sign up before it has worked once and the owner's key has opened a copy |
+| Back to any minute | No. Up to 24 hours can be lost |
+| Largest database | 5 GB. With 1,000 active people that takes more than two years, with 10,000 about two months |
+| Service logs | 7 days. That is what the draft policy says, and it stays |
+| Meant for | "personal projects". For a commercial application Railway recommends Pro. Its terms don't forbid Hobby |
+| Help | The community |
+| Costs at least, for all projects of the account together | $5 a month, $5 of usage included |
 
 Sources: [plans](https://docs.railway.com/pricing/plans),
 [databases](https://railway.com/features/managed-databases),
 [backups](https://docs.railway.com/volumes/backups),
 [questions about prices](https://docs.railway.com/pricing/faqs). Read on
-2026-12-24.
+2026-12-24. When the question of Pro comes back: [the cost](hosting-cost.md).
 
-**Proposal: Pro, from the day before the first real person signs up.** The reason
-is the backup. The difference is $15 a month at most, and nothing once the
-account uses more than $20.
-
-If it stays Hobby, MITA needs a copy job of its own **before the first real
-person signs up**. It is not written:
-
-* once a day `pg_dump`, encrypted with a public key whose other half only the
-  owner has, into a Railway bucket;
-* the bucket deletes each copy after 29 days;
-* a mail when a day has no copy;
-* a restore that was tried.
-
-**2. The rest is decided:** the address `mcp.mitafinance.com`, the United States
-only, people from 13, no mobile app.
+**Also decided:** the address `mcp.mitafinance.com`, the United States only, people
+from 13, no mobile app.
 
 ## The order
 
 | | Step | Waits for |
 |---|---|---|
-| 1 | The owner checks 2.13.2 on staging, in the real ChatGPT | Refresh. Ready now |
-| 2 | Hobby or Pro | The owner |
-| 3 | The lawyer reads the policy, the terms, the support page and the page for a new account | 2 |
-| 4 | The website goes live | 3, the open points of its list, the owner's yes |
-| 5 | The page for a new account: the change goes into the release, CI, staging, the owner looks | 3 and 4: it links to the website |
-| 6 | **The new project: parts A to E below** | 2 and 5, the owner's yes |
-| 7 | The review account, the eight cases on a second account, the video | 6 |
-| 8 | [The submission](openai-submission.md) | 7 |
-| 9 | OpenAI's yes, then "Publish plugin" | 8, the owner's yes |
+| 1 | The owner's check of 2.13.2 on staging, in the real ChatGPT. **Begun, not finished:** the tools are refreshed, the calendar was looked at and there are remarks | The remarks, then what they need |
+| 2 | The lawyer reads the policy, the terms, the support page and the page for a new account | Nothing. Ready now |
+| 3 | The website goes live | 2, the open points of its list, the owner's yes |
+| 4 | The page for a new account: the change goes into the release, CI, staging, the owner looks | 2 and 3: it links to the website |
+| 5 | **The new project: parts A to E below** | 1 and 4, the owner's yes |
+| 6 | The review account, the eight cases on a second account, the video | 5 |
+| 7 | [The submission](openai-submission.md) | 6 |
+| 8 | OpenAI's yes, then "Publish plugin" | 7, the owner's yes |
 
 Parts A to C can be done earlier, while the lawyer reads: without an address
 nobody can reach the service. It is then deployed a second time with the final
-commit. Doing it after step 5 saves that.
+commit. Doing it after step 4 saves that.
 
 ## What is built
 
@@ -90,7 +76,10 @@ commit. Doing it after step 5 saves that.
 | Service | `mita-mcp`, from this repository, **one fixed commit**. A new push changes nothing |
 | Copies of the service | **One.** The limits per person and per address are counted in its memory |
 | Address | `https://mcp.mitafinance.com`, nothing else |
-| Database user | `mita_mcp`: reads and writes what the service needs, creates no table |
+| Database users | `mita_mcp`: reads and writes what the service needs, creates no table. `mita_backup`: reads everything, changes nothing |
+| The daily copy | `mita-backup`, from the same commit, every day at 07:10 UTC. No public address |
+| The bucket | In an empty project of its own, `mita-backups`, US West: another place than the database, and still in the United States. Private, deletes by itself after 29 days |
+| Two monitors, outside Railway | One asks whether MITA answers, one waits for the daily copy. Both write to the owner |
 
 Pull requests must not start copies of this project: Project settings →
 Environments → PR environments stays off.
@@ -104,14 +93,16 @@ Environments → PR environments stays off.
       that begins with `v`:** that starts an old workflow which builds the app's
       server.
       **STOP** if the page for a new account is not the one the lawyer approved.
-- [ ] **2. Owner: the account.** Railway → the plan of the decision above; two-step
-      sign-in is on; the invoice names YAKOVLEV LTD, the company that signed the
-      data agreement and stands in the policy. An alert by mail, no hard limit:
-      `railway usage limit set --target workspace --soft 40`. A hard limit would
-      switch everything off when it is reached.
-- [ ] **3. PostgreSQL 18 on the operator's Mac**, for the backup test:
-      `brew install postgresql@18`. An older `pg_dump` refuses the new server.
-- [ ] **4. A place for the secrets:** the owner's password manager.
+- [ ] **2. Owner: the account.** Railway → the plan is Hobby; two-step sign-in is on;
+      the invoice names YAKOVLEV LTD, the company that signed the data agreement and
+      stands in the policy. An alert by mail, **no hard limit:**
+      `railway usage limit set --target workspace --soft 10`. A hard limit would
+      switch everything off when it is reached, the copies in the bucket too.
+- [ ] **3. On the operator's Mac**, to try the copies: `brew install postgresql@18
+      age`. Older programs refuse a copy of the new server.
+- [ ] **4. Owner: a place for the secrets,** the password manager. Then the pair of
+      keys for the copies and the account of the monitor: [backups.md](backups.md),
+      steps 1 and 2. The private key never passes through Claude.
 
 ## B. The project and its database
 
@@ -150,6 +141,8 @@ Environments → PR environments stays off.
       Then as `mita_mcp`: `CREATE TABLE x (i int)` answers "permission denied for
       schema public".
       **STOP** if it can create a table.
+
+      The user of the daily copy the same way: [backups.md](backups.md), step 4.
 
 ## C. The service and its secrets
 
@@ -203,7 +196,8 @@ Environments → PR environments stays off.
       Claude included. A sealed value can be replaced, not shown.
 - [ ] **14. Deploy.** The log shows no error, `/health` is green.
       **STOP** if not. The service names the setting it misses in the last line of
-      its log.
+      its log. Then the bucket and the daily copy: [backups.md](backups.md), steps 3
+      and 5.
 
 What replacing a secret does later: `MCP_OAUTH_PRIVATE_KEY` or
 `MCP_GRANT_FINGERPRINT_SECRET` disconnects everybody, and they connect again.
@@ -251,23 +245,11 @@ The others are noticed by nobody.
       the tunnel, so that they delete their accounts. **Then the three variables
       are removed**, and the service is deployed once more.
       **STOP** if one check fails.
-- [ ] **18. The backup, and back again.**
-
-      * *Pro:* the database → Backups: daily and weekly on, **monthly off** (it
-        would keep copies for 89 days, and the policy says 30; weekly ones go after
-        27 days). Point-in-time recovery on: it keeps about four weeks. "Create", then "Restore into new service", which leaves the
-        real one alone.
-      * *Hobby:* the first copy of the job above, restored into an empty database.
-
-      Compare the two through the tunnel:
-
-      ```bash
-      FIRST_URL="$(cat ~/mita-new-url)" SECOND_URL="$(cat ~/mita-restored-url)" \
-          python scripts/release/compare_databases.py
-      ```
-
-      Expected: `IDENTICAL`. Then the restored copy is deleted.
-      **STOP** without `IDENTICAL`: there is no backup yet, and nobody may sign up.
+- [ ] **18. The first copy, and back again:** [backups.md](backups.md), steps 6 to 8.
+      The program makes a copy and compares it with the database itself. Then the
+      owner's own key has to open it, and a bad day has to bring a mail.
+      **STOP** without "The drill worked": there is no backup yet, and nobody may
+      sign up.
 - [ ] **19. Somebody has to notice.** A monitor outside Railway asks
       `https://mcp.mitafinance.com/health` every five minutes and writes to the
       owner when the answer is not 200. One example that costs nothing and allows
@@ -275,8 +257,9 @@ The others are noticed by nobody.
       a wrong path has to bring a mail.
 - [ ] **20. Close up.** The key is removed from Railway and from the Mac, the tunnel
       is stopped, the list of keys is empty; `~/mita-new-url`,
-      `~/mita-restored-url`, `~/mita-mcp-password` and `~/mita-production.env` are
-      deleted. No account is left but the ones that belong there.
+      `~/mita-mcp-password`, `~/mita-backup-password`, `~/mita-backup-key.txt` and
+      `~/mita-production.env` are deleted. No account is left but the ones that
+      belong there.
 
 Now the service is ready for [the review account](../chatgpt-app/review/review-account.md)
 and [the submission](openai-submission.md).
@@ -285,17 +268,20 @@ and [the submission](openai-submission.md).
 
 **Every day of the first week, then every week:** errors and refusals in the log
 (429 means that a limit was reached), the time of a call, the size of the
-database, the newest backup.
+database, the newest copy (`restore_backup.py list`). **Every three months** the
+owner's key opens a copy: [backups.md](backups.md).
 
 | What you see | What it means | What to do |
 |---|---|---|
 | Many 429 on `/token` or `/register` | Many people connect at once, or many share one address. Limits per address: 30 sign-in requests a minute, 5 new accounts an hour | Raise `MCP_OAUTH_REQUESTS_PER_MINUTE` or `MCP_REGISTRATIONS_PER_HOUR`: a setting, no new version |
-| The database fills up | 80 % is the time to act | Pro: enlarge the volume while it runs. Hobby ends at 5 GB |
+| The database fills up | 80 % is the time to act: Hobby ends at 5 GB | Then the owner decides about Pro once more |
+| A mail of one of the monitors | MITA does not answer, or a day has no good copy | "Ways back" below; [what the mail means](backups.md) |
 | One processor core is busy all the time | About 10,000 people who use MITA a lot | A second copy needs shared limits first: work on the code |
 
 **A new version:** CI, staging, the owner's check, a tag, then the service is
-connected to the new commit. With a change of the database: a backup, the
-migration through the tunnel, then the service.
+connected to the new commit, and `mita-backup` too. With a change of the database:
+a copy first (`railway cron run --service mita-backup`), the migration through the
+tunnel, then the service.
 
 **Requests by mail:** delete my account, I forgot my password, a copy of my data.
 ChatGPT has no button for any of them, so the promises of the policy are kept by
@@ -313,7 +299,7 @@ this way on 2026-12-24.
 | A new version misbehaves | Connect the service to the commit before it. Never `alembic downgrade` | Nothing |
 | The service does not answer | Railway asks `/health` every 30 seconds and restarts it. If it is still marked "Unresponsive": Restart. With the database back it recovers by itself | Nothing |
 | Data is damaged | First pause writing ([recovery.md](recovery.md), section 6, with this database). Then restore **into a new service** and bring back only the damaged rows | Nothing, if done in this order |
-| The database is gone | *Pro:* restore to a minute, or the last backup, into a new service. *Hobby:* the last copy of the job. Then the restricted user again (users are not in a copy) and the new `DATABASE_URL` | What was written since |
+| The database is gone | The last copy into a new database, the two users again, the new `DATABASE_URL`: [backups.md](backups.md), "When it is needed" | What was written since that copy: up to 24 hours |
 | A secret got out | Replace that one, see above | – |
 | All of it has to stop | Remove the domain. ChatGPT says that MITA cannot be reached | Nothing |
 
@@ -331,13 +317,15 @@ settings of step 12 were taken out of this page's text:
 | The service with `ENVIRONMENT=production` and the address above | Healthy; `build_fingerprint.py`: MATCH; the sign-in addresses are right; 401 without a token |
 | Without `MCP_WIDGET_DOMAIN`; with a TCP proxy | Refuses to start and says why, both times |
 | The release check and the whole conversation on that database | 262 and 79 checks passed, no error and no refused right in the log |
-| A copy, encrypted, decrypted, restored, compared | IDENTICAL |
+| A copy by hand, encrypted, decrypted, restored, compared | IDENTICAL |
+| The program that makes a copy every day | Good days, bad days and the way back, with made-up people: [what was tested](backups.md) |
 | The database away and back | `/health` 503, then 200, without a restart. Started without a database, the service waits and recovers |
 
 **Seen on staging:** Railway asks each live version for its health every 30
 seconds since 2026-12-21, without anybody having switched that on.
 
 **Not tried:** every click in Railway and Cloudflare on this page (they follow the
-documentation of 2026-12-24); PostgreSQL 18 on the Mac (it was 15.18; staging has
-run on 18 since the beginning); backups and point-in-time recovery on Pro; more
-than a handful of people at the same time.
+documentation of 2026-12-24); PostgreSQL 18 on the Mac (it was 15 and 17; staging has
+run on 18 since the beginning); the image of the daily copy (this Mac has no
+Docker, GitHub builds it after the next push); a real bucket at Railway; more than
+a handful of people at the same time.
