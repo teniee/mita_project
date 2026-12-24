@@ -5,7 +5,17 @@ app, which is paused. The ChatGPT service already answers 503 while its database
 is away. This page waits for the day the app's server is switched on again.
 
 The proposal is of 2026-12-23. **Nothing of it is built.** No setting in Railway
-was changed or looked at.
+was changed.
+
+**Seen on staging on 2026-12-24: Railway keeps asking.** Since the deployment of
+2026-12-21 it asks the live version for its health every 30 seconds. The
+deployment before that was not asked, and nobody switched it on. So "leave
+Liveness Checks off" below may no longer be a choice: look at Settings →
+Feature-flags. What it means for the ChatGPT service, tried on a Mac: with its
+database away it answers 503, so Railway restarts it, up to five times by its
+setting. It starts without a database, waits, and answers 200 when the database
+is back. Not tried: what Railway does after the fifth time. Its documentation
+says that the copy is marked "Unresponsive" and the owner is told.
 
 ## What happens today
 

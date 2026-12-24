@@ -2301,9 +2301,11 @@ Rules:
   launches, the mobile app is paused and its server stays off, its `/ready`
   check is postponed; people can use MITA from 13, or the higher minimum age of
   their country, under 18 with a parent's or guardian's permission
-  (`docs/release/age-13-plus.md`). **The page for a new account links neither the
-  terms nor the privacy policy**; two documents claimed it did until then. The
-  change is on `feat/sign-up-terms`, not published. Never write that a page shows
+  (`docs/release/age-13-plus.md`); the ChatGPT service gets a production of its
+  own ("Releasing to production" below). **The page for a new account links
+  neither the terms nor the privacy policy**; two documents claimed it did until
+  then. The change is on `feat/sign-up-terms`, with the owner's preliminary yes;
+  it goes into the release only after the lawyer's. Never write that a page shows
   something without looking at the page. Rules:
   - **Evidence reaches every MITA line** (`budget_logic`, `ENGINE_BUCKETS`).
     Until 2.13.1 only a line that already had a share took it, so an amount
@@ -2389,9 +2391,27 @@ Rules:
     double stays until the user saves the month again, and is asked about. A name
     in another language is ChatGPT's to place (`replaces`). Being MITA's line, it
     is spread like MITA's too: "Groceries" and "Coffee" get a period a week.
-- **Releasing to production** (added 2026-12-22; the checklist with its STOP
-  conditions: `docs/release/production-runbook.md`; every way back:
-  `docs/release/recovery.md`). Rules:
+- **Releasing to production.** Two different things since 2026-12-24:
+  - **The launch of MITA in ChatGPT is a Railway project of its own**, with its
+    own empty database at 0047, new secrets and `mcp.mitafinance.com`: the plan is
+    `docs/release/production-own-project.md`, the cost
+    `docs/release/hosting-cost.md`. **A plan: nothing is created, and each step
+    needs the owner's yes on the day.** One fixed commit, as on staging, and no
+    merge into `main`. Its commands were run on a Mac against an empty database;
+    change one, then run it from the text again. A tag for the release never
+    begins with `v`: that starts an old workflow which builds the app's server.
+  - **Hobby offers no backups to switch on** and no way back to a minute; the only
+    copy is the one Railway makes before a security update of PostgreSQL. On Pro
+    logs stay 30 days, so the policy changes with the plan
+    (`docs/release/data-retention.md`).
+  - **Railway asks a live service for `/health` every 30 seconds** (seen on staging
+    since 2026-12-21) and restarts it when it fails. The ChatGPT service answers
+    503 without its database, starts without one and recovers by itself.
+  - **A request by mail is answered after a code came back from the registered
+    address** (`docs/release/support-mail.md`): a sender's address can be forged.
+- **The app's production, when the app comes back** (added 2026-12-22; the
+  checklist with its STOP conditions: `docs/release/production-runbook.md`; every
+  way back: `docs/release/recovery.md`). Rules:
   - **Two steps.** First the recovery build (branch
     `claude/recovery-schema-0047`: `main`'s code, the release's migrations and
     its pinned packages), which migrates 0036 → 0047; then the release, which
@@ -2445,13 +2465,11 @@ Rules:
   - The policy, the terms and the support page are drafts on the branch
     `website-launch-pages`, generated from `content/` and `facts.json`. A fact
     nobody has confirmed stays `null`, and `build.py --release` refuses. The
-    age is one number there (18 until the owner decides).
+    age is one number there (13 since 2026-12-24).
   - **The website goes to Cloudflare Pages** (the owner, 2026-12-23: DNS in
     Cloudflare, mail at IONOS, no separate repository; nothing published). The
-    drafts still rely on `.htaccess`, which Pages does not read: the change is
-    described in the production checklist, step 25. Never connect this
-    repository to Pages while pages are drafts: by default every commit of
-    every branch gets a public address.
+    pages fit it. Never connect this repository to Pages while pages are drafts:
+    by default every commit of every branch gets a public address.
   - **A policy promises only what happens.** `docs/release/data-retention.md`
     says for each kind of data what deletes it today; most periods have no job
     yet. New personal data, in a table, a file or a log line, gets a row there.
@@ -2789,7 +2807,7 @@ Rules:
   description and the `CategorySpendOut.category` schema text say so. Do not
   "fix" this by adding a synthetic `other` bucket to the payload.
 - **Production rollout facts (read-only checks, last on 2026-11-17).** Plan:
-  `docs/release/production-runbook.md` ("Releasing to production" above).
+  `docs/release/production-runbook.md` ("The app's production" above).
   - `mita-production` has **no Railway healthcheck**, so a new deployment goes
     Active when its container starts and the old one stops. A failed boot
     migration therefore leaves nothing serving. Enable `/health` (200 even

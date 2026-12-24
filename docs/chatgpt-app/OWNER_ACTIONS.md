@@ -4,8 +4,8 @@
 > what is open, in which order, and what stops a step. This file keeps
 > click-paths behind it. The staging tables below are history.
 > Since 2026-12-23 the domain's DNS is in Cloudflare and the website goes to
-> Cloudflare Pages; only the mail is at IONOS. For O-7 and O-8a see steps 23
-> and 25–27 of [the checklist](../release/production-runbook.md).
+> Cloudflare Pages; only the mail is at IONOS. For O-8a see steps 25–27 of
+> [the older checklist](../release/production-runbook.md).
 
 Everything here needs your accounts, credentials, DNS, money, legal judgement
 or production access. Ordered by the 13 steps of
@@ -181,57 +181,15 @@ under 18 with a parent's or guardian's permission. A lawyer's look and the page
 for a new account are left: `../release/age-13-plus.md`. Nothing in the app
 enforces an age today.
 
-## Step 6 — Production MCP service (after Step 7)
+## Step 6 — Production of the ChatGPT service
 
-**O-6 Create `mita-mcp`.**
-1. Locally: `python scripts/mcp/generate_keys.py` — paste each line into the
-   service's variables. Never commit it.
-2. Railway → project **Mita Finance** → environment **production** → New →
-   GitHub repo `teniee/mita_project`, **pinned to the released commit**, never
-   following a branch → name `mita-mcp`.
-3. Settings, mirroring staging: builder Dockerfile, path
-   `deploy/mcp/Dockerfile`; healthcheck `/health`, timeout 60; restart on
-   failure, 5 retries; **1 replica** (rate limits are per replica); region
-   us-east4 (same as the API and the database); public networking through
-   the generated/custom HTTP domain only, **no TCP proxy** (per-IP limits
-   trust the `X-Real-IP` Railway's HTTP edge writes; the service refuses to
-   start while it has a TCP proxy).
-4. Variables: `ENVIRONMENT=production`, `MCP_PUBLIC_URL=https://mcp.mitafinance.com`,
-   `MCP_AUTH_MODE=builtin`, `MCP_SUPPORT_URL=https://mitafinance.com/support`,
-   `LOG_LEVEL=INFO`, `PORT=8080`, the
-   `generate_keys.py` values (`MCP_OAUTH_PRIVATE_KEY`, `MCP_LOGIN_CSRF_SECRET`,
-   `MCP_GRANT_FINGERPRINT_SECRET`, `MCP_DATA_SECRET`, `MCP_ANALYTICS_SECRET`,
-   `MCP_METRICS_TOKEN`, and new `JWT_SECRET`/`SECRET_KEY` that are never the
-   API's). Never reuse a staging value. `MCP_ANALYTICS_SECRET` must then stay
-   unchanged (rotating it splits every user's usage history).
-   `MCP_WIDGET_DOMAIN`: the dedicated origin OpenAI requires for an app
-   with UI (`_meta.ui.domain` on the calendar component; unique to MITA —
-   e.g. `https://mcp.mitafinance.com`). The service refuses to start in
-   production without it (since 2026-10-27).
-   Source: after publication OpenAI's directory talks to this service
-   directly and every deploy is live at once (tool metadata changes wait for
-   OpenAI's automated checks). That is why it is pinned to reviewed commits.
-   `DATABASE_URL`: use the least-privilege role — after Step 7, run
-   `scripts/mcp/mcp_service_role.sql` as the database owner in
-   `mita-production-db` (not Supabase; command in deployment.md) and build
-   the URL with user `mita_mcp` on the private host, the way
-   `mita-production`'s is built (`mita-production-db` has no `DATABASE_URL`
-   variable). Do not set `OPENAI_API_KEY`, SMTP or IAP variables.
-5. Deploy. Check: deploy log shows Uvicorn on 8080; `/health` → 200.
+**O-6 and O-7: [`../release/production-own-project.md`](../release/production-own-project.md)**
+(2026-12-24). The service gets a Railway project of its own, with its own
+database, new secrets and `mcp.mitafinance.com`. What stood here put it into the
+app's project and on the app's database; it is in this file's history and must
+not be followed. Step 7 is not needed for it.
 
-**O-7 DNS.** `mita-mcp` → Settings → Networking → Custom domain
-`mcp.mitafinance.com` (port 8080) → add the CNAME (and TXT, if Railway asks)
-in Cloudflare, "DNS only". Check:
-```bash
-H=https://mcp.mitafinance.com
-curl -s $H/health                                    # {"status":"ok",...}
-curl -s $H/.well-known/oauth-protected-resource/mcp  # resource = $H/mcp
-curl -s -o /dev/null -w '%{http_code}\n' -X POST $H/mcp \
-  -H 'content-type: application/json' -H 'accept: application/json, text/event-stream' \
-  -d '{"jsonrpc":"2.0","id":1,"method":"tools/list"}'  # 401
-```
-
-## Step 7 — Migrations 0037–0047 (merge)
+## Step 7 — Migrations 0037–0047 (merge), only when the app comes back
 
 **O-11: `../release/production-runbook.md`, parts A to D**, and
 `../release/recovery.md` for what to do when something goes wrong. The steps

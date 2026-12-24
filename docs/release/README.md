@@ -16,10 +16,22 @@ The owner's decisions of 2026-12-24:
   ([the rule](age-13-plus.md)).
 * The check of the app server's readiness is postponed
   ([the proposal](health-and-readiness.md)).
+* **The ChatGPT service gets a production of its own:** a new Railway project with
+  its own database, new secrets, backups and `mcp.mitafinance.com`. The plan is
+  written, nothing is created: [the plan](production-own-project.md),
+  [what it costs](hosting-cost.md). So nothing is merged into `main` for this
+  launch, and the older checklist waits for the app.
+* The website's promises: an answer within 3 business days, an account deleted
+  within 7 days after the person has proved that it is theirs, help with a lost
+  password by mail, mails kept up to 12 months
+  ([how it is done](support-mail.md)). The old waitlist is not touched for now.
+* The page for a new account, with the box for the terms, the link to the privacy
+  policy and the age rule: a **preliminary** yes. The lawyer's yes is still
+  needed, and until then it stays on its own branch.
 
-**Open since then:** does the ChatGPT service get a production of its own? The
-checklist still puts the app's server first. Question 19 of the
-[questionnaire](owner-questionnaire.md).
+**Open for the owner:** Railway's Hobby or Pro. Hobby has no backups that can be
+switched on, and the privacy policy depends on the answer
+([why](production-own-project.md)).
 
 ## What 2.13.2 corrects
 
@@ -37,8 +49,9 @@ Found on 2026-12-23 in 2.13.1
   and what is missing is said to the cent).
 
 No database step. **On staging since 2026-12-24 06:36 UTC**
-([record](../chatgpt-app/staging.md)). What is missing: a Refresh of the tools in
-ChatGPT, and the owner's check there.
+([record](../chatgpt-app/staging.md)); looked at again at 11:18 UTC: the same
+build. The one made-up account left from the checks is deleted. What is missing: a
+Refresh of the tools in ChatGPT, and the owner's check there.
 
 **The rehearsal does not start by itself on this change.** Its workflow looks
 only at migrations, packages and the release's own scripts, and 2.13.2 touches
@@ -62,18 +75,22 @@ not run on those.
 
 | | Document | For |
 |---|---|---|
-| 1 | [owner-questionnaire.md](owner-questionnaire.md) | 19 questions, most of them answered with "ok". It says which are answered |
+| 1 | [owner-questionnaire.md](owner-questionnaire.md) | 20 questions, most of them answered by now. It says which are open |
 | 2 | [credential-rotation-checklist.md](credential-rotation-checklist.md) | Passwords and keys that were once public. Can and should be done today |
 | 3 | [age-13-plus.md](age-13-plus.md), [data-retention.md](data-retention.md) | For the lawyer, together with the drafts of the policy and the terms and `review/` of the website's branch |
 | 4 | [../chatgpt-app/release-2.13.1/owner-steps.md](../chatgpt-app/release-2.13.1/owner-steps.md) §1 | The check in the real ChatGPT |
-| 5 | [production-runbook.md](production-runbook.md) | 28 steps, each with what stops it |
-| 6 | [recovery.md](recovery.md) | When something goes wrong. Begin at "Where am I?" |
-| 7 | [openai-submission.md](openai-submission.md) | The last step |
+| 5 | [production-own-project.md](production-own-project.md), [hosting-cost.md](hosting-cost.md) | **The launch:** the new project in 20 steps, each with what stops it, and what it costs. First of all: Hobby or Pro |
+| 6 | [support-mail.md](support-mail.md) | Requests by mail: who proves what, the answers, and the monthly clean-up |
+| 7 | [production-runbook.md](production-runbook.md) | Its steps 25 to 27, the website. The rest is for the day the app comes back |
+| 8 | [openai-submission.md](openai-submission.md) | The last step |
+| 9 | [recovery.md](recovery.md) | When something goes wrong. For the new project first "Ways back" in the plan |
 
 ## The pull requests
 
-The first four rows build on one another and #294 contains the others, so of
-these only #294 is merged. #293 is merged before it. #291 stands alone.
+The first four rows build on one another, and #294 contains the others. **None of
+them has to be merged for the launch:** the new project runs one fixed commit of
+#294, the way staging does. #293 and the merge of #294 into `main` belong to the
+app's production, on the day it comes back. #291 stands alone.
 
 **Three older ones are open, are not drafts and go to `main`: #254, #287 and
 #288.** One click on "Merge" would deploy production; #287 and #288 would also
@@ -87,7 +104,7 @@ and #288 are inside #294, and #254 is the old redesign of the website, which
 | #290 | `feat/backend-dependency-security` | The app server's libraries: 146 known weaknesses before, 1 after |
 | #292 | `feat/launch-privacy-fixes` | Three privacy defects, and requests about one's own data answered |
 | **#294** | `feat/launch-readiness` | **The release**: the documents here, the scripts that prove them, the review material |
-| **#293** | `claude/recovery-schema-0047` | **Goes first**: today's code on the new database, the way back |
+| #293 | `claude/recovery-schema-0047` | Only with the app's production, and then before #294: today's code on the new database, the way back |
 | #291 | `website-launch-pages` | The website with privacy, terms and support. Its own base, never `main`. What GitHub shows is older than the version the owner is looking at |
 
 ## The scripts
@@ -100,7 +117,7 @@ and #288 are inside #294, and #254 is the old redesign of the website, which
 | `scripts/mcp/check_leaked_secrets.py` | Does a variable still hold a value that was public? Prints names only |
 | `scripts/mcp/build_plugin.py --release` | The package for OpenAI. Refuses while something is missing |
 | `scripts/mcp/build_fingerprint.py` | Does a server run exactly this commit? |
-| `scripts/mcp/delete_account.py`, `answer_request.py` | A person asks by mail: delete the account, a copy, a new password, off the waitlist. Run them in the API's container: from a Mac through a tunnel one copy took almost six minutes |
+| `scripts/mcp/delete_account.py`, `answer_request.py` | A person asks by mail: delete the account, a copy, a new password, off the waitlist. How a person proves who they are: [support-mail.md](support-mail.md). The new project has no container with these scripts, so they run from a Mac through a tunnel: a deletion took 77 seconds, a copy almost six minutes |
 
 ## Found on the way and not changed
 
@@ -110,13 +127,13 @@ nothing in the Flutter folder).
 | What | Matters | Then |
 |---|---|---|
 | The API still shows the policy and terms of December 2025 at `/privacy-policy` and `/terms-of-service`, with claims that are not true. The app opens them | When the new pages are public | They lead to the new pages: one small change |
-| **"Forgot password" works for nobody**: the stored reset code never matches, no page can open the link, production has no mail service, and the sign-in page in ChatGPT does not offer it | Now, for people in ChatGPT | Support gives a new password (`answer_request.py password`). Repair it with the app |
+| **"Forgot password" works for nobody**: the stored reset code never matches, no page can open the link, production has no mail service, and the sign-in page in ChatGPT does not offer it | Now, for people in ChatGPT | Support gives a new password ([how](support-mail.md)), and nobody can change it themselves afterwards. A page for it needs a mail service. Repair it with the app, or earlier |
 | The API's security log cannot create its table and writes files instead | With the daily deletion job | [data-retention.md](data-retention.md) |
 | Receipt photos stay after an account is deleted | Before the app launches | The same |
 | The waitlist's confirmation mail tells everybody "you're near the front", has no way to unsubscribe and no postal address. It is never delivered today | Before production sends mail | New text |
 | The iPhone app declares access to contacts, calendars, tracking and the local network, which it does not need | Before the app is submitted to Apple | Remove the texts |
 | `mobile_app/scripts/requirements-prod.txt` asks for a package that does not exist | Nobody should install from it | Remove the line |
-| **The page where people create an account in ChatGPT neither shows nor links the terms and the privacy policy** | Before the submission | A change is prepared on a branch of its own, not published: it waits for the website and the owner's yes ([the rule](age-13-plus.md)) |
+| **The page where people create an account in ChatGPT neither shows nor links the terms and the privacy policy** | Before the submission | A change is prepared on a branch of its own, not published. The owner said a preliminary yes on 2026-12-24; it waits for the lawyer and the website ([the rule](age-13-plus.md)) |
 | The app server's `/health` answers "200" also while the database is away. A new deployment without a database never goes live, but an outage later goes unnoticed | When the app's server is switched on again | Postponed by the owner on 2026-12-24. Proposal: [health-and-readiness.md](health-and-readiness.md) |
 | Two screens of the mobile app do a sum of their own: the main one shows the income less what was spent, the calendar its days' plan less what was spent. Savings and unpaid bills are in both, and neither says what a budget lacks. The server already answers both | Before the app launches | Read `left_to_spend` and `income_shortfall` from `/api/budget/forecast` |
 | Two more screens of the app ask for fields the server never sends (read in the code, not tried): the daily list then shows "Limit: $1.00", the budget settings show 0 | With the same change | `/budget/daily` sends `budget`, not `limit`; `/budget/remaining` one amount for each category |

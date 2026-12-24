@@ -7,7 +7,7 @@
 | Railway project | `mita-mcp-staging` (`497476f2-de93-44b7-b170-2b175c8d5621`) — **separate project**, no access to the production project's variables, services or database | STAGING VERIFIED |
 | Environment | `staging` (`0f67cf7a-5ce4-472e-a842-2e5448d64c08`) | STAGING VERIFIED |
 | MCP service | `mita-mcp-staging` (`833466fc-f7f2-4d51-8db1-48edfbb46057`), Dockerfile `deploy/mcp/Dockerfile`, healthcheck `/health`, restart ON_FAILURE ×5, **1 replica** (region `asia-southeast1-eqsg3a`), source `teniee/mita_project` @ `feat/launch-readiness` **pinned to commit `8e9b00cf`** (MCP 2.13.2) since 2026-12-24 06:36 UTC, deployment `9b7ef541-aca3-4c8e-b772-feb3faa421d7` (before: `21a5a7eb` / `82558f64` 2.13.1, the release candidate until then, from 2026-12-23 08:03 UTC, `3ba8ffe3` / `2daaf446` 2.13.1 from 2026-12-22 11:10 UTC, which Railway itself moved to another machine as `d2cd4ff4` on 2026-12-22 21:42 UTC, `374da23a` / `531b7c3b` 2.13.0 from 2026-12-22 07:07 UTC, `e17c252d` / `d1d279fe` 2.12.0 with migration 0047 from 2026-12-21 19:33 UTC, `38a3e6f` / `f3af946d` 2.11.0, the final sprint with migration 0046, from 2026-12-10 16:21 UTC, `ae95f9c` / `f579a497` 2.11.0 with MB-1 / ME-2 / ME-3 from 2026-11-30 18:46 UTC, `7893eca` / `7007919d` 2.11.0 with the G2-D1 fix from 2026-11-29 17:58 UTC, `edb306f` / `4e22b865` 2.11.0 with Gate 1 and migration 0045 from 2026-11-24 17:57 UTC, `65adcd9` / `da577082` 2.11.0 from 2026-11-16 17:22 UTC, `8970756` / `b1b09ac9` 2.10.0 from 2026-11-12 18:28 UTC, `789bfb6` / `20c1191f` 2.9.0 from 2026-11-09 18:13 UTC, `601a3d7` / `618cd6d9` 2.8.0 from 2026-11-04 23:19 UTC, `2ab2e0f` / `390805cb` 2.7.0 from 2026-11-04 07:27 UTC, `c5a317c` / `62d3a0d1` 2.6.0 from 2026-11-03 17:58 UTC). Deploy another commit by connecting the source again with it — not "Redeploy", which rebuilds the current one (before: `f59401b` / `148b5467` 2.6.0 from 2026-11-03 17:33 UTC, `fad9110` / `ef108adc` 2.5.0 from 2026-11-02 22:39 UTC, `0af8435` / `ef207e6e` 2.4.0 with V7 from 2026-11-02 18:42 UTC, `73ff153` / `56524faf` 2.4.0 from 2026-10-28 19:10 UTC, `2817bb6` / `724189ec` 2.3.0 from 2026-10-28 02:08 UTC, `dbdc118` / `7fd7783b` 2.2.0 — the financial calendar and the v4 sign-in page — from 2026-10-24 20:10 UTC, `de96251` / `b4f6d2fd` from 2026-10-23 20:13 UTC — the v3 sign-in page, not approved, and `opentelemetry-api` 1.45.1 —, `1e24bf4` / `dd8b4894` from 2026-10-23 18:02 UTC, `ee388c0` / `33783139` from 2026-10-23 12:12 UTC, `79efb1d` / `87d26668` 2.1.0 from 2026-10-18 — the re-pin of 2026-10-21 waited for Railway's build pause —, `461abcf` / `174528cf` 2.0.0 from 2026-10-13, `fcd7ae3` from 2026-10-11, `842d365` on which the v1 real-ChatGPT acceptance ran). Pushes do not redeploy it | STAGING VERIFIED |
-| Database | Railway Postgres 18 template (18.6), private network only, alembic `0047` since 2026-12-21 (2.12.0 below; before: `0046` since 2026-12-10 16:20 UTC, one column on `mcp_user_profiles`; `0045` since 2026-11-24 17:56 UTC, two columns on `scheduled_expenses`, Gate 2 below; `0044` — 2.9.0 added no migration, only 1,838 regional observations on 2026-11-09; since 2026-11-04 23:0x UTC: `mcp_setup_answers`, `regional_observations`, `regional_ingestion_runs`; `0042` since 2026-11-04 07:2x; `0040` since 2026-10-28). The MCP service connects as the least-privilege role `mita_mcp` (`scripts/mcp/mcp_service_role.sql`) on `postgres.railway.internal`; the read-only `mita_analytics_reader` exists (password not kept — reset before use). Both stored passwords were rotated on 2026-10-23 (see "Credential rotation"). Temporary TCP proxies used for migrations and checks (2026-10-03, 2026-10-13, 2026-10-18, three times on 2026-10-23, twice on 2026-10-28, once on 2026-11-02) were removed and verified no longer serving Postgres; none was opened on 2026-10-24 (no migration; see "Left on staging") | STAGING VERIFIED |
+| Database | Railway Postgres 18 template (18.7 since 2026-12-13, updated by Railway itself; 18.6 before), private network only, alembic `0047` since 2026-12-21 (2.12.0 below; before: `0046` since 2026-12-10 16:20 UTC, one column on `mcp_user_profiles`; `0045` since 2026-11-24 17:56 UTC, two columns on `scheduled_expenses`, Gate 2 below; `0044` — 2.9.0 added no migration, only 1,838 regional observations on 2026-11-09; since 2026-11-04 23:0x UTC: `mcp_setup_answers`, `regional_observations`, `regional_ingestion_runs`; `0042` since 2026-11-04 07:2x; `0040` since 2026-10-28). The MCP service connects as the least-privilege role `mita_mcp` (`scripts/mcp/mcp_service_role.sql`) on `postgres.railway.internal`; the read-only `mita_analytics_reader` exists (password not kept — reset before use). Both stored passwords were rotated on 2026-10-23 (see "Credential rotation"). Temporary TCP proxies used for migrations and checks (2026-10-03, 2026-10-13, 2026-10-18, three times on 2026-10-23, twice on 2026-10-28, once on 2026-11-02) were removed and verified no longer serving Postgres; none was opened on 2026-10-24 (no migration; see "Left on staging") | STAGING VERIFIED |
 | Public URL | `https://mita-mcp-staging-staging.up.railway.app` (Railway-managed TLS) | STAGING VERIFIED |
 | Custom domain | none (not needed for staging) | — |
 
@@ -141,9 +141,28 @@ an iPhone.**
 | The 23 accounts afterwards | The same rows as before, by digest. The rights of `mita_mcp` too |
 | Access removed | 06:55 UTC: the key was removed from Railway by its fingerprint, from the agent and from this Mac, and the tunnel was stopped. The list of keys is empty, as it was before |
 
-**Left behind:** one made-up account of the last check, on an `example.test`
-address, and 14 registrations of the ChatGPT client that belong to nobody. They
-hold nothing about a real person.
+**Left behind:** 14 registrations of the ChatGPT client that belong to nobody.
+They hold nothing about a real person. One made-up account of the last check had
+stayed too. The owner allowed its deletion the same day, this one account only,
+with one temporary key:
+
+| Step | Result |
+|---|---|
+| Before | 11:14 UTC: the same deployment and commit; no key registered, no TCP proxy, nothing staged. 24 accounts, exactly one with that address, 335 rows |
+| Deletion | 11:15:56 to 11:17:13 UTC, with this release's own `delete_account.py`, through SSH through the Postgres container |
+| Afterwards | 23 accounts, and in 51 tables no row names the deleted one. Compared row by row: exactly its 335 rows are gone, no other row went or changed. Four rows came: usage statistics of another account that was reading MITA at that moment |
+| Access removed | 11:17:54 UTC. The list of keys is empty, a sign-in with the removed key is refused, the tunnel and all files are gone |
+| The service | 11:18 UTC: `9b7ef541`, `build_fingerprint.py --expect-commit 8e9b00cf…`: MATCH |
+
+Seen on the way, on 2026-12-24:
+
+* **PostgreSQL is 18.7.** Railway installed the security update itself on
+  2026-12-13 at 09:06 UTC, in its weekend window, and made a copy of the volume
+  just before, kept for 30 days. There is no other backup and no schedule: Hobby
+  offers none.
+* **Railway asks the live version for `/health` every 30 seconds**, since the
+  deployment of 2026-12-21. Nobody switched that on
+  (`../release/health-and-readiness.md`).
 
 To go back: connect the source again with
 `21a5a7ebd983dc322da27ad152beeab686179464` (branch `feat/launch-readiness`). The

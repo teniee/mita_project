@@ -1,14 +1,14 @@
 # How long MITA keeps what: proposals, and what does not delete itself yet
 
-For the owner and counsel. Checked against the code on 2026-12-23, the periods
-of the drafts entered on 2026-12-24. A policy may only promise what really
+For the owner and counsel. Checked against the code on 2026-12-23, the owner's
+decisions of 2026-12-24 entered. A policy may only promise what really
 happens, so the last column matters: **"by hand" means nothing deletes it
 today.**
 
 "The draft says" quotes `/privacy` of the website branch. A period in *italics*
-is a proposal, open in its `facts.json`. The periods for logs and backups are the
-owner's of 2026-12-24 and hold for MITA in ChatGPT, not for Cloudflare, OpenAI or
-the app's own server.
+is a proposal, open in its `facts.json`. The periods for logs, backups and
+mails are the owner's of 2026-12-24 and hold for MITA in ChatGPT, not for
+Cloudflare, OpenAI or the app's own server.
 
 ## MITA in ChatGPT and the website
 
@@ -24,12 +24,12 @@ the app's own server.
 | Counts linked to nobody | `analytics.events` | They stay | No limit: they are about nobody | – |
 | Records that stop a repeated request | `mcp_idempotency_keys` | 30 days, then until the next time you save something | 30 days | Partly: only when that person saves again |
 | Sign-in codes and tokens of ChatGPT, as one-way digests | `mcp_oauth_*` | Access ends after 30 days without use | Erase a week after they expire | **No.** The function exists (`purge_expired`) and nothing calls it |
-| Records of the ChatGPT service: time, tool, result, scrambled account code | Railway's log | Up to 7 days | the same. On Railway's Pro plan it would be 30: the plan stays Hobby, or the policy changes first | Yes, by Railway: 7 days on Hobby, 30 on Pro |
+| Records of the ChatGPT service: time, tool, result, scrambled account code | Railway's log | Up to 7 days | the same on Hobby. **On Pro it is 30 days, and the policy has to say so:** question 20 of the [questionnaire](owner-questionnaire.md) | Yes, by Railway: 7 days on Hobby, 30 on Pro |
 | IP addresses and browsers | Railway's own request log | Up to 7 days | the same | Yes, by Railway |
-| Waitlist of the earlier website | `waitlist`, in the app's production | The new website has none. Whether anybody ever joined is *open* | Delete what is there, then the policy needs no word about it | On request (`answer_request.py waitlist`); otherwise **by hand** |
-| Mails to support and privacy | The mailbox at IONOS | *Up to 12 months after the last message* | the same | **By hand**, once a month. IONOS's [filter rules](https://www.ionos.co.uk/help/index.php?id=19651) act when a mail arrives, not on its age |
-| Backups | Railway | Up to 30 days from creation | Daily and weekly on, **monthly off**, a copy made by hand deleted within 30 days | Yes, by Railway: daily ones after 6 days, weekly after 27, monthly after 89 |
-| The backup of the release day | Two encrypted copies outside Railway | – | 7 days | **By hand**, in the [checklist](production-runbook.md) |
+| Waitlist of the earlier website | `waitlist`, in the app's production | The new website has none. Whether anybody ever joined is *open* | **Not touched for now** (the owner, 2026-12-24); deleting it is agreed separately. Then the policy needs no word about it | On request (`answer_request.py waitlist`); otherwise **by hand** |
+| Mails to support and privacy | The mailbox at IONOS | Up to 12 months after the last message (the owner, 2026-12-24) | the same | **By hand**, on the 15th of every month, for the first time on November 15, 2027: [how](support-mail.md). IONOS's [filter rules](https://www.ionos.co.uk/help/index.php?id=19651) act when a mail arrives, not on its age |
+| Backups | Railway | Up to 30 days from creation | **Pro:** daily and weekly on, **monthly off**; a copy made by hand deleted within 30 days. **Hobby:** Railway offers no schedule, so the copy job of [the plan](production-own-project.md), each copy deleted after 29 days | Pro: yes, by Railway: daily ones after 6 days, weekly after 27, monthly after 89. Hobby: only the copy Railway makes itself before a security update, after 30 days |
+| The backup of the release day | Two encrypted copies outside Railway | – | 7 days. Only with the app's production: the new one starts empty | **By hand**, in the [older checklist](production-runbook.md) |
 
 ## The app's own server, the API
 

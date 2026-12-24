@@ -1,4 +1,10 @@
-# Putting MITA into production: the checklist
+# Putting the app's production on the new version: the checklist
+
+> **Not for the launch of MITA in ChatGPT.** The owner decided on 2026-12-24 that
+> the ChatGPT service gets a production of its own:
+> [the plan](production-own-project.md). From this page the launch needs only
+> **part F, the website (steps 25 to 27), and part G.** Everything else waits for
+> the day the app comes back, and until then nothing is merged into `main`.
 
 **Nothing here has been done.** Production was last looked at on 2026-11-17
 and never touched for this release. Every step marked **Owner** needs an
@@ -10,11 +16,6 @@ the time and what you saw, and open [recovery.md](recovery.md) at "Where am I?".
 **"Healthy" means:** Railway shows the deployment as Active, and `/health` says
 `"database": "connected"`. `"status": "degraded"` alone is no reason to stop: it
 says so whenever Sentry or Firebase is not set up.
-
-**Since 2026-12-24 only MITA in ChatGPT launches; the mobile app is paused.** This
-checklist still updates the app's production first (steps 3 to 20). Whether that
-is needed at all is question 19 of the [questionnaire](owner-questionnaire.md).
-Do not start before it is answered.
 
 ## What goes out, and in which order
 
@@ -221,7 +222,7 @@ Choose a quiet hour. Allow two hours for B and C.
       check `/health`, 60 seconds, one copy, region us-east4. The source is
       **pinned to the released commit** and never follows a branch. No TCP
       proxy: it refuses to start with one. Variables:
-      `../chatgpt-app/OWNER_ACTIONS.md`, step 6.
+      steps 11 and 12 of [the plan](production-own-project.md).
 - [ ] **23. Owner: its final address.** For example `mcp.mitafinance.com`:
       a CNAME to Railway, and `MCP_PUBLIC_URL` with exactly that address. The
       domain's DNS is in Cloudflare: this record gets **"DNS only"** (the grey
@@ -250,7 +251,7 @@ in its documentation and not tried. **Every click is in `CLAUDE.md` of
 - [ ] **25. It is complete and approved.** The pages fit Cloudflare Pages
       since 2026-12-23 (`privacy.html`, `_headers`, `_redirects`), and since
       2026-12-24 there is no waitlist form: the site calls no server at all.
-      `python3 build.py --release` succeeds. It refuses while one of its 11 open
+      `python3 build.py --release` succeeds. It refuses while one of its open
       points is left, the lawyer's approval among them.
 - [ ] **26. Owner: publish it.** In this order: the approved version is merged
       into `website`, never `main`; Cloudflare → Workers & Pages → Create

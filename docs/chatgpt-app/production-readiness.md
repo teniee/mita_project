@@ -20,6 +20,10 @@ production access).
 
 ## The deploy plan
 
+> **Since 2026-12-24 the ChatGPT service has a plan of its own:
+> [`../release/production-own-project.md`](../release/production-own-project.md).**
+> What follows is about the app's production, for the day it comes back.
+>
 > **Since 2026-12-23 the plan is [`../release/production-runbook.md`](../release/production-runbook.md)**:
 > 28 steps, each with what stops it. The ways back are in
 > [`../release/recovery.md`](../release/recovery.md). This page keeps what was

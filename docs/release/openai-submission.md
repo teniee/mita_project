@@ -1,7 +1,7 @@
 # Submitting MITA to OpenAI
 
-Step 28 of [the checklist](production-runbook.md). **Nothing has been uploaded
-or submitted.** Written after OpenAI's pages about plugins as they stood on
+The last step of [the plan](production-own-project.md). **Nothing has been
+uploaded or submitted.** Written after OpenAI's pages about plugins as they stood on
 2026-12-22; the twelve that matter were the same, word for word, on 2026-12-23.
 They change often: on the day, read
 [Upload and submit your plugin](https://developers.openai.com/plugins/deploy/submission)
@@ -11,16 +11,18 @@ Everything on this page is ready except what is marked **Owner**.
 
 ## 1. What must be true before you start
 
-- [ ] The release and the ChatGPT service are live and checked (steps 1–24).
+- [ ] The ChatGPT service is live in its own project and checked (parts A to E of
+      [the plan](production-own-project.md)).
 - [ ] `https://mitafinance.com`, `/privacy`, `/terms` and `/support` open over
-      HTTPS and are final (steps 25–27). Reviewers read them, and they must
+      HTTPS and are final ([steps 25–27](production-runbook.md)). Reviewers read them, and they must
       name the same publisher as the submission.
 - [ ] MITA's page for a new account shows the terms and links the privacy
       policy. **It does neither today.** The change is prepared, not published:
       [the age rule](age-13-plus.md).
-- [x] The organisation is verified (the owner, 2026-12-23). One look is left:
-      the verified name becomes the developer's name in the listing, so it has
-      to be YAKOVLEV LTD, as in the policy and the terms:
+- [ ] The organisation's business verification is approved (the owner,
+      2026-12-24). **The exact name of the publisher is still being checked.** It
+      becomes the developer's name in the listing, so it has to be YAKOVLEV LTD,
+      as in the policy and the terms:
       [Settings → Organization](https://platform.openai.com/settings/organization/general).
 - [x] The project you submit from, "mita finance", keeps its data globally (the
       owner, 2026-12-23). One with EU data residency could not submit a plugin

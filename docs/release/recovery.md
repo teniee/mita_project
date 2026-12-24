@@ -1,5 +1,9 @@
 # When a release goes wrong: how to get back
 
+> This page is about the app's production. MITA in ChatGPT gets one of its own
+> ([the plan](production-own-project.md), with its own "Ways back"). For damaged
+> data the way of section 6 is the same there, with that database.
+
 For the owner and whoever helps. Nothing here has been done in production.
 Every way back below was rehearsed with fictional data, on PostgreSQL 17 and
 with the three real builds ("What was rehearsed").

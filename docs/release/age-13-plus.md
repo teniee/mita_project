@@ -68,8 +68,9 @@ v. ClassPass, 9th Circuit:
 [summary](https://www.fenwick.com/insights/publications/thats-a-wrap-ninth-circuit-signals-tougher-standards-for-enforceability-of-online-agreements)).
 A change is prepared on a branch of its own, `feat/sign-up-terms`, with its
 reasons and pictures: a box to check for the terms and the age, the privacy
-policy beside it, no date of birth. **It is not published.** It needs the
-website first, because its links have to lead somewhere, and the owner's yes.
+policy beside it, no date of birth. The owner said a preliminary yes on
+2026-12-24. **It is not published.** It needs counsel's yes, and the website
+first, because its links have to lead somewhere.
 
 **Usage statistics.** They rest on consent, and a teenager's own consent is not
 valid everywhere: from 16 by [Article 8 of the GDPR](https://eur-lex.europa.eu/legal-content/EN/TXT/HTML/?uri=CELEX:32016R0679),
@@ -114,7 +115,8 @@ same day.
 
 1. Counsel: the two texts, the questions above, and the wording of the sign-up
    page.
-2. The owner: yes or no to the change of the sign-up page.
+2. The owner's yes to the change of the sign-up page is preliminary (2026-12-24):
+   it holds when counsel agrees.
 3. Then, in this order: the website is published, the change goes to staging and
    production with the two addresses, and only then MITA is submitted.
 4. The answer to "why 13" kept with the submission, in case OpenAI asks.

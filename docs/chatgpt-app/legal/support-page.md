@@ -84,11 +84,12 @@ instead of estimating.
 ChatGPT can disconnect MITA but cannot delete a MITA account, and the app,
 which can, is not released. Until it is:
 
-1. The request must come **from the account's own address**. If it comes from
-   another one, ask the person to write from the right one. Never confirm to a
-   stranger that an account exists.
-2. Open a shell in the API's container, where `DATABASE_URL` is the database
-   of the account.
+1. **Is it the owner?** A sender's address can be forged, so the person confirms
+   from the registered address with a code: `../../release/support-mail.md` (the
+   owner asked for a safe check on 2026-12-24). Never confirm to a stranger that
+   an account exists.
+2. Where `DATABASE_URL` is the database of the account: from a checkout through a
+   tunnel, because the ChatGPT service's image has no scripts.
 3. `python scripts/mcp/delete_account.py` asks for the address and shows how
    many rows would go, by table. It deletes nothing.
 4. `python scripts/mcp/delete_account.py --delete` asks for the address twice

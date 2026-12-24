@@ -56,25 +56,23 @@ not repeat a "save" in other words.
 
 | # | What | State on 2026-12-24 | Where |
 |---|---|---|---|
-| 1 | **A website that opens over HTTPS**, with separate pages for privacy, terms and support | Cloudflare Pages is decided and the pages fit it. They are drafts on your Mac: 11 points are open, and nothing is published | [runbook](../../release/production-runbook.md), steps 25–27 |
+| 1 | **A website that opens over HTTPS**, with separate pages for privacy, terms and support | Cloudflare Pages is decided and the pages fit it. They are drafts on your Mac: the lawyer's points are open, and nothing is published | [runbook](../../release/production-runbook.md), steps 25–27 |
 | 2 | **Mail addresses that receive mail** | **Done**: `support@`, `privacy@` and `info@mitafinance.com` at IONOS, checked by the owner | [questionnaire](../../release/owner-questionnaire.md), 2 |
-| 3 | **The privacy policy and the terms** | Complete drafts, for a lawyer. The lawyer's yes is one of the 11 points | `review/` of the website's branch; [retention](../../release/data-retention.md) |
+| 3 | **The privacy policy and the terms** | Complete drafts, for a lawyer. The lawyer's yes is still open | `review/` of the website's branch; [retention](../../release/data-retention.md) |
 | 4 | **The age rule** | **Decided:** from 13, or the higher minimum age of a country; under 18 with a parent's or guardian's permission. The lawyer has not seen it | [the rule](../../release/age-13-plus.md) |
-| 4a | **The terms and the policy on the page where people create an account** | **Missing.** A change is prepared on a branch of its own and not published. It needs your yes and the finished website | [the rule](../../release/age-13-plus.md) |
+| 4a | **The terms and the policy on the page where people create an account** | **Missing.** A change is prepared on a branch of its own and not published. You said a preliminary yes on 2026-12-24. It needs the lawyer's and the finished website | [the rule](../../release/age-13-plus.md) |
 | 5 | **Passwords and keys that were once public** | Inventory and order are ready, nothing replaced | [checklist](../../release/credential-rotation-checklist.md) |
 | 6 | **Known weaknesses in the app server's libraries** | **Done**: 146 known weaknesses down to 1 without a fix, in a part MITA does not use (PR #290) | `../../security/dependency-audit-2026-12-22.md` |
-| 7 | **OpenAI's organisation check**, and a project whose data is kept globally. A project with EU data residency cannot submit | **Done**, says the owner: verified, and the project is global. Look once more whether the verified name is YAKOVLEV LTD, the one in the policy and the terms | platform.openai.com → Settings → Organization |
+| 7 | **OpenAI's organisation check**, and a project whose data is kept globally. A project with EU data residency cannot submit | The business verification is approved, and the project is global. **You are still checking the exact publisher name:** it has to be YAKOVLEV LTD, the one in the policy and the terms | platform.openai.com → Settings → Organization |
 
 ## 3. The shortest safe way to the submission
 
 1. §1 above. Staging already runs the build that will be released.
 2. The [questionnaire](../../release/owner-questionnaire.md). Most answers are
    "ok".
-3. The [checklist for production](../../release/production-runbook.md), from the
-   top. **The order has changed:** first PR #293 (today's code with the new
-   database), a day later PR #294 (the release). No longer #289 into #288.
-   Shorter, if you agree: a production of its own for the ChatGPT service, while
-   the app is paused (question 19 of the questionnaire).
+3. [The plan](../../release/production-own-project.md): a production of its own for
+   the ChatGPT service (your decision of 2026-12-24). No merge into `main`, and the
+   app's old production is not touched. First of all: Railway's Hobby or Pro.
 4. [The submission](../../release/openai-submission.md).
 
 Every step on production happens after your explicit yes.
