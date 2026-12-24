@@ -1,7 +1,7 @@
 # The release: where everything is
 
 MITA 2.13.2, commit `8e9b00cf`. Product features are frozen. **Nothing here has
-touched production, `main` or the public website, and nothing was submitted.**
+changed production, `main` or the public website, and nothing was submitted.**
 
 ## What launches: MITA in ChatGPT, and only that
 
@@ -77,12 +77,12 @@ own.
 
 | | Result |
 |---|---|
-| [CI](https://github.com/teniee/mita_project/actions/runs/51457214624) | Green. Backend 1,488 passed; MCP 254 and 1,555 passed with the drawn calendar, none skipped; the image driven in a container; Mobile 663 passed, 3 skipped |
-| The release rehearsed on PostgreSQL 17.12, production's version | 107 of 107, on a Mac with the same script. On GitHub the last one ran for `21a5a7eb` ([107 of 107](https://github.com/teniee/mita_project/actions/runs/51243957841)) |
+| CI on [this commit](https://github.com/teniee/mita_project/actions/runs/51457214624) and on [`8aadbef3`, with the daily copy](https://github.com/teniee/mita_project/actions/runs/51662479849) | Green, with the same figures. Backend 1,488 passed; MCP 254 and 1,555 passed with the drawn calendar, none skipped; the image driven in a container; Mobile 663 passed, 3 skipped |
+| The release rehearsed on PostgreSQL 17.12, production's version | [107 of 107 on GitHub](https://github.com/teniee/mita_project/actions/runs/51662479922) on 2026-12-24, and on a Mac the day before |
 | The ChatGPT service of this commit with its restricted database role, on a Mac | The release scenario 262 of 262, the whole conversation 86 of 86, the calendar with the accessibility check 90 of 90 |
 | Staging, over public HTTPS | **It runs this commit since 2026-12-24 06:36 UTC.** The same three: 262, 86 and 90; hostile requests 25 of 25; the corrected sums on accounts made before the update; a new password, a data copy and account deletion; all 23 existing accounts the same, row by row ([record](../chatgpt-app/staging.md)). Staging has the ChatGPT service only: the app's own server is proven by CI and the rehearsal |
 | The real ChatGPT | **Begun, not finished** (2026-12-24): tools refreshed, calendar looked at, remarks found. The steps: [the owner's check](../chatgpt-app/release-2.13.1/owner-steps.md) |
-| The daily copy of the database | 72 of 72 on PostgreSQL 15 and on 17, on a Mac with made-up people. Its image and PostgreSQL 18 are tried on GitHub ([what was tested](backups.md)) |
+| The daily copy of the database | [72 of 72 on PostgreSQL 18 on GitHub](https://github.com/teniee/mita_project/actions/runs/51662480057), where its image is built and started too, and a copy is opened with the program `age`. The same tests on 15 and 17 on a Mac. All with made-up people ([what was tested](backups.md)) |
 
 ## Read in this order
 

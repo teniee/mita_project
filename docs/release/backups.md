@@ -213,6 +213,7 @@ write down the time.
 6. Tell people what is missing: everything they entered after the moment in the name
    of the copy.
 
+<a id="by-hand"></a>
 **If nothing of this repository is left,** two programs that anybody can install are
 enough:
 
@@ -276,17 +277,18 @@ encrypted file.
 | Owner | The yes to steps 1 to 8, on the day of the new project |
 | Owner, lawyer | Is [the second place](#second-place) for the encrypted copies wanted (Cloudflare R2, in the US or the EU)? The policy names Cloudflare for the website only |
 | Lawyer | The monitor gets one sentence a day, Railway's IP address and no personal data. Is that right to leave out of the policy? |
-| Claude | After a push is allowed: the first run on GitHub. It proves the image and PostgreSQL 18, which no computer here could |
 
 ## What was tested
 
-On 2026-12-24, on a Mac, with 120 made-up people in MITA's real tables, and a bucket
-and a monitor that live only for the test. **No real data, no connection to
-Railway.**
+On 2026-12-24, on a Mac and [on GitHub](https://github.com/teniee/mita_project/actions/runs/51662480057),
+with 120 made-up people in MITA's real tables, and a bucket and a monitor that live
+only for the test. **No real data, no connection to Railway.**
 
 | | Result |
 |---|---|
-| All tests | 72 of 72 with PostgreSQL 15.18, 72 of 72 with 17.12 |
+| All tests | 72 of 72 with PostgreSQL 18.7 on GitHub, and with 15.18 and 17.12 on the Mac |
+| The image | Built on GitHub. Started the way Railway starts it, it made a good copy of a PostgreSQL 18 |
+| The program `age` itself | Opened a copy on GitHub, and `pg_restore` of PostgreSQL 18 brought it back: [the two commands](#by-hand) that need nothing of ours |
 | Errors planted on purpose in the program, one at a time | 44 of 44 are noticed by the tests |
 | Good days | In 60 days in a row there are never more than 29 copies |
 | People write during the copy | Six at the same time, over and over: expenses, corrections, deletions, new and deleted accounts, over 500 changes in one run. The copy is identical to its moment, the database is another one by then, and nothing is in the copy by half. A copy of a moment 0.3 seconds later is refused, and so is one wrong cent |
@@ -301,6 +303,4 @@ Railway.**
 
 **Not tested yet:**
 
-* The image, PostgreSQL 18 and the program `age` itself: this Mac has none of them.
-  GitHub does all three as soon as a push is allowed (`backup-job.yml`).
 * A real bucket at Railway, its schedule, and the real healthchecks.io.

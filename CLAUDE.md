@@ -2257,8 +2257,9 @@ Rules:
   `8e9b00cf`, draft PR #294, CI run 51457214624 green. **On staging since
   2026-12-24 06:36 UTC** (deployment `9b7ef541`, no migration, every check from
   outside passed, the 23 existing accounts the same row by row:
-  `docs/chatgpt-app/staging.md`). Open: a Refresh in ChatGPT and the owner's
-  check there. The owner's decisions of the same day: only MITA in ChatGPT
+  `docs/chatgpt-app/staging.md`). The owner refreshed the tools in ChatGPT and
+  looked at the calendar there the same day: there are remarks, **the check is not
+  finished**. The owner's decisions of the same day: only MITA in ChatGPT
   launches, the mobile app is paused and its server stays off, its `/ready`
   check is postponed; people can use MITA from 13, or the higher minimum age of
   their country, under 18 with a parent's or guardian's permission

@@ -325,7 +325,6 @@ settings of step 12 were taken out of this page's text:
 seconds since 2026-12-21, without anybody having switched that on.
 
 **Not tried:** every click in Railway and Cloudflare on this page (they follow the
-documentation of 2026-12-24); PostgreSQL 18 on the Mac (it was 15 and 17; staging has
-run on 18 since the beginning); the image of the daily copy (this Mac has no
-Docker, GitHub builds it after the next push); a real bucket at Railway; more than
-a handful of people at the same time.
+documentation of 2026-12-24); the commands of this page on PostgreSQL 18 (here it was
+15 and 17; staging has run on 18 since the beginning, and GitHub tries the daily copy
+on it); a real bucket at Railway; more than a handful of people at the same time.
