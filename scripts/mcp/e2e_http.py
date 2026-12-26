@@ -46,6 +46,7 @@ REDIRECT = "https://chatgpt.com/connector_platform_oauth_redirect"
 # Read tools called with a read-only grant; every one must answer.
 TOOLS = [
     ("get_profile", {}),
+    ("get_money_history", {}),  # must refuse this non-pilot identity
     ("get_setup_status", {}),
     ("get_financial_summary", {}),
     ("list_transactions", {}),
@@ -110,6 +111,18 @@ async def call_tools(base: str, token: str) -> dict:
             for name, args in TOOLS:
                 arguments = args(results) if callable(args) else args
                 result = await client.call_tool(name, arguments)
+                if name == "get_money_history":
+                    payload = result.structured_content or {}
+                    error = payload.get("error", {})
+                    check(
+                        "ordinary account cannot read pilot history",
+                        result.is_error
+                        and error.get("category") == "validation"
+                        and "synthetic pilot" in error.get("message", "")
+                        and "entries" not in payload
+                        and "cash" not in payload,
+                    )
+                    continue
                 check(
                     f"tool {name}",
                     not result.is_error,
