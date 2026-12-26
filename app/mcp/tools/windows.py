@@ -375,7 +375,23 @@ def register(server: MCPServer, runtime: McpRuntime) -> None:
             cal = calendar_queries.calendar_month(
                 session, user_ctx, user_ctx.today.year, user_ctx.today.month
             )
-            return _now_out(user_ctx, cal, include_average)
+            out = _now_out(user_ctx, cal, include_average)
+            cash = cal.cash
+            if cash is not None:
+                out.cash = cash
+                out.balance_known = cash.balance_known
+                out.question = cash.question or out.question
+                out.basis = "Monthly amounts are budget limits. The optional cash figure uses the last reported total and subsequent recorded activity."
+                if cash.available is not None:
+                    out.say = today_sentences(cal, user_ctx.currency)
+                    if out.available_now is not None:
+                        out.available_now = money(
+                            min(Decimal(out.available_now), Decimal(cash.available))
+                        )
+                elif cash.confirmed_at or cash.question:
+                    out.say = [cash.question] if cash.question else []
+                    out.available_now = None
+            return out
 
         return await runtime.execute(
             "get_spending_now", FINANCE_READ, body, ctx=ctx, intent="spending_now"

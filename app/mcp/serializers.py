@@ -298,6 +298,8 @@ def transactions_out(
                 category=e.category,
                 category_label=category_label(e.category),
                 merchant=e.merchant,
+                one_off=e.one_off,
+                included_in_balance=e.included_in_balance,
             )
             for e in page.entries
         ],
@@ -488,6 +490,31 @@ FORECAST_METHOD = (
 )
 
 
+def _projection_notes(ctx, forecast):
+    result = forecast.result
+    p = result.projection
+    if not p:
+        return _bills_in_pace_notes(ctx, forecast) + _begun_notes(ctx, forecast)
+    notes = [
+        f"{p.observed_days} calendar days observed, including today so far. Bills already paid and one-off expenses are counted once. Remaining dated purchases cost {say_money(p.scheduled,ctx.currency)}."
+    ]
+    if "short_observation" in p.causes:
+        notes.append(
+            "The plan has at most three days of history. Wait before judging its pace."
+        )
+    if "confirm_repeat" in p.causes:
+        notes.append(
+            f"Should any of the {say_money(p.uncertain,ctx.currency)} in unclassified purchases repeat? If they all repeat at this pace the closing budget would be {say_money(p.scenario_balance,ctx.currency)}."
+        )
+    elif "no_routine_history" in p.causes:
+        notes.append("No confirmed recurring spending history yet.")
+    if p.insufficient:
+        notes.append(
+            "This is a scenario based on known costs. A known funding gap still applies."
+        )
+    return notes
+
+
 def forecast_out(
     ctx: UserContext, forecast: MonthForecast, others: Sequence[str]
 ) -> ForecastOut:
@@ -498,7 +525,11 @@ def forecast_out(
         month=forecast.month,
         month_position=forecast.position,
         currency=ctx.currency,
-        method=FORECAST_METHOD,
+        method=(
+            "Confirmed daily pace since plan start plus remaining scheduled costs. The closing balance protects bills and savings."
+            if result and result.projection
+            else FORECAST_METHOD
+        ),
         days_in_month=last.day,
     )
     if result is None:
@@ -550,8 +581,7 @@ def forecast_out(
             )
             for c in forecast.at_risk
         ],
-        notes=_bills_in_pace_notes(ctx, forecast)
-        + _begun_notes(ctx, forecast)
+        notes=_projection_notes(ctx, forecast)
         + _lowered_notes(ctx, forecast)
         + _currency_notes(ctx, others),
     )
@@ -1427,6 +1457,7 @@ def calendar_month_out(
 ) -> CalendarMonthOut:
     summary = today_sentences(cal, ctx.currency)
     return CalendarMonthOut(
+        cash=cal.cash,
         year=cal.year,
         month=cal.month,
         month_position=cal.position,  # type: ignore[arg-type]
@@ -1504,6 +1535,7 @@ def calendar_view_out(
     refs: Optional[Mapping] = None,
 ) -> CalendarViewOut:
     return CalendarViewOut(
+        cash=cal.cash,
         year=cal.year,
         month=cal.month,
         month_position=cal.position,  # type: ignore[arg-type]

@@ -437,6 +437,15 @@ def today_sentences(cal, currency: str) -> List[str]:
     windows = cal.windows
     found = cal.suggestions
     out: List[str] = _shortfall_first(cal, currency)
+    cash = getattr(cal, "cash", None)
+    if cash:
+        if cash.available is not None:
+            out.append(
+                f"{cash.currency} {cash.available} available through {cash.available_through}. Bills, dated purchases and included savings are protected."
+            )
+        if cash.question:
+            out.append(cash.question)
+        return out
     line_windows = {lw.line: lw for lw in windows.lines} if windows else {}
 
     # 1. the periods open today, each with its line's monthly limit

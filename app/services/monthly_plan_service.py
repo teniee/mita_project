@@ -1284,7 +1284,12 @@ def _materialize_month(
 
         patterns = line_patterns(
             stored_statements(db, user_id),
-            month_line_map(db, user_id, allocations).replaces,
+            month_line_map(
+                db,
+                user_id,
+                allocations,
+                date(*template_month, 1) if template_month else None,
+            ).replaces,
             period_answers(db, user_id),
         ).patterns
         dropped = not_applicable(patterns)
@@ -1376,6 +1381,18 @@ def _materialize_month(
         )
         _stamp_lowered(db, user_id, year, month, lowered)
 
+        if template_month:
+            from app.services.expense_lines import freeze_rules, month_rules
+
+            saved_rules = month_rules(db, user_id, date(*template_month, 1))
+            freeze_rules(
+                db,
+                user_id,
+                date(year, month, 1),
+                set(allocations) & set(saved_rules),
+                {k: v[0] for k, v in saved_rules.items()},
+                {k: v[1] for k, v in saved_rules.items()},
+            )
         # Accrue this month's OWN spend. rebuild_month_plan zeroes spent_amount
         # and re-derives it from non-deleted transactions inside this month
         # only, then replays any overspend through the redistributor and stamps

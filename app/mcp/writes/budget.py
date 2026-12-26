@@ -20,7 +20,7 @@ from __future__ import annotations
 
 import hmac
 from dataclasses import dataclass
-from datetime import datetime, timezone
+from datetime import date, datetime, timezone
 from typing import Optional
 
 from sqlalchemy.orm import Session
@@ -39,6 +39,8 @@ from app.services.core.engine.spending_schedule import (
     SCHEDULE_SINCE_KEY,
     pattern_json,
 )
+from app.services.expense_lines import freeze_rules, month_rules, snapshot_legacy_rules
+from app.services.financial_features import enabled
 from app.services.monthly_plan_service import month_bounds, replace_month_plan
 from app.services.spending_patterns import forget_pattern, save_pattern, stored_patterns
 
@@ -93,6 +95,19 @@ def save(
     """Write the draft as the month's base plan, with the spending patterns
     the preview asked for. Does not commit."""
     now = now or datetime.now(timezone.utc)
+    if draft.moves and not draft.request.apply_existing:
+        raise ValidationError(
+            "Existing purchases would move. Confirm those changes and preview with apply_existing=true before saving."
+        )
+    first = date(draft.year, draft.month, 1)
+    active = enabled("MONTH_RULES", ctx)
+    if active:
+        snapshot_legacy_rules(db, ctx.user_id)
+    frozen = month_rules(db, ctx.user_id, first)
+    if not active and any(takes is not None for _, takes in frozen.values()):
+        raise ValidationError(
+            "This month uses separate rules. Editing the plan is paused until those rules are enabled again."
+        )
     for key in draft.request.remove:
         _take_out(db, ctx, key, now)
     view = plan_queries.month_plan(db, ctx, draft.year, draft.month)
@@ -108,6 +123,13 @@ def save(
     if (
         current == draft.calendar_entries()
         and lines_saved
+        and (
+            not active
+            or all(
+                frozen.get(k) == (draft.replaces.get(k, ()), draft.counts.get(k))
+                for k in draft.user_lines
+            )
+        )
         and patterns_saved
         and view.kinds == draft.line_kinds
         and all(
@@ -137,6 +159,10 @@ def save(
         elif list(row.replaces or []) != replaces:
             row.replaces = replaces
             row.updated_at = now
+    if active:
+        freeze_rules(
+            db, ctx.user_id, first, draft.user_lines, draft.replaces, draft.counts
+        )
     db.flush()
     replace_month_plan(
         db,

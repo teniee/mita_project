@@ -41,13 +41,14 @@ from __future__ import annotations
 
 from collections import defaultdict
 from dataclasses import dataclass, field
+from datetime import date
 from typing import Dict, FrozenSet, Iterable, List, Mapping, Optional, Set, Tuple
 from uuid import UUID
 
-from sqlalchemy import select
+from sqlalchemy import select, text
 from sqlalchemy.orm import Session
 
-from app.db.models import McpBudgetLine
+from app.db.models import McpBudgetLine, MonthRule
 from app.services.core.engine.user_budget_lines import ENGINE_BUCKETS, is_user_line
 
 BILL_LINE_PREFIX = "bill:"
@@ -129,7 +130,9 @@ class LineMap:
 NO_LINES = LineMap()
 
 
-def line_map(lines: Iterable[str], replaces: Mapping[str, Iterable[str]]) -> LineMap:
+def line_map(
+    lines: Iterable[str], replaces: Mapping[str, Iterable[str]], counts=None
+) -> LineMap:
     """The map for a month whose budget lines are ``lines``. ``replaces``:
     ``{user line: MITA lines it replaces}`` as stored; a user line counts only
     when it is in the month, and a MITA line two of the month's user lines
@@ -140,7 +143,8 @@ def line_map(lines: Iterable[str], replaces: Mapping[str, Iterable[str]]) -> Lin
     for key, codes in replaces.items():
         if key in present and is_user_line(key):
             claims[key] = tuple(sorted({c for c in codes or () if c in ENGINE_BUCKETS}))
-            for code in claims[key]:
+            choices = (counts or {}).get(key)
+            for code in claims[key] if choices is None else choices:
                 owners[code].add(key)
     return LineMap(
         present,
@@ -163,10 +167,64 @@ def stored_replacements(db: Session, user_id: UUID) -> Dict[str, Tuple[str, ...]
     }
 
 
-def month_line_map(db: Session, user_id: UUID, lines: Iterable[str]) -> LineMap:
+def month_line_map(
+    db: Session, user_id: UUID, lines: Iterable[str], month=None
+) -> LineMap:
     """The map for a month with these budget lines; the user's replacements
     are read only when the month has a line of their own."""
     present = frozenset(line for line in lines if line)
     if not any(is_user_line(line) for line in present):
         return LineMap(present)
-    return line_map(present, stored_replacements(db, user_id))
+    replaces = stored_replacements(db, user_id)
+    counts = {}
+    if month:
+        for key, (hides, takes) in month_rules(db, user_id, month).items():
+            replaces[key] = hides
+            counts[key] = takes
+    return line_map(present, replaces, counts)
+
+
+def month_rules(db, user_id, month, *, inherit=False):
+    """NULL counts is a historical rule. An empty array means explicit-only."""
+    first = date(month.year, month.month, 1)
+    query = select(MonthRule).where(MonthRule.user_id == user_id)
+    if inherit:
+        query = query.where(MonthRule.month <= first).order_by(MonthRule.month)
+    else:
+        query = query.where(MonthRule.month == first)
+    return {
+        r.line_key: (tuple(r.replaces), None if r.counts is None else tuple(r.counts))
+        for r in db.scalars(query)
+    }
+
+
+def freeze_rules(db, user_id, month, lines, replaces, counts):
+    for line in lines:
+        if not is_user_line(line):
+            continue
+        row = db.get(MonthRule, (user_id, month, line))
+        if row is None:
+            row = MonthRule(user_id=user_id, month=month, line_key=line)
+            db.add(row)
+        row.replaces = list(replaces.get(line, ()))
+        takes = counts.get(line)
+        row.counts = None if takes is None else list(takes)
+    db.flush()
+
+
+def snapshot_legacy_rules(db, user_id):
+    """Freeze only this user's existing months, under the ledger lock before edits."""
+    db.execute(
+        text(
+            """
+        INSERT INTO mcp_month_rules(user_id,month,line_key,replaces)
+        SELECT DISTINCT p.user_id, date_trunc('month',p.date AT TIME ZONE 'UTC')::date,
+               p.category, COALESCE(b.replaces, '[]'::jsonb)
+        FROM daily_plan p LEFT JOIN mcp_budget_lines b
+          ON p.user_id=b.user_id AND p.category=b.line_key
+        WHERE p.user_id=:owner AND p.category LIKE 'my:%'
+        ON CONFLICT (user_id,month,line_key) DO NOTHING
+    """
+        ),
+        {"owner": user_id},
+    )

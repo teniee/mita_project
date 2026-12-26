@@ -67,7 +67,7 @@ from app.mcp.config import McpSettings
 # another date is shown on both, as planned and as paid. The same version 3
 # payload with more fields (highlights, ahead, available); a result kept in an
 # old conversation has none of them and is still drawn.
-CALENDAR_URI = "ui://mita/financial-calendar-v10.html"
+CALENDAR_URI = "ui://mita/financial-calendar-v11.html"
 # URIs an earlier MITA served (v5 from 2026-11-16, v7 from 2026-12-10, v8 from
 # 2026-12-21, v9 from 2026-12-22 on staging) and a host may still hold in a
 # tool definition it has not refreshed: they serve the CURRENT component, which
@@ -77,6 +77,7 @@ CALENDAR_URI = "ui://mita/financial-calendar-v10.html"
 # host keeps the old one until its checks pass. Design review 2026-12-19, §4
 # ("stale cache").
 LEGACY_CALENDAR_URIS = (
+    "ui://mita/financial-calendar-v10.html",
     "ui://mita/financial-calendar-v9.html",
     "ui://mita/financial-calendar-v8.html",
     "ui://mita/financial-calendar-v7.html",

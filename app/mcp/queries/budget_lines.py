@@ -28,7 +28,7 @@ from app.services.core.engine.user_budget_lines import (
     label_of,
     line_key,
 )
-from app.services.expense_lines import PAIRED_PLAN_LINE, line_map, mita_line_of
+from app.services.expense_lines import PAIRED_PLAN_LINE, mita_line_of, month_line_map
 from app.services.monthly_plan_service import month_base_plan
 
 # The category that stands for one of MITA's lines, where there is one.
@@ -113,7 +113,7 @@ def recorded_under(
     lines = {
         line for _day, line in month_base_plan(db, ctx.user_id, day.year, day.month)
     }
-    line = line_map(lines, stored_lines(db, ctx)).line_of(code)
+    line = month_line_map(db, ctx.user_id, lines, day).line_of(code)
     if line not in lines:
         return None
     return line if is_user_line(line) else CATEGORY_OF_LINE.get(line, line)
@@ -133,7 +133,9 @@ def counts_on(
     found: Dict[Tuple[str, date], str] = {}
     for year, month in {(day.year, day.month) for _category, day in asked}:
         plan = month_base_plan(db, ctx.user_id, year, month)
-        rule = line_map({line for _day, line in plan}, stored)
+        rule = month_line_map(
+            db, ctx.user_id, {line for _day, line in plan}, date(year, month, 1)
+        )
         for category, day in asked:
             if (day.year, day.month) == (year, month):
                 line = rule.line_of(category)
@@ -160,6 +162,23 @@ class AskedCategory:
         return or_(found, Transaction.category.in_(self.own)) if self.own else found
 
 
+def historical_groups(db, ctx):
+    """Only combine raw category history when the assignment is unambiguous over time."""
+    from app.db.models import MonthRule
+
+    groups = stored_lines(db, ctx)
+    choices = {}
+    for key, hides, takes in db.execute(
+        select(MonthRule.line_key, MonthRule.replaces, MonthRule.counts).where(
+            MonthRule.user_id == ctx.user_id
+        )
+    ):
+        choices.setdefault(key, set()).add(tuple(hides if takes is None else takes))
+    for key, sets in choices.items():
+        groups[key] = next(iter(sets)) if len(sets) == 1 else ()
+    return groups
+
+
 def asked_category(db: Session, ctx: UserContext, category: str) -> AskedCategory:
     """Every stored category that is the spending the user asks about.
 
@@ -174,7 +193,7 @@ def asked_category(db: Session, ctx: UserContext, category: str) -> AskedCategor
     by guessing: the answer names it and leaves it out.
     """
     asked = category.lower()
-    stored = sorted(stored_lines(db, ctx).items())
+    stored = sorted(historical_groups(db, ctx).items())
     codes = {asked} | {c for c, name in EXPENSE_LABELS.items() if name.lower() == asked}
     named = {key for key, _ in stored if label_of(key).lower() == asked}
     lines = {mita_line_of(code) for code in codes} - {None}
@@ -203,7 +222,7 @@ def shown_on_own_line(
     if not any(is_user_line(name) for name in recorded):
         return {}
     line_for: Dict[str, Set[str]] = {}
-    for key, replaces in stored_lines(db, ctx).items():
+    for key, replaces in historical_groups(db, ctx).items():
         if key in recorded and len(set(replaces)) == 1:
             line_for.setdefault(replaces[0], set()).add(key)
     shown = {code: line_for.get(mita_line_of(code) or "", set()) for code in recorded}

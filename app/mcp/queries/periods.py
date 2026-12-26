@@ -40,6 +40,7 @@ class UserContext:
     household_size: Optional[int] = None
     region: Optional[str] = None
     income_confirmed: bool = False
+    next_income_date: Optional[date] = None
     currency_confirmed: bool = False
     timezone_confirmed: bool = False
     savings_confirmed: bool = False
@@ -94,6 +95,7 @@ def load_user_context(
         household_size=profile.household_size if profile else None,
         region=(user.region or user.country or None),
         income_confirmed=income_confirmed,
+        next_income_date=profile.next_income_date if profile else None,
         currency_confirmed=bool(profile and profile.currency_confirmed_at),
         timezone_confirmed=bool(profile and profile.timezone_confirmed_at),
         savings_confirmed=bool(profile and profile.savings_confirmed_at),

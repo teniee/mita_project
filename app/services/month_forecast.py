@@ -30,6 +30,7 @@ from app.services.core.engine.budget_forecast_engine import (
     compute_forecast,
     held_for_bills,
 )
+from app.services.financial_features import enabled
 from app.services.monthly_plan_service import (
     base_totals_by_category,
     goal_reservations,
@@ -113,10 +114,31 @@ def app_month(
             for line in commitments.paid
         },
     )
+    facts = None
+    from app.db.models import User
+
+    if (
+        rows
+        and (today.year, today.month) == (year, month)
+        and (user := db.get(User, user_id)) is not None
+        and enabled("FORECAST_V2", user)
+    ):
+        from app.services.forecast_evidence import evidence
+
+        facts = evidence(
+            db,
+            user_id,
+            year,
+            month,
+            today,
+            rows,
+            currency=user.currency,
+        )
     return AppMonth(
         forecast=compute_forecast(
             daily_plans=plans,
             goals=list(goals),
+            evidence=facts,
             year=year,
             month=month,
             today=today,

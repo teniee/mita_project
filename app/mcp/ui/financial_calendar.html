@@ -7,7 +7,7 @@
 <title>MITA financial calendar</title>
 <!--
   MITA's financial calendar, an MCP Apps component (io.modelcontextprotocol/ui).
-  Served by app/mcp/ui as ui://mita/financial-calendar-v10.html; rules in that
+  Served by app/mcp/ui as ui://mita/financial-calendar-v11.html; rules in that
   module and in docs/chatgpt-app/financial-calendar.md:
   * v10 (design review 2026-12-25): a person knows in five seconds what is left,
     for what, and what is next. The order is the same in the card and in the
@@ -1954,6 +1954,7 @@ details.held summary::marker{color:var(--color-text-secondary)}
       ]);
     }
     var left = cents(s.left_to_spend);
+    var cash=month.cash;
     var ahead = month.month_position === "future";
     var days = daysLeft(month);
     var lastOne = !ahead && days <= 1;
@@ -1965,7 +1966,10 @@ details.held summary::marker{color:var(--color-text-secondary)}
     var flex = state.guide && left >= 0 ? flexGuide(month) : null;
     return el("div", { class: "hero" + (left < 0 ? " short" : "") }, [
       el("span", { class: "hero-fig num", id: "money-available", text: moneyCents(Math.abs(left), cur) }),
-      el("span", { class: "hero-label", text: label }),
+      el("span", { class: "hero-label", text: cash ? "Budget · " + label : label }),
+      cash && cash.balance_known && given(cash.calculated_balance) ? el("span",{class:"hero-cap",text:money(cash.calculated_balance,cur)+" on hand from your check on "+shortDate.format(parseDate(cash.confirmed_day))}) : null,
+      cash && given(cash.available) ? el("span",{class:"hero-cap",text:money(cash.available,cur)+" available through "+shortDate.format(parseDate(cash.available_through))}) :
+      cash && cash.confirmed_at && cash.question ? el("span",{class:"hero-cap",text:cash.question}) : null,
       el("span", { class: "hero-cap", text: (ahead || lastOne ? "" : plural(days, "day", "days") + " left · ") + "your budget, not your bank balance" }),
       average !== null ? el("span", { class: "hero-cap", id: "hero-average", text: "≈ " + money(average, cur) + " a day if spread evenly: an average, not a recommendation" }) : null,
       // the average layer's figure, when planned purchases have money of their own
@@ -2253,7 +2257,10 @@ details.held summary::marker{color:var(--color-text-secondary)}
     var short = cents(month.summary.left_to_spend) < 0;
     var more = rows.length > shown.length || open || (!full && facts.length > 0);
     return el("section", { class: full ? "card" : "sect", id: "today-suggestions", "aria-labelledby": "today-title" }, [
-      el("h2", { id: "today-title", text: suggestTitle(rows) }),
+      el("h2", { id: "today-title", text: month.cash ? "Left in your budgets" : suggestTitle(rows) }),
+      month.cash && month.cash.reserved_purchases ? month.cash.reserved_purchases.filter(function(p) {return cents(p.shortfall)>0;}).map(function(p) {
+        return el("p",{class:"reason",text:p.budget+" costs "+money(p.price,month.currency)+" · "+money(p.funded,month.currency)+" still funded · "+money(p.shortfall,month.currency)+" short"});
+      }).reduce(function(box,node){box.appendChild(node);return box;},el("div",{})) : null,
       shown.length ? el("ul", { class: "srows" }, shown.map(function (h) { return highlightRow(h, month); })) : null,
       !shown.length && rows.length && !short ? el("p", { class: "note", id: "nothing-left", text: "Nothing is left in any budget this month." }) : null,
       reason && !short ? el("p", { class: "reason", id: "used-elsewhere" }, [icon("info"), el("span", { text: reason })]) : null,

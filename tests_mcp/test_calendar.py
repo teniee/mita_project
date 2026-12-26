@@ -662,6 +662,7 @@ async def test_earlier_component_addresses_serve_the_current_component(
                 assert old.meta == current.meta
             tools = (await client.list_tools()).tools
     assert set(LEGACY_CALENDAR_URIS) == {
+        "ui://mita/financial-calendar-v10.html",
         "ui://mita/financial-calendar-v9.html",
         "ui://mita/financial-calendar-v8.html",
         "ui://mita/financial-calendar-v7.html",

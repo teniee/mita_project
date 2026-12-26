@@ -165,6 +165,7 @@ async def test_fuel_200_is_kept_exactly_and_takes_mitas_fuel_line(
             "amount_is": None,
             "source": "set_by_you",
             "replaces": ["transport gas"],
+            "counts": ["transport gas"],
             # No purchase pattern stated: a flexible budget, no invented dates
             # and no amount a day unless the user asks for an average (owner
             # brief 2026-12-20, §1: 200.00 / 31 = 6.45 is the trap; asked,

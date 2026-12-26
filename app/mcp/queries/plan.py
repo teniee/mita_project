@@ -34,6 +34,7 @@ from app.services.core.engine.budget_forecast_engine import (
     compute_forecast,
 )
 from app.services.core.engine.counted_purchases import AmountMark, amount_marks_of
+from app.services.core.engine.forward_spend import Evidence
 from app.services.core.engine.income_fit import IncomeShortfall, Lowered, lowered_of
 from app.services.core.engine.realtime_rebalancer import REALTIME_ADJUSTMENT_KEY
 from app.services.core.engine.spending_schedule import (
@@ -45,6 +46,7 @@ from app.services.core.engine.spending_schedule import (
     schedule_since_of,
 )
 from app.services.expense_lines import NO_LINES, LineMap, month_line_map
+from app.services.financial_features import enabled
 from app.services.monthly_plan_service import (
     base_planned_amount,
     budget_rows,
@@ -98,6 +100,8 @@ class MonthPlan:
     # what MITA lowered of its own suggestions when it opened the month, for
     # want of income (``income_fit.LOWERED_KEY``)
     lowered: Mapping[str, Lowered] = field(default_factory=dict)
+
+    evidence: Optional[Evidence] = None
 
     def purchase_days(self, line: str) -> Tuple[date, ...]:
         """The dates the reviewed plan holds money on for ``line``."""
@@ -162,7 +166,9 @@ def month_plan(db: Session, ctx: UserContext, year: int, month: int) -> MonthPla
         base[key] = base.get(key, ZERO) + reviewed
         taken = min(ZERO, _redistributed(row))
         own_day[key] = own_day.get(key, ZERO) + max(ZERO, reviewed + taken)
-    lines = month_line_map(db, ctx.user_id, {line for _, line in base})
+    lines = month_line_map(
+        db, ctx.user_id, {line for _, line in base}, date(year, month, 1)
+    )
     planned: Dict[Tuple[date, str], Decimal] = defaultdict(lambda: ZERO)
     moved = ZERO
     for row in rows:
@@ -172,7 +178,26 @@ def month_plan(db: Session, ctx: UserContext, year: int, month: int) -> MonthPla
         line = lines.line_of(row.category or "uncategorized")
         planned[(day, line)] += Decimal(str(row.planned_amount or 0))
         moved += max(ZERO, _redistributed(row))
+    facts = None
+    if (
+        real
+        and (year, month) == (ctx.today.year, ctx.today.month)
+        and enabled("FORECAST_V2", ctx)
+    ):
+        from app.services.forecast_evidence import evidence
+
+        facts = evidence(
+            db,
+            ctx.user_id,
+            year,
+            month,
+            ctx.today,
+            rows,
+            zone=ctx.timezone,
+            currency=ctx.currency,
+        )
     return MonthPlan(
+        evidence=facts,
         planned=dict(planned),
         base=base,
         kinds=line_kinds_of(r for r in rows if r.goal_id is None),
@@ -285,6 +310,7 @@ def line_paces(
     today: date,
     begun: Optional[date],
     money: Optional[MonthMoney],
+    evidence: Optional[Evidence] = None,
 ) -> Dict[str, LinePace]:
     """How fast each budget is spent, over the days its plan covers.
 
@@ -304,12 +330,28 @@ def line_paces(
         ):
             since = begun
         lived = max(0, (min(today, last) - since).days + 1)
+        routine = x.spent
+        if evidence is not None:
+            since = evidence.start
+            lived = max(0, (today - since).days + 1)
+            routine = sum(
+                (
+                    e.amount
+                    for e in evidence.expenses
+                    if e.line == x.line
+                    and not e.payment
+                    and e.one_off is False
+                    and e.line not in evidence.scheduled
+                    and since <= e.day <= today
+                ),
+                ZERO,
+            )
         known = money.lines.get(x.line) if money is not None else None
         found[x.line] = LinePace(
             category_forecast(
                 x.line,
                 x.planned,
-                x.spent,
+                routine,
                 lived,
                 (last - since).days + 1,
                 rest=known.available if known is not None else None,
@@ -676,6 +718,7 @@ def month_forecast(
         ctx.today,
         plan_start(year, month, view.saved_on),
         money,
+        view.evidence,
     )
     return MonthForecast(
         year,
@@ -683,7 +726,11 @@ def month_forecast(
         position,
         True,
         result,
-        at_risk=_at_risk(lines, paces, view, ctx.today),
+        at_risk=tuple(
+            c
+            for c in _at_risk(lines, paces, view, ctx.today)
+            if result.projection is None or c.category in result.projection.repeating
+        ),
         lowered=view.lowered,
         begun=begun,
         pace_since_begun=(
@@ -724,6 +771,7 @@ def plan_forecast(
         paid,
         income,
         plan_shortfall(commitments, view.base_by_line(), view.goals, income),
+        evidence=view.evidence,
     )
 
 
@@ -766,6 +814,7 @@ def forecast_from_rows(
     commitments_paid: Optional[Mapping[str, Decimal]] = None,
     monthly_income: Optional[Decimal] = None,
     income_shortfall: Optional[IncomeShortfall] = None,
+    evidence: Optional[Evidence] = None,
 ) -> ForecastResult:
     """The forecast engine over per-(day, category) plan and spend, regrouped
     by budget line exactly as ``get_budget_forecast`` does. ``commitments`` and
@@ -795,4 +844,5 @@ def forecast_from_rows(
         commitments_paid=commitments_paid,
         monthly_income=monthly_income,
         income_shortfall=income_shortfall,
+        evidence=evidence,
     )

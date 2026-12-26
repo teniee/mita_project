@@ -25,7 +25,6 @@ DESIGN PHILOSOPHY:
 
 from __future__ import annotations
 
-import logging
 from calendar import monthrange
 from dataclasses import dataclass, field
 from datetime import date
@@ -34,9 +33,8 @@ from typing import Dict, List, Mapping, Optional
 
 from app.core.category_priority import is_sacred, is_set_aside
 from app.core.financial_constants import FinancialConstants
+from app.services.core.engine.forward_spend import Evidence, Projection, project
 from app.services.core.engine.income_fit import IncomeShortfall
-
-logger = logging.getLogger(__name__)
 
 # ---------------------------------------------------------------------------
 # Tunable thresholds
@@ -199,6 +197,7 @@ class ForecastResult:
     # the days still to live on, today included: days_remaining + 1 in the
     # current month (1 on its last day), all of a month ahead, 0 once it ended
     days_left: int = 0
+    projection: Optional[Projection] = None
 
     @property
     def average_from_today(self) -> Optional[Decimal]:
@@ -580,6 +579,7 @@ def compute_forecast(
     commitments_paid: Optional[Mapping[str, Decimal]] = None,
     monthly_income: Optional[Decimal] = None,
     income_shortfall: Optional[IncomeShortfall] = None,
+    evidence: Optional[Evidence] = None,
 ) -> ForecastResult:
     """
     Compute full budget forecast for a user for the given month.
@@ -634,9 +634,6 @@ def compute_forecast(
 
     # ── No DailyPlan data ────────────────────────────────────────────────────
     if not daily_plans:
-        logger.info(
-            "forecast: no DailyPlan rows for %d-%02d, returning no_data", year, month
-        )
         return ForecastResult(
             year=year,
             month=month,
@@ -728,16 +725,25 @@ def compute_forecast(
         projected_month_end_balance, total_planned, days_elapsed, income_shortfall
     )
 
-    logger.info(
-        "forecast: %d-%02d status=%s pace=%.2f safe_limit=%s balance=%.2f at_risk=%d",
-        year,
-        month,
-        status,
-        float(current_daily_pace),
-        f"{safe_daily_limit:.2f}" if safe_daily_limit is not None else "n/a",
-        float(projected_month_end_balance),
-        len(categories_at_risk),
-    )
+    projection = None
+    if evidence is not None and month_start <= today <= month_end:
+        projection = project(evidence, left_to_spend, days_remaining)
+        current_daily_pace = projection.daily
+        projected_month_end_spend = _q(
+            total_spent + commitments_reserved + projection.future
+        )
+        projected_month_end_balance = _q(left_to_spend - projection.future)
+        known_gap = left_to_spend - projection.scheduled < _ZERO
+        status = _determine_status(
+            projected_month_end_balance, total_planned, days_elapsed, income_shortfall
+        )
+        if known_gap and total_planned <= 0:
+            status = "danger"
+        elif not known_gap and income_shortfall is None and projection.insufficient:
+            status = "no_data"
+        categories_at_risk = [
+            c for c in categories_at_risk if c.category in projection.repeating
+        ]
 
     return ForecastResult(
         year=year,
@@ -761,6 +767,7 @@ def compute_forecast(
         goals=goal_forecasts,
         commitments_reserved=commitments_reserved,
         held_by_bill=held_by_bill,
+        projection=projection,
         not_covered=not_covered,
         income_shortfall=income_shortfall,
     )

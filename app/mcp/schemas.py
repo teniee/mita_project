@@ -162,6 +162,8 @@ REF_DESCRIPTION = (
 
 
 class TransactionOut(_Out):
+    one_off: Optional[bool] = None
+    included_in_balance: Optional[bool] = None
     ref: str = Field(description=REF_DESCRIPTION)
     date: dt.date = Field(
         description="Local calendar day of the expense in the user's timezone."
@@ -511,7 +513,7 @@ class ForecastOut(_Out):
     currency: str
     plan_status: PlanStatus
     status: Optional[Literal["on_track", "warning", "danger", "no_data"]] = Field(
-        description="on_track: projected balance ≥ 0; warning: projected overspend under 10% of plan; danger: 10% or more; no_data: month not started or nothing planned. A plan that asks for more than the income (income_shortfall) is never on_track: warning when under 10% of it is missing, danger from 10%, also before the month starts. Null without a plan. The projection compares spending with the whole plan, including savings_set_aside, and takes bills already paid for the spending of every day ahead: read notes before you tell the user about a warning or danger."
+        description="on_track: projected balance ≥ 0; warning: projected overspend under 10% of plan; danger: 10% or more; no_data: month not started or nothing planned. A plan that asks for more than the income (income_shortfall) is never on_track: warning when under 10% of it is missing, danger from 10%, also before the month starts. Null without a plan. Read method and notes. no_data also means insufficient observations to judge the pace."
     )
     income_shortfall: Optional[IncomeShortfallOut] = shortfall_field()
     method: str
@@ -532,7 +534,7 @@ class ForecastOut(_Out):
     )
     current_daily_pace: Optional[Money] = Field(
         default=None,
-        description="total_spent / days_elapsed, bills included.",
+        description="Daily pace as defined in method.",
         pattern=MONEY_PATTERN,
     )
     commitments_reserved: Optional[Money] = Field(
@@ -566,12 +568,12 @@ class ForecastOut(_Out):
     )
     projected_month_end_spend: Optional[Money] = Field(
         default=None,
-        description="total_spent plus current_daily_pace for every day ahead. A bill paid once is in that pace too: notes say when this makes the figure too high to quote.",
+        description="Recorded spending plus the projection described in method.",
         pattern=MONEY_PATTERN,
     )
     projected_month_end_balance: Optional[Money] = Field(
         default=None,
-        description="total_planned minus not_covered_by_income minus projected_month_end_spend (the whole plan, including savings_set_aside); negative is projected overspend.",
+        description="Projected remaining budget under method. Read notes for uncertain scenarios.",
         pattern=MONEY_PATTERN,
     )
     categories_at_risk: List[CategoryRiskOut] = Field(
@@ -749,6 +751,7 @@ ProfileField = Literal[
 # Everything update_financial_profile can change (the five fields above are
 # the basic profile; the rest are optional, 2.8).
 UpdatedField = Literal[
+    "next_income_date",
     "monthly_net_income",
     "currency",
     "timezone",
@@ -772,6 +775,7 @@ PayFrequency = Literal[
 
 
 class KnownProfileOut(_Out):
+    next_income_date: Optional[dt.date] = None
     monthly_net_income: Optional[Money] = Field(
         description="Monthly net income the user stated. Null when not stated.",
         pattern=MONEY_PATTERN,
@@ -1209,6 +1213,8 @@ class PaidObligationOut(_Out):
 
 
 class RecordedTransactionOut(_Out):
+    one_off: Optional[bool] = None
+    included_in_balance: Optional[bool] = None
     ref: str = Field(description=REF_DESCRIPTION)
     date: dt.date = Field(description="Local calendar day of the expense.")
     amount: Money = money_field("Amount recorded.")
@@ -1256,7 +1262,15 @@ class TransactionsRecordedOut(_Out):
     notes: List[str]
 
 
-TransactionField = Literal["amount", "category", "date", "merchant", "paid_obligation"]
+TransactionField = Literal[
+    "one_off",
+    "included_in_balance",
+    "amount",
+    "category",
+    "date",
+    "merchant",
+    "paid_obligation",
+]
 
 
 class TransactionChangeOut(_Out):
@@ -2029,6 +2043,10 @@ class AllocationOut(_Out):
         ),
     )
     source: LineSource = Field(description=SOURCE_DESCRIPTION)
+    counts: Optional[List[str]] = Field(
+        default=None,
+        description="Purchase categories that actually count on this line automatically.",
+    )
     replaces: List[str] = Field(
         description=(
             "For a line the user set: MITA's own lines it takes the place of "
@@ -3618,7 +3636,55 @@ class SpendingNowAverageOut(_Out):
     note: str
 
 
+class ReservedPurchaseOut(_Out):
+    day: dt.date
+    budget: str
+    price: Money
+    remaining: Money
+    funded: Money
+    shortfall: Money
+
+
+class CashOut(_Out):
+    """Optional reported money. Amounts are in currency unless confirmed_currency differs."""
+
+    currency: str
+    as_of: dt.date
+    month_remaining: Optional[Money] = None
+    plan_limit: Optional[Money] = None
+    confirmed_amount: Optional[Money] = None
+    confirmed_currency: Optional[str] = None
+    confirmed_at: Optional[dt.datetime] = None
+    confirmed_day: Optional[dt.date] = None
+    complete: bool = False
+    balance_known: bool = False
+    refresh_suggested: bool = False
+    calculated_balance: Optional[Money] = None
+    difference: Optional[Money] = Field(
+        default=None,
+        description="Latest check minus the expected balance at that check. No transaction is created.",
+    )
+    included_savings: Optional[Money] = None
+    bills_due: Money
+    purchases_due: Money
+    purchase_funding_gap: Money
+    reserved_purchases: List[ReservedPurchaseOut]
+    cash_shortfall: Optional[Money] = None
+    free_cash: Optional[Money] = None
+    next_income_date: Optional[dt.date] = None
+    reserved_through: dt.date
+    covered_through: Optional[dt.date] = None
+    uncovered_from: Optional[dt.date] = None
+    available_through: Optional[dt.date] = None
+    available: Optional[Money] = Field(
+        default=None,
+        description="Limit after protecting savings and unpaid costs, capped by the budget for the known period. Never promise an amount when absent.",
+    )
+    question: Optional[str] = None
+
+
 class SpendingNowOut(_Out):
+    cash: Optional[CashOut] = None
     """The one answer to 'how much can I spend today?' (owner brief
     2026-12-18, §7.8), from the same calendar month as every other tool."""
 
@@ -3635,7 +3701,7 @@ class SpendingNowOut(_Out):
     available_now: Optional[Money] = Field(
         pattern=MONEY_PATTERN,
         description=(
-            "The items added up: periods open today and purchases dated today. "
+            "Budget items currently open. In the pilot limited by available reported funds, null without a reliable limit. "
             "Null without a saved plan. Never a bank balance."
         ),
     )
@@ -3695,7 +3761,7 @@ class SpendingNowOut(_Out):
         ),
     )
     balance_known: bool = Field(
-        description="False: MITA does not see the user's bank balance or cash."
+        description="True only for a recent, complete user-reported balance. No bank connection."
     )
     basis: str
     question: Optional[str] = Field(
@@ -3846,6 +3912,7 @@ class AheadOut(_Out):
 
 
 class CalendarMonthOut(_Out):
+    cash: Optional[CashOut] = None
     year: int
     month: int
     month_position: MonthPosition
@@ -3939,6 +4006,7 @@ class CalendarMonthOut(_Out):
 
 
 class CalendarViewOut(_Out):
+    cash: Optional[CashOut] = None
     year: int
     month: int
     month_position: MonthPosition

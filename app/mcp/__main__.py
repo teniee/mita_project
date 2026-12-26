@@ -21,6 +21,10 @@ from app.mcp.config import McpConfigError, load_settings
 from app.mcp.observability import configure_logging
 
 REQUIRED_TABLES = (
+    "mcp_month_rules",
+    "mcp_balance_checkpoints",
+    "mcp_income_receipts",
+    "mcp_money_requests",
     "mcp_oauth_clients",
     "mcp_oauth_authorization_codes",
     "mcp_oauth_refresh_tokens",
@@ -38,6 +42,12 @@ REQUIRED_TABLES = (
 )
 # Columns the service writes that older tables lack: (table, column).
 REQUIRED_COLUMNS = (
+    ("transactions", "one_off"),
+    ("transactions", "balance_boundary_id"),
+    ("transactions", "included_in_balance"),
+    ("mcp_user_profiles", "next_income_date"),
+    ("mcp_user_profiles", "income_date_confirmed_at"),
+    ("mcp_user_profiles", "income_date_source"),
     ("scheduled_expenses", "origin"),  # 0045
     ("scheduled_expenses", "day_of_month"),  # 0045
     # 0046: every tool's authorization loads the user's profile row, and the

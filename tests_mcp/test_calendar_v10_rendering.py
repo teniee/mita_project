@@ -1097,3 +1097,40 @@ async def test_the_image_says_what_the_screen_says(mcp, seed, name):
                         engine.close()
 
         await asyncio.to_thread(run)
+
+
+async def test_pilot_separates_the_plan_from_checked_cash(mcp, seed, monkeypatch):
+    monkeypatch.setenv("MITA_MONEY_ON_HAND", "1")
+    harness = _harness()
+
+    @asynccontextmanager
+    async def scenario(mcp, seed):
+        async with scenes.newcomer(mcp, seed, (2026, 12, 22), income="3000.00") as me:
+            await me.budget([("Gallery", "180", [])])
+            await me.ask("update_financial_profile", next_income_date="2026-12-26")
+            await me.ask(
+                "set_money_on_hand",
+                amount="125",
+                complete=True,
+                included_savings="35",
+                idempotency_key=scenes.key(),
+            )
+            yield me
+
+    async with drawn(scenario, mcp, seed) as (_, bridge, result):
+        month = month_of(result)
+        assert month["cash"]["available"] == "90.00"
+
+        def look(host, width, where):
+            hero = plain(text_of(host, ".hero"))
+            assert (
+                "€125.00 on hand" in hero and "€90.00 available through Dec 25" in hero
+            ), (where, hero)
+            assert text_of(host, "#money-available") == said(
+                month, month["summary"]["left_to_spend"]
+            )
+            fits(harness, host, where)
+
+        await asyncio.to_thread(
+            each, harness, bridge, result, look, widths=(320, 390, 820)
+        )

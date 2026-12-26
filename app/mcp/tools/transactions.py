@@ -17,6 +17,7 @@ from app.mcp.crypto import CursorPosition
 from app.mcp.errors import ValidationError
 from app.mcp.queries import budget_lines, ledger, same_spending
 from app.mcp.queries import setup as setup_queries
+from app.mcp.queries.cash import boundary
 from app.mcp.queries.periods import month_days, resolve_date_range
 from app.mcp.runtime import McpRuntime
 from app.mcp.schemas import (
@@ -51,8 +52,10 @@ from app.mcp.tools.inputs import (
 from app.mcp.ui import component_callable_meta
 from app.mcp.writes import obligation_payments as payments
 from app.mcp.writes import transactions as writes
+from app.services.core.engine.expense_tracker import lock_user_ledger
 from app.services.core.engine.user_budget_lines import MAX_LABEL_CHARS
 from app.services.expense_lines import mita_line_of
+from app.services.financial_features import enabled
 
 MAX_BATCH = 25
 
@@ -222,6 +225,8 @@ class ExpenseItem(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     amount: TransactionAmount
+    one_off: Optional[bool] = None
+    included_in_balance: Optional[bool] = None
     category: Annotated[Optional[ExpenseCategory], Field(description=CATEGORY_HELP)] = (
         None
     )
@@ -324,6 +329,11 @@ def _counted_elsewhere_notes(session, user_ctx, counted) -> List[str]:
         ):
             continue
         name, kind = category_label(line), category_label(category)
+        if enabled("MONTH_RULES", user_ctx):
+            notes.append(
+                f"{kind} counts on {name} this month. To stop automatic assignment, preview {name} with counts [] and confirm any changes to existing purchases."
+            )
+            continue
         notes.append(
             f"Recorded as {kind}, this counts on the user's {name} budget, which "
             f"was saved as taking the place of MITA's {kind}. Tell them it came "
@@ -359,6 +369,8 @@ def _recorded(keys, ctx, row, paid=None, counted=None) -> RecordedTransactionOut
     if paid is not None:
         line = None  # a bill's own line counts what pays it
     return RecordedTransactionOut(
+        one_off=row.one_off,
+        included_in_balance=row.included_in_balance,
         ref=transaction_ref(keys, ctx, row.id),
         date=writes.local_day(ctx, row),
         amount=money(Decimal(str(row.amount))),
@@ -534,6 +546,13 @@ def register(server: MCPServer, runtime: McpRuntime) -> None:
         tool: str,
     ) -> TransactionsRecordedOut:
         def write(s) -> TransactionsRecordedOut:
+            lock_user_ledger(s, user_ctx.user_id)
+            if any(i.one_off is not None for i in items) and not enabled(
+                "FORECAST_V2", user_ctx
+            ):
+                raise ValidationError(
+                    "Frequency entry is limited to the synthetic pilot."
+                )
             writes.require_currency(user_ctx, setup_queries.currency_set(user_ctx))
             # The saved payments named, resolved before anything is written.
             owed = [
@@ -576,6 +595,12 @@ def register(server: MCPServer, runtime: McpRuntime) -> None:
                         if item.obligation_ref is not None
                         else []
                     )
+                    + (
+                        [item.one_off, item.included_in_balance]
+                        if item.one_off is not None
+                        or item.included_in_balance is not None
+                        else []
+                    )
                     for e, item in zip(expenses, items)
                 ],
                 "entry": entry,
@@ -609,6 +634,14 @@ def register(server: MCPServer, runtime: McpRuntime) -> None:
                 counted = _counts_on(s, user_ctx, rows)
             else:
                 rows = writes.build_rows(user_ctx, expenses, call.now)
+                for row, item in zip(rows, items):
+                    row.one_off = item.one_off
+                    row.balance_boundary_id, row.included_in_balance = boundary(
+                        s,
+                        user_ctx,
+                        writes.local_day(user_ctx, row),
+                        item.included_in_balance,
+                    )
                 counted = _counts_on(
                     s,
                     user_ctx,
@@ -732,6 +765,18 @@ def register(server: MCPServer, runtime: McpRuntime) -> None:
         budget_line: BudgetLine = None,
         date: ExpenseDate = None,
         merchant: Merchant = None,
+        one_off: Annotated[
+            Optional[bool],
+            Field(
+                description="Pilot only. True for a confirmed one-off purchase, false for confirmed routine spending. Omit when unknown."
+            ),
+        ] = None,
+        included_in_balance: Annotated[
+            Optional[bool],
+            Field(
+                description="On a balance check day ask whether this purchase was already included. Never assume from entry time."
+            ),
+        ] = None,
         entry_method: EntryMethod = "conversation",
         obligation_ref: ObligationRef = None,
         obligation_due_date: ObligationDue = None,
@@ -742,6 +787,8 @@ def register(server: MCPServer, runtime: McpRuntime) -> None:
             except ValueError as exc:
                 raise ValidationError(str(exc)) from None
             item = ExpenseItem(
+                one_off=one_off,
+                included_in_balance=included_in_balance,
                 amount=amount,
                 category=category,
                 budget_line=budget_line,
@@ -826,6 +873,8 @@ def register(server: MCPServer, runtime: McpRuntime) -> None:
         ctx: Context,
         ref: Ref,
         amount: Optional[TransactionAmount] = None,
+        one_off: Optional[bool] = None,
+        included_in_balance: Optional[bool] = None,
         category: Annotated[
             Optional[ExpenseCategory], Field(description=CATEGORY_HELP)
         ] = None,
@@ -854,6 +903,8 @@ def register(server: MCPServer, runtime: McpRuntime) -> None:
         async def body(session, user_ctx, call):
             if (
                 amount is None
+                and one_off is None
+                and included_in_balance is None
                 and category is None
                 and budget_line is None
                 and date is None
@@ -872,6 +923,7 @@ def register(server: MCPServer, runtime: McpRuntime) -> None:
                 raise ValidationError("obligation_due_date needs obligation_ref.")
 
             def write(s) -> TransactionChangeOut:
+                lock_user_ledger(s, user_ctx.user_id)
                 txn_id, row = writes.resolve_ref(s, user_ctx, keys, ref)
                 if row is None:
                     raise ValidationError(
@@ -947,6 +999,19 @@ def register(server: MCPServer, runtime: McpRuntime) -> None:
                     if moved_to != row.category
                     else []
                 )
+                if one_off is not None:
+                    if not enabled("FORECAST_V2", user_ctx):
+                        raise ValidationError(
+                            "Frequency entry is limited to the synthetic pilot."
+                        )
+                    row.one_off = one_off
+                if (
+                    moved_day != writes.local_day(user_ctx, row)
+                    or included_in_balance is not None
+                ):
+                    row.balance_boundary_id, row.included_in_balance = boundary(
+                        s, user_ctx, moved_day, included_in_balance
+                    )
                 writes.apply_update(
                     s,
                     user_ctx,
@@ -967,11 +1032,16 @@ def register(server: MCPServer, runtime: McpRuntime) -> None:
                         "date",
                         "merchant",
                         "paid_obligation",
+                        "one_off",
+                        "included_in_balance",
                     )
                     if getattr(before, name) != getattr(after, name)
                 ]
-                if changed:
-                    analytics.emit("transaction_updated", fields=changed)
+                public_fields = [
+                    f for f in changed if f not in ("one_off", "included_in_balance")
+                ]
+                if public_fields:
+                    analytics.emit("transaction_updated", fields=public_fields)
                 return TransactionChangeOut(
                     status="updated" if changed else "unchanged",
                     changed_fields=changed,

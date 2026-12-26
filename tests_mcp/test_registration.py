@@ -130,6 +130,7 @@ async def test_new_user_registers_and_continues_the_same_authorization(
         "income_regularity": None,
         "pay_frequency": None,
         "pay_days": [],
+        "next_income_date": None,
         "minimum_monthly_income": None,
         # 2.12 (0047, changed deliberately): a new account states no US state
         # and no household gross income either — never assumed

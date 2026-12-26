@@ -78,6 +78,11 @@ EVENT_NAMES = frozenset(EVENT_PROPERTIES)
 # tool -> feature (one row per tool; every tool must be listed — enforced by test)
 TOOL_FEATURES: Dict[str, str] = {
     "get_profile": "account",
+    "get_money_history": "transactions",
+    "record_income": "transactions",
+    "correct_income": "transactions",
+    "set_money_on_hand": "transactions",
+    "cancel_balance_check": "transactions",
     "get_setup_status": "setup",
     "update_financial_profile": "setup",
     "save_spending_patterns": "setup",

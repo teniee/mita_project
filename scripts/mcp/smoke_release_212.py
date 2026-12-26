@@ -8,14 +8,14 @@ Owner brief 2026-12-19 (§3–§6): with TWO new fictional US accounts and real
 OAuth sign-ups (no account is ever looked up or touched by another path),
 through the public endpoints:
 
-* the build: ``/health`` ok, version 2.14.0, schema revision 0047, the
-  component URI v10 and its SHA-256 equal to this checkout's, the tool list's
+* the build: ``/health`` ok, version 2.15.0, schema revision 0050, the
+  component URI v11 and its SHA-256 equal to this checkout's, the tool list's
   digest equal to this checkout's AND to the digest of the list a client
-  receives, ``initialize.serverInfo`` 2.14.0, the four new tools with their
+  receives, ``initialize.serverInfo`` 2.15.0, the four new tools with their
   annotations, the arguments ``only_this_month`` and ``forget_us_state`` as a
-  client is offered them, the v10 component plus the earlier v9 / v8 / v7 / v5
+  client is offered them, the v11 component plus the earlier v10 / v9 / v8 / v7 / v5
   addresses (serving the same component), ``show_financial_calendar`` bound to
-  v10 only;
+  v11 only;
 * onboarding: a preliminary plan is never saved without the user's
   choice; one saved bill does not complete the setup;
 * US amounts: California, one person, $78,000 before tax — groceries
@@ -112,10 +112,11 @@ from e2e_v2 import PASSED, Session, check, cleanup, connect  # noqa: E402
 
 from app.mcp.build_info import tools_digest  # noqa: E402
 
-VERSION = "2.14.0"
-SCHEMA = "0047"
-COMPONENT = "ui://mita/financial-calendar-v10.html"
+VERSION = "2.15.0"
+SCHEMA = "0050"
+COMPONENT = "ui://mita/financial-calendar-v11.html"
 LEGACY = (
+    "ui://mita/financial-calendar-v10.html",
     "ui://mita/financial-calendar-v9.html",
     "ui://mita/financial-calendar-v8.html",
     "ui://mita/financial-calendar-v7.html",
@@ -351,19 +352,19 @@ async def contract(s: Session, remote: dict) -> None:
         if ((t.meta or {}).get("ui") or {}).get("resourceUri")
     }
     check(
-        "only show_financial_calendar is bound to a component, the v10 one",
+        "only show_financial_calendar is bound to a component, the v11 one",
         bound == {"show_financial_calendar": COMPONENT},
         str(bound),
     )
     listed = {str(r.uri) for r in (await s._client.list_resources()).resources}
     check(
-        "resources/list: v10 and the earlier v9 / v8 / v7 / v5 addresses",
+        "resources/list: v11 and the earlier v10 / v9 / v8 / v7 / v5 addresses",
         {COMPONENT, *LEGACY} <= listed,
         str(sorted(listed)),
     )
     current = (await s._client.read_resource(COMPONENT)).contents[0].text
     check(
-        "the v10 component served = /health component_sha256",
+        "the v11 component served = /health component_sha256",
         sha(current) == remote.get("component_sha256"),
     )
     for uri in LEGACY:

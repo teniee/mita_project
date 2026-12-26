@@ -39,6 +39,8 @@ class LedgerEntry:
     # For opaque references and keyset paging only; never serialized as-is.
     transaction_id: Optional[UUID] = None
     spent_at: Optional[datetime] = None
+    one_off: Optional[bool] = None
+    included_in_balance: Optional[bool] = None
 
 
 @dataclass(frozen=True)
@@ -107,6 +109,8 @@ def list_entries(
             Transaction.category,
             Transaction.merchant,
             Transaction.id,
+            Transaction.one_off,
+            Transaction.included_in_balance,
         )
         .order_by(Transaction.spent_at.desc(), Transaction.id.desc())
         .limit(limit + 1)
@@ -121,8 +125,10 @@ def list_entries(
             merchant=(merchant_name or "").strip() or None,
             transaction_id=txn_id,
             spent_at=spent_at,
+            one_off=one_off,
+            included_in_balance=included,
         )
-        for spent_at, amount, currency, category_name, merchant_name, txn_id in rows[
+        for spent_at, amount, currency, category_name, merchant_name, txn_id, one_off, included in rows[
             :limit
         ]
     ]

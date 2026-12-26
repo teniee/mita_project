@@ -55,6 +55,11 @@ EXPECTED = {
     # The only tool bound to a UI component (the calendar).
     "show_financial_calendar": (READ, False, True, FINANCE_READ, False),
     "get_spending_now": (READ, False, True, FINANCE_READ, False),
+    "get_money_history": (READ, False, True, FINANCE_READ, False),
+    "record_income": ("write", False, True, FINANCE_WRITE, True),
+    "set_money_on_hand": ("write", False, True, FINANCE_WRITE, True),
+    "correct_income": ("write", True, True, FINANCE_WRITE, True),
+    "cancel_balance_check": ("write", True, True, FINANCE_WRITE, True),
     # Overwrites stated values (OpenAI: "delete or overwrite user data").
     "update_financial_profile": ("write", True, True, FINANCE_WRITE, False),
     # Overwrites a line's earlier spending pattern; never changes a saved plan.

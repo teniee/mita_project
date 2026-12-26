@@ -84,6 +84,7 @@ from app.mcp.categories import PLAN_LABELS, label, source_of
 from app.mcp.crypto import DraftClaims
 from app.mcp.errors import ValidationError
 from app.mcp.queries import (
+    assignment,
     budget_lines,
     described,
     ledger,
@@ -126,7 +127,8 @@ from app.services.core.engine.user_budget_lines import (
     PlanConflict,
     is_user_line,
 )
-from app.services.expense_lines import line_map
+from app.services.expense_lines import line_map, month_rules
+from app.services.financial_features import enabled
 from app.services.monthly_obligations import due_dates_in_month
 from app.services.monthly_plan_service import (
     ProfileAllocation,
@@ -229,6 +231,8 @@ class DraftRequest:
     once: Tuple[Tuple[str, bool], ...] = ()
     # (line name or key, what the user said its amount is: own_amounts.ANSWERS)
     amount_is: Tuple[Tuple[str, str], ...] = ()
+    counts: Tuple[Tuple[str, Tuple[str, ...]], ...] = ()
+    apply_existing: bool = False
 
     @property
     def empty(self) -> bool:
@@ -248,6 +252,8 @@ class DraftRequest:
             tuple(_pattern_claim(name, p) for name, p in self.patterns),
             self.once,
             self.amount_is,
+            self.counts,
+            self.apply_existing,
         )
 
     @classmethod
@@ -261,6 +267,8 @@ class DraftRequest:
             tuple(_pattern_from_claim(c) for c in claims.patterns),
             tuple(claims.once),
             tuple(claims.amount_is),
+            claims.counts,
+            claims.apply_existing,
         )
 
 
@@ -392,6 +400,8 @@ class BudgetDraft:
     # saved month, and notes for the user.
     request: DraftRequest = field(default_factory=DraftRequest)
     replaces: Dict[str, Tuple[str, ...]] = field(default_factory=dict)
+    counts: dict = field(default_factory=dict)
+    moves: tuple = ()
     changes: Tuple[LineChange, ...] = ()
     notes: Tuple[str, ...] = ()
     # How each line's money is laid out (spending_schedule.LINE_KINDS) and
@@ -828,6 +838,10 @@ def _user_lines(
     if request.empty and not any(is_user_line(c) for c in saved_totals):
         return frozenset(), {}, request  # an automatic-only budget, as before F-11
     stored = budget_lines.stored_lines(db, ctx)
+    for line, (hide, _take) in month_rules(
+        db, ctx.user_id, date(year, month, 1), inherit=True
+    ).items():
+        stored[line] = hide
     known = set(stored) | {c for c in (*saved_totals, *said) if is_user_line(c)}
     lines = {c for c in saved_totals if is_user_line(c)}
     replaces = {key: stored.get(key, ()) for key in lines}
@@ -1079,7 +1093,19 @@ def build_draft(
     )
     joined = same_spending.joined_by_name(lines, replaces)
     replaces.update({line: (code,) for line, code in joined.items()})
-    if any(codes is not None for _line, _amount, codes in resolved.lines):
+    counts = assignment.resolve(
+        db,
+        ctx,
+        date(year, month, 1),
+        lines,
+        request,
+        replaces,
+        notes,
+        view.lines.claims,
+    )
+    if not enabled("MONTH_RULES", ctx) and any(
+        codes is not None for _line, _amount, codes in resolved.lines
+    ):
         notes.extend(
             _counts_here_notes(
                 resolved.lines, replaces, budget_lines.stored_lines(db, ctx)
@@ -1235,7 +1261,7 @@ def build_draft(
         bill_categories={item.category for item in obligations},
         # the ledger's rule over this draft's lines: fuel recorded as ``gas``
         # is the user's own Fuel line's history when it replaces MITA's
-        line_map=line_map(mita_lines | set(lines), replaces),
+        line_map=line_map(mita_lines | set(lines), replaces, counts),
     )
     engine_inputs = dict(
         monthly_income=income,
@@ -1324,9 +1350,11 @@ def build_draft(
                     f"said a purchase is usually {format(pattern.typical_amount, 'f')}."
                     + (own_amounts.COUNT_INSTEAD if own and not own.meaning else "")
                 )
-    notes.extend(
-        same_spending.joined_words(line, code) for line, code in sorted(joined.items())
-    )
+    if not enabled("MONTH_RULES", ctx):
+        notes.extend(
+            same_spending.joined_words(line, code)
+            for line, code in sorted(joined.items())
+        )
     notes.extend(
         same_spending.questions(
             allocation.manual,
@@ -1394,7 +1422,21 @@ def build_draft(
     if spending_state == setup_queries.STATE_UNKNOWN and (statements or lines):
         # what the user says in this very preview (their lines, patterns)
         spending_state = setup_queries.STATE_PARTIAL
+    moves = assignment.changes(
+        db, ctx, year, month, view, allocation, replaces, counts, notes
+    )
+
+    def digest_with_rules(original):
+        if not enabled("MONTH_RULES", ctx):
+            return original
+        # Include the target routing and affected amounts in the preview.
+        return hashlib.sha256(
+            original + json.dumps([counts, moves], sort_keys=True).encode()
+        ).digest()
+
     return BudgetDraft(
+        counts=counts,
+        moves=moves,
         year=year,
         month=month,
         income=income,
@@ -1402,16 +1444,22 @@ def build_draft(
         obligations=obligations,
         allocation=allocation,
         calendar_map=calendar_map,
-        digest=_digest(
-            year,
-            month,
-            allocation,
-            calendar_map,
-            replaces,
-            kinds,
-            asked,
-            once,
-            {line: own.mark for line, own in amounts.items() if own.mark is not None},
+        digest=digest_with_rules(
+            _digest(
+                year,
+                month,
+                allocation,
+                calendar_map,
+                replaces,
+                kinds,
+                asked,
+                once,
+                {
+                    line: own.mark
+                    for line, own in amounts.items()
+                    if own.mark is not None
+                },
+            )
         ),
         existing_plan=bool(saved),
         history=history_before(
@@ -1423,6 +1471,8 @@ def build_draft(
             tuple(sorted(asked.items())),
             resolved.once,
             resolved.amount_is,
+            request.counts,
+            request.apply_existing,
         ),
         replaces={key: replaces.get(key, ()) for key in allocation.manual},
         changes=changes,

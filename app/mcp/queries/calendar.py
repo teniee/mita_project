@@ -93,7 +93,7 @@ from sqlalchemy.orm import Session
 from app.core.category_priority import is_set_aside
 from app.db.models import McpWindowDecision, ScheduledExpense
 from app.mcp.categories import PLAN_LABELS, group_lines, line_key, line_source
-from app.mcp.queries import budget_lines, ledger, obligations, personalization, plan
+from app.mcp.queries import ledger, obligations, personalization, plan
 from app.mcp.queries.periods import UserContext, month_days
 from app.mcp.queries.same_spending import of_another_name
 from app.services.core.engine.available_money import (
@@ -502,6 +502,7 @@ class CalendarMonth:
     # what can still be spent on each budget, and why it is less than the
     # budgets' own amounts; None without a plan and for a month that has ended
     money: Optional[MonthMoney] = None
+    cash: object = None
 
     @property
     def days_left(self) -> int:
@@ -916,6 +917,7 @@ def build_calendar(
     undated: frozenset = frozenset(),
     schedule_since: Optional[Mapping[str, date]] = None,
     lowered: Optional[Mapping[str, Lowered]] = None,
+    evidence=None,
     also_counts: Optional[Mapping[str, Sequence[str]]] = None,
 ) -> CalendarMonth:
     """The calendar of one month from per-(local day, plan line) plan and
@@ -1084,7 +1086,9 @@ def build_calendar(
         ]
         if position != "past":
             money = plan.month_money_of(figures, forecast, names)
-        paces = plan.line_paces(figures, spent_on, year, month, today, started, money)
+        paces = plan.line_paces(
+            figures, spent_on, year, month, today, started, money, evidence
+        )
         lines = [
             replace(
                 line,
@@ -1519,7 +1523,7 @@ def calendar_month(
         if generated and (year, month) >= (ctx.today.year, ctx.today.month)
         else None
     )
-    return build_calendar(
+    cal = build_calendar(
         year=year,
         month=month,
         today=ctx.today,
@@ -1530,7 +1534,8 @@ def calendar_month(
         forecast=forecast,
         stated_income=ctx.stated_monthly_income,
         other_currencies=ledger.other_currencies_in_range(db, ctx, first, last),
-        replaces=budget_lines.stored_lines(db, ctx),
+        replaces=view.lines.replaces,
+        evidence=view.evidence,
         also_counts={
             line: [PLAN_LABELS[code] for code in of_another_name(line, codes)]
             for line, codes in view.lines.counted_here.items()
@@ -1569,6 +1574,13 @@ def calendar_month(
         paydays=ctx.pay_days,
         lowered=view.lowered,
     )
+    from app.services.financial_features import enabled
+
+    if cal.position == "current" and enabled("MONEY_ON_HAND", ctx):
+        from app.mcp.queries.cash import summary
+
+        return replace(cal, cash=summary(db, ctx, forecast, view))
+    return cal
 
 
 def window_decisions(db: Session, ctx: UserContext, year: int, month: int):

@@ -50,6 +50,9 @@ class McpUserProfile(Base):
     """
 
     __tablename__ = "mcp_user_profiles"
+    next_income_date = Column(Date)
+    income_date_confirmed_at = Column(DateTime(timezone=True))
+    income_date_source = Column(String(16))
     __table_args__ = (
         CheckConstraint(
             "household_size IS NULL OR household_size BETWEEN 1 AND 20",

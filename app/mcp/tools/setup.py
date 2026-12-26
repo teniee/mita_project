@@ -10,6 +10,7 @@ country, how their income arrives — and their answers to setup questions
 
 from __future__ import annotations
 
+from datetime import date as Date
 from decimal import Decimal
 from typing import Annotated, Dict, List, Literal, Optional, Sequence
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
@@ -57,6 +58,7 @@ from app.mcp.tools.common import (
 )
 from app.mcp.tools.inputs import money
 from app.regional import us_reference
+from app.services.core.engine.expense_tracker import lock_user_ledger
 from app.services.core.engine.spending_schedule import KIND_NOT_APPLICABLE
 from app.services.core.engine.user_budget_lines import is_user_line
 
@@ -228,6 +230,7 @@ class SetupAnswerIn(BaseModel):
 
 def known_profile(ctx) -> KnownProfileOut:
     return KnownProfileOut(
+        next_income_date=ctx.next_income_date,
         monthly_net_income=(
             optional_money(ctx.stated_monthly_income)
             if setup_queries.income_set(ctx)
@@ -687,6 +690,13 @@ def register(server: MCPServer, runtime: McpRuntime) -> None:
     )
     async def update_financial_profile(
         ctx: Context,
+        next_income_date: Annotated[
+            Optional[Date],
+            Field(
+                description="Only the date the user confirms for their next expected income. Never credit this to the balance. Synthetic pilot only."
+            ),
+        ] = None,
+        forget_next_income_date: bool = False,
         monthly_net_income: Optional[MonthlyIncome] = None,
         currency: Annotated[
             Optional[str],
@@ -883,7 +893,21 @@ def register(server: MCPServer, runtime: McpRuntime) -> None:
                 ),
             }
             sent = {k: v for k, v in sent.items() if v is not None}
-            if not sent and not forget_state and not forget_gross:
+            change_date = next_income_date is not None or forget_next_income_date
+            if change_date:
+                from app.services.financial_features import enabled
+
+                if not enabled("MONEY_ON_HAND", user_ctx):
+                    raise ValidationError(
+                        "Expected income dates are limited to the synthetic pilot."
+                    )
+                if next_income_date and (
+                    forget_next_income_date or next_income_date < user_ctx.today
+                ):
+                    raise ValidationError(
+                        "Confirm one expected date today or later, or forget the date."
+                    )
+            if not sent and not forget_state and not forget_gross and not change_date:
                 raise ValidationError(
                     "Send at least one field the user stated: monthly_net_income, "
                     "currency, timezone, household_size, children_under_14, "
@@ -908,6 +932,7 @@ def register(server: MCPServer, runtime: McpRuntime) -> None:
                 )
 
             def write(s) -> ProfileUpdateOut:
+                lock_user_ledger(s, user_ctx.user_id)
                 user = s.get(User, user_ctx.user_id)
                 # Locked: two concurrent updates (a household size and its
                 # children) are checked one after the other, never combined
@@ -999,6 +1024,11 @@ def register(server: MCPServer, runtime: McpRuntime) -> None:
                     )
                     s.add(profile)
                 changed: List[str] = []
+                if change_date and profile.next_income_date != next_income_date:
+                    profile.next_income_date = next_income_date
+                    profile.income_date_confirmed_at = now if next_income_date else None
+                    profile.income_date_source = "user" if next_income_date else None
+                    changed.append("next_income_date")
 
                 def confirm(field: str, attr: str, column: str, value) -> None:
                     """Store a stated value on ``users`` and mark it confirmed.
@@ -1261,7 +1291,8 @@ def register(server: MCPServer, runtime: McpRuntime) -> None:
                     )
                 return ProfileUpdateOut(
                     status="updated" if changed else "unchanged",
-                    updated_fields=fields,
+                    updated_fields=fields
+                    + (["next_income_date"] if "next_income_date" in changed else []),
                     profile=known_profile(after_ctx),
                     profile_complete=after.profile_complete,
                     missing_fields=after.missing_fields,
