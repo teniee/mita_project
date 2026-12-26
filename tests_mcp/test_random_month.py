@@ -8,12 +8,15 @@ delete an expense, describe what they buy on any schedule, change the budget,
 let days pass, go over from November to December 2026. After every step
 
 * ``look`` compares the status, the forecast, the calendar, the stored plan and
-  the mobile app's figures;
+  the mobile app's figures, and what each budget can still spend with the
+  suggestions, the periods, the dates and the first screen;
 * the summary, the breakdown, the history, the list of expenses and the answer
   of the write itself are compared with a book the test keeps for itself: in
   total, in number and line by line;
-* the plan's total is the saved one, an expense the budget has no line for is
-  ``unplanned``, and no line is called an old budget's;
+* the plan's total and each budget's limit are the saved ones, an expense the
+  budget has no line for is ``unplanned``, and no line is called an old
+  budget's;
+* what MITA says can be spent today is the calendar's money, never more;
 * every preview holds whatever was described, asks about it or names it among
   what no money was left for.
 
@@ -403,10 +406,31 @@ class Life:
             if D(c["spent"]) and c["category"] not in budget
         }, (kinds, done)
         assert "legacy" not in kinds.values(), (kinds, done)
+        # what was saved stays the limit, whatever is spent, here or elsewhere
+        limits = {c["category"]: D(c["limit"]) for c in everyday if D(c["limit"])}
+        assert limits == budget, done
         now = await call(self.m, self.token, "get_spending_now")
+        if month == self.today.month:
+            self.today_is_the_same_money(now, seen, done)
         said = json.dumps([now, seen.cal, seen.view, seen.status, seen.forecast])
         assert OLD_LAYOUT not in said, done
         return seen
+
+    @staticmethod
+    def today_is_the_same_money(now, seen, done):
+        """``get_spending_now`` beside the calendar of the same month."""
+        left = D(seen.summary["left_to_spend"])
+        has = {c["category"]: c["available"] for c in seen.cal["categories"]}
+        assert D(now["left_to_spend_this_month"]) == left, done
+        assert now["spent_this_month"] == seen.summary["total_spent"], done
+        for x in now["items"]:
+            assert 0 <= D(x["amount"]) <= D(has[x["line"]]), (x, done)
+            if x["line_left_this_month"] is not None:
+                assert x["line_left_this_month"] == has[x["line"]], (x, done)
+        for x in now["no_dates"]:
+            assert D(x["remaining"]) <= D(has[x["line"]]), (x, done)
+        offered = sum((D(x["amount"]) for x in now["items"]), D(0))
+        assert D(now["available_now"]) <= offered <= max(D(0), left), done
 
 
 @pytest.mark.parametrize("number", sorted(PEOPLE))

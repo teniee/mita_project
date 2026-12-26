@@ -72,7 +72,7 @@ from collections import defaultdict
 from dataclasses import dataclass, field, replace
 from datetime import date, timedelta
 from decimal import ROUND_HALF_UP, Decimal
-from typing import Dict, FrozenSet, List, Mapping, Optional, Tuple
+from typing import Dict, FrozenSet, List, Mapping, Optional, Sequence, Tuple
 from uuid import UUID
 
 from sqlalchemy import select
@@ -953,6 +953,43 @@ def _carried_over(
     )
 
 
+def _counts_here_notes(
+    asked: Sequence[RequestLine],
+    replaces: Mapping[str, Sequence[str]],
+    stored: Mapping[str, Sequence[str]],
+) -> List[str]:
+    """What the preview changes about which recorded expenses count on one of
+    the user's lines, where the line's name does not say it: they agree to it
+    together with the budget. ``replaces``: after the request."""
+    takes, leaves = [], []
+    for line, _amount, codes in asked:
+        if codes is None:
+            continue  # the earlier choice stays
+        now, before = set(replaces.get(line, ())), set(stored.get(line, ()))
+        new = same_spending.of_another_name(line, sorted(now - before))
+        gone = same_spending.of_another_name(line, sorted(before - now))
+        if new:
+            takes.append(same_spending.takes_words(line, new))
+        if gone:
+            leaves.append(same_spending.takes_words(line, gone))
+    notes = []
+    if takes:
+        notes.append(
+            "Everything recorded in the category in brackets will count on that "
+            f"budget: {'; '.join(takes)}. Tell the user in one sentence. If a "
+            "budget is for an occasion, or holds only some of that spending, it "
+            "is not the same spending: preview again with replaces [] for it."
+        )
+    if leaves:
+        notes.append(
+            "Expenses recorded in the category in brackets no longer count on "
+            f"that budget once this is saved, this month's included: "
+            f"{'; '.join(leaves)}. Without a budget of its own, that spending "
+            "is in none, and the other budgets have that much less."
+        )
+    return notes
+
+
 def _same_name_notes(
     allocation: ProfileAllocation, patterns: Mapping[str, SpendingPattern]
 ) -> List[str]:
@@ -1042,6 +1079,12 @@ def build_draft(
     )
     joined = same_spending.joined_by_name(lines, replaces)
     replaces.update({line: (code,) for line, code in joined.items()})
+    if any(codes is not None for _line, _amount, codes in resolved.lines):
+        notes.extend(
+            _counts_here_notes(
+                resolved.lines, replaces, budget_lines.stored_lines(db, ctx)
+            )
+        )
     # How the user buys for each line: one rule for every surface
     # (``spending_patterns.line_patterns``), overridden by what this preview
     # asks for (saved with the plan). A line for this month only has its own.

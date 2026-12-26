@@ -1,5 +1,5 @@
 """Spending windows and "how much can I spend today?" (2.12, owner brief
-2026-12-18, §7.6-§7.8; rules: docs/chatgpt-app/release-2.12/windows.md).
+2026-12-18, §7.6-§7.8; rules: docs/chatgpt-app/release-2.12/spending-periods.md).
 
 ``get_spending_now`` is the ONE answer to "how much can I spend today?":
 what is left in the periods open today and the purchases dated today, from
@@ -84,8 +84,9 @@ NOW_DESCRIPTION = (
     "<amount> for <budget> through <date>. Your monthly <budget> limit is "
     "<limit>.'): a period's amount lasts until its date — never an amount for "
     "today alone and never added to the monthly limit. Never add a daily "
-    "average to it (average is null unless the user asks for one: "
-    "include_average). MITA does not see the user's bank balance: "
+    "average to it (both averages are null unless the user asks for one: "
+    "include_average; then give average_from_today, today included). MITA does "
+    "not see the user's bank balance: "
     "available_now is what the plan leaves, not cash on hand — say so when it "
     "matters and ask the question it returns. "
     + SHORTFALL_FIRST
@@ -228,17 +229,31 @@ def _now_out(user_ctx, cal, include_average: bool = False) -> SpendingNowOut:
     # the forecast's own divisor (the days after today), so this reference
     # is exactly get_budget_forecast.safe_daily_limit
     days_after = forecast.days_remaining
-    average = None
-    if include_average and forecast.safe_daily_limit is not None and days_after > 0:
+    average = average_from_today = None
+    if include_average and forecast.average_from_today is not None:
+        month_end = today + timedelta(days=days_after)
+        average_from_today = SpendingNowAverageOut(
+            amount=money(forecast.average_from_today),
+            days=forecast.days_left,
+            from_date=today,
+            to_date=month_end,
+            note=(
+                "The average to give when the user asks for one: what is left to "
+                f"spend this month, spread evenly over {forecast.days_left} days, "
+                "today included. Arithmetic, not advice, and never added to "
+                "available_now."
+            ),
+        )
         average = SpendingNowAverageOut(
             amount=money(forecast.safe_daily_limit),
             days=days_after,
             from_date=today + timedelta(days=1),
-            to_date=today + timedelta(days=days_after),
+            to_date=month_end,
             note=(
-                f"An average for reference only: what is safe to spend divided by "
-                f"the {days_after} days after today. Not what to spend today, and "
-                "never added to available_now."
+                f"A forecast for the {days_after} days after today, if nothing more "
+                "is spent today: the same money without today among the days. Not "
+                "the average with today in it (average_from_today), not what to "
+                "spend today, and never added to available_now."
             ),
         )
     questions: List[str] = []
@@ -254,6 +269,15 @@ def _now_out(user_ctx, cal, include_average: bool = False) -> SpendingNowOut:
             f"ended ({names}). Did you spend it without recording it? If not, MITA "
             "can move it into the current period."
         )
+    if windows is not None and windows.carried > ZERO:
+        names = ", ".join(
+            category_label(line.line) for line in windows.lines if line.carried > ZERO
+        )
+        questions.append(
+            f"{money(windows.carried)} {user_ctx.currency} of what is left was not "
+            f"spent in the periods that ended ({names}). Did you spend any of it "
+            "without recording it?"
+        )
     earlier = earlier_spending_question(windows, category_label)
     if earlier is not None:
         questions.append(earlier)
@@ -267,6 +291,15 @@ def _now_out(user_ctx, cal, include_average: bool = False) -> SpendingNowOut:
         notes.append(
             "No period is open today and nothing is dated today. That is not 0 "
             "left: see no_dates and left_to_spend_this_month."
+        )
+    if include_average and average_from_today is None:
+        notes.append(
+            "There is no average a day to give: "
+            + (
+                "less than nothing is left to spend this month."
+                if forecast.left_to_spend < ZERO
+                else "today is the month's last day, and what is left is for today."
+            )
         )
     if windows is not None and any(
         w.source == "mita_proposal" for w in windows.on(today)
@@ -301,6 +334,7 @@ def _now_out(user_ctx, cal, include_average: bool = False) -> SpendingNowOut:
             for bill in cal.reminders
         ],
         average=average,
+        average_from_today=average_from_today,
         balance_known=False,
         basis=(
             f"The saved budget for {cal.year:04d}-{cal.month:02d}: what is left in "

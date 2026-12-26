@@ -12,8 +12,10 @@ March 2026. Nothing publishes it, and nobody works on it.
 
 **There is no waitlist any more** (the owner, 2026-12-24, for good): no form, no
 invitations, no places in a queue, on no page. Never build on `app/api/waitlist/` or
-repair it; it goes when the app's server is worked on again. The addresses it once
-collected are deleted by the owner's plan, never without a yes on the day.
+repair it; it goes when the app's server is worked on again, and that server stays off
+until then, because the route is open to everybody. The addresses it once collected were
+deleted from the app's old database on 2026-12-25; a copy made before that goes away on
+2027-01-11. Restoring that copy would bring them back.
 
 ## Brand guidelines
 All brand files are in `F:/adata/MITA FINANCE/brand/` (26 PNG files).
@@ -1578,15 +1580,24 @@ Rules:
     (never `average_per_day`: planned purchases are on their dates already
     and would be counted twice). A flexible line's filter: its
     `left_per_day`. A planned or bill line's filter: none.
-    `summary.flexible_per_day_capped` says when it is the safe average; a
-    branch of the existing `min`, not a figure.
-  - **Two divisors, both named.** The safe average divides by the days after
-    today (forecast engine, app-wide), the per-day average by the days left
-    with today (2.7.0). Unifying them is an owner decision.
+    `summary.flexible_per_day_capped` says that the budgets hold more of their
+    own than can be spent on them.
+  - **It is what is left, divided once and rounded once** (2.14.0):
+    `flexible_left ÷ days_left`. Never the sum of the budgets' own averages,
+    never held against an average with another divisor: that made it 24.94 with
+    196.50 left for eight days, and 9.99 from three budgets of 10.00 for three.
+  - **Two divisors, two names.** `safe_daily_limit` and `average_per_day` divide
+    by the days AFTER today (the forecast engine, app-wide),
+    `average_from_today` by the days left with today (`days_left`). Both are
+    right and answer different questions; both are null on the last day, and
+    `average_from_today` also when the month is short (never "-3.75 a day":
+    `get_spending_now` says why there is none). Never
+    put one name on both. Unifying them is a product decision.
   - **The user can turn it on** (switch "Daily average", `role="switch"`,
     kept in widget state); off is exactly the 2.10.0 drawing. **Default OFF
     since component v7** (owner brief 2026-12-09: an average is an optional
     reference, never the default view of a date, never a recommendation).
+    Component v10 has the switch in the open calendar only.
   - **Every cent.** A phone drops ".00" and sets cents smaller; `fitText`
     shrinks twice, then only an amount of 100 or more may lose its cents
     (said under the grid). Never round an amount under 100. The ≈ pill may
@@ -1730,11 +1741,13 @@ Rules:
   - **One figure per purchase.** A planned line's suggestions follow its
     STORED plan on the dates ahead (`LineInput.purchase_amounts`): the line
     settles itself (R2 — an overspend on one purchase comes out of the
-    next), so what is left is split in proportion to the stored amounts
-    (equal to them when they hold exactly what is left). An even split
-    beside the stored amount showed two figures for one purchase (30.00 in
-    the cell, 43.34 suggested) — the rendered test caught it. The date's
-    detail names the reviewed amount when it moved.
+    next). An even split beside the stored amount showed two figures for one
+    purchase (30.00 in the cell, 43.34 suggested) — the rendered test caught
+    it. **Never above what the purchase was planned at, less what was paid of
+    it** (`purchase_asks`, 2.14.0): what the dates that passed did not use is
+    the line's money on no date (`held_not_used`, `held_reason: not_used`) and
+    gives way first when the month has less. Until 2.13.2 it was spread over
+    the dates ahead: a coffee of 1.50 was suggested at 2.14.
   - Suggestions use the line as the calendar shows it, never a second
     calculation (tested); since F-2 was fixed a fuel expense recorded as
     `gas` counts on the Fuel line, so €70 on a €200 weekly line re-paces the
@@ -1840,10 +1853,17 @@ Rules:
     MITA's proposal with nothing recorded before the start,
     `earlier_spending_question` (calendar windows, `get_spending_now`) asks
     once and the answer is recorded as expenses. A month the rollover or the
-    app laid out has no stamp: periods from the 1st, ended ones held. Users
-    paid twice a month (stated paydays) get one period per paycheck for
+    app laid out has no stamp: periods from the 1st, ended ones held — until
+    the month's LAST period, which has it as part of what is left (`carried`,
+    `from_ended_periods`; asked about once): no later one is left to keep it
+    for, and a budget must not have two amounts for the same days (2.14.0).
+    Users paid twice a month (stated paydays) get one period per paycheck for
     spending a few times a month (`until_next_payday`), each lasting until
-    the next payday. Reconciled after each change across preview, saved
+    the next payday — for outings only (`OCCASIONAL`), and never a period of
+    fewer than `MIN_PERIOD_DAYS` = 4 days: paid on the 15th and the last day,
+    December's 31st alone had a third of the money. A period whose end is the
+    month's is no advice and is not called one ("Left in your budgets").
+    Reconciled after each change across preview, saved
     plan, status, forecast, summary, calendar and spending-now
     (`test_every_surface_agrees_after_each_change`).
   - **Calendar v8** (`ui://mita/financial-calendar-v8.html`, payload version
@@ -2258,8 +2278,8 @@ Rules:
   2026-12-24 06:36 UTC** (deployment `9b7ef541`, no migration, every check from
   outside passed, the 23 existing accounts the same row by row:
   `docs/chatgpt-app/staging.md`). The owner refreshed the tools in ChatGPT and
-  looked at the calendar there the same day: there are remarks, **the check is not
-  finished**. The owner's decisions of the same day: only MITA in ChatGPT
+  looked at the calendar there on 2026-12-24 and 25: **not accepted**, the
+  remarks are 2.14.0. The release decisions of the same day: only MITA in ChatGPT
   launches, the mobile app is paused and its server stays off, its `/ready`
   check is postponed; people can use MITA from 13, or the higher minimum age of
   their country, under 18 with a parent's or guardian's permission
@@ -2337,11 +2357,10 @@ Rules:
     is in the description of each such read tool. The next step is
     `review_budget`. The preview counts what goals reserve in the month
     (`goal_reservations`): the same income pays for both.
-  - **One budget's "left" is its own amount less what was spent on it, and never
-    more than the month has.** When the budgets hold more together than the
-    month (`everyday_held` over `left_to_spend`), that is said beside them, in
-    the notes and in the component (`togetherNote`): nobody may add them up.
-    `flexible_left` and a line's average a day are capped the same way.
+  - **One budget's `remaining` is its own amount less what was spent on it.** It
+    is not the amount to give the user: that is `available` (2.14.0, below).
+    2.13.2 said beside the budgets that nobody may add them up; since 2.14.0
+    they add up.
   - **One spending is budgeted once** (`queries/same_spending.py`). A line of the
     user's own with exactly the name or the code of one of MITA's IS that line
     ("Fuel"); MITA says so. Everything else is asked, never joined: a word that
@@ -2353,6 +2372,83 @@ Rules:
     double stays until the user saves the month again, and is asked about. A name
     in another language is ChatGPT's to place (`replaces`). Being MITA's line, it
     is spread like MITA's too: "Groceries" and "Coffee" get a period a week.
+- **2.14.0: how much, for what, and why, on the first screen (the calendar reviews
+  of 2026-12-25, no migration; `docs/chatgpt-app/release-2.14/`).** Draft PR #294.
+  Deploy only the SHA that passes CI to the dedicated staging service.
+  Refresh the connection in ChatGPT and start a new conversation after deployment.
+  - **A budget has one amount, on every surface: `available`**
+    (`engine/available_money.py`, `ForecastResult`/`MonthPlan` → status,
+    calendar, periods, suggestions, `get_spending_now`, the image). `limit −
+    spent + adjustment = available`, to the cent, and the budgets' amounts add
+    up to `left_to_spend`. When the month has less than the budgets hold, each
+    gives way in proportion to what it has left (`share_out`, the rule of 2.12).
+    Who gives way first is a product decision.
+  - **The reason is said once, and it is the true one.** `MonthMoney.causes`:
+    a budget that went over, spending in no budget, a payment or savings above
+    their plan, money moved to another line, an income that covers less. The
+    causes add up to what is missing. Never name bills or savings for somebody
+    who has none, never repeat the reason under each budget.
+  - **What the plan put on a date stays there** when the purchase is paid on
+    another one: `planned_scheduled` of a past date, `paid` / `paid_on` of a
+    purchase, `paid_here` on the date of the payment, `moved_by_payments` for the
+    difference to the rows. `bill_timing.settle` still moves the rows: that is
+    bookkeeping, and nothing shown as "planned" may read them.
+    `still_to_come` is what a date ahead still asks for.
+  - **MITA says when an expense counts on a budget of another name** (a museum
+    evening recorded as entertainment, on "Art fair"): in the preview before the
+    save, with the expense (`counts_on`), in the calendar (`also_counts`), and
+    never for a name that says it itself (Fuel and gas). The rule itself is as
+    it was (`expense_lines`, rule 3). Taking apart "stands for MITA's line" and
+    "takes these expenses" is planned separately before launch.
+  - **The real balance and income as it arrives are not modelled.** MITA says
+    "your budget, not your bank balance" and what of the stated income is in no
+    budget (`income_not_in_plan`, `income_say`). Never add that to what is left,
+    never spread it. Review the design before implementing it.
+  - **The forecast's pace has the bills in it** (`compute_forecast`: everything
+    spent over the days elapsed), so once the rent is paid it says `danger` with
+    money enough. The two services share the same forecast.
+    Review any formula change separately. `plan.EverydayPace` and the
+    forecast's `notes` say what the alarm is made of and how long the money
+    lasts. Never put `status` or `projected_*` into the calendar.
+  - **What MITA puts first** (`queries/outlook.py`, `highlights`): today, a
+    planned purchase that passed with nothing recorded, a budget that runs out
+    early, a period, the next purchase, then plain rests. "MITA suggests" stands
+    only over advice, never over plain rests. A pace counts the plan's own days
+    and needs three of them (`plan.MIN_PACE_DAYS`; before that `pace_status` and
+    `days_until_exhausted` are null and only what is over its limit is at risk);
+    a budget that runs out also needs two days with purchases
+    (`MIN_PURCHASE_DAYS`). One question
+    at most (`_worth_asking`); how a budget is spent is asked only when it holds a
+    good part of what is left, and not in a month's last two days.
+  - **Calendar v10** (`ui://mita/financial-calendar-v10.html`, payload version 3
+    with more fields; v9, v8, v7 and v5 are served with it). The order: what is
+    left and until when, the budgets that matter now, what is coming, the dates,
+    the day, the budgets and the plan. A card under 560 px shows two weeks until
+    "Whole month"; the open calendar has one column, two from 900 px, three from
+    1,180. A budget's sum is behind a tap on it. A date shows an amount only for
+    money spent or a purchase the user dated; an empty date is a number; "0"
+    stands only on a past date with a planned purchase and nothing recorded,
+    never before the plan began. A small date has three marks at most
+    (`MARKS_FIRST`: a new period and a paid bill give way first), and its label
+    and its day say all of it. A row says a thing once: after the mark "Paid"
+    comes "on Dec 1", and what a section's title says ("Planned") is not said
+    again under each amount (`ECHOES`). Two buttons at the bottom of the card, never
+    more (OpenAI's guidelines, read 2026-12-25). The component holds no amount,
+    currency sign or budget's name of its own, not in a comment either
+    (`test_calendar.py` reads its source), and the saved picture keeps every
+    date's cents.
+  - **An answer of an earlier version in the new component** shows what it has:
+    a missing field is left out, never guessed
+    (`tests_mcp/fixtures/calendar/christmas-2.13.2.json`).
+  - Tests: `test_available_money`, `test_calendar_outlook`,
+    `test_planned_and_paid_dates`, `test_what_an_expense_counts_on`,
+    `test_a_purchase_on_one_day`, `test_month_situations`,
+    `test_calendar_v10_rendering`; the made-up months are in
+    `tests_mcp/calendar_scenes.py`. `test_wrong_on_2_13_2` asks what 2.13.2 can
+    answer too, so there it fails on a wrong figure and never on a missing
+    field: keep it that way. `look()` compares the amounts, the reasons,
+    the dates and the advice after every step of `test_random_month`: a new
+    figure in the calendar joins `advice_and_dates`.
 - **Releasing to production.** Two different things since 2026-12-24:
   - **The launch of MITA in ChatGPT is a Railway project of its own**, with its
     own empty database at 0047, new secrets and `mcp.mitafinance.com`: the plan is
@@ -2845,8 +2941,8 @@ Rules:
 - **The financial calendar is an MCP App** (2026-10-24, MCP 2.2.0, 24 tools;
   `docs/chatgpt-app/financial-calendar.md`). `get_calendar_month` (data, no
   template) and `show_financial_calendar` (the ONLY tool with
-  `_meta.ui.resourceUri` → `ui://mita/financial-calendar-v9.html` since
-    2.13.0; v8 from 2.12.0, v7 from the final release sprint of 2026-12-09,
+  `_meta.ui.resourceUri` → `ui://mita/financial-calendar-v10.html` since
+    2.14.0; v9 from 2.13.0, v8 from 2.12.0, v7 from the final release sprint of 2026-12-09,
     v6 from the 2.11 economic personalization, v5 from 2.11.0, v4 from
     2.10.0, v3 from 2.7.0); the
   render tool recomputes from the account and never takes figures as

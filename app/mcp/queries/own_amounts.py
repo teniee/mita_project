@@ -129,9 +129,16 @@ def settle(
             amount = _counted(line, sent, pattern, cost, year, month, currency)
         elif sent is None and was is None:
             raise ValidationError(
-                f"{label(line)} needs its monthly amount: send amount as the user "
-                "said it. If they gave the price of one purchase and its days "
-                "instead, send amount_is purchases, and MITA counts the month.",
+                (
+                    f"{label(line)} is for this month only and has no amount yet. "
+                    "Ask the user how much it is (MITA never makes one up), then "
+                    "preview again with that amount, only_this_month and its day."
+                    if line in once
+                    else f"{label(line)} needs its monthly amount: send amount as "
+                    "the user said it. If they gave the price of one purchase and "
+                    "its days instead, send amount_is purchases, and MITA counts "
+                    "the month."
+                ),
                 details={"reason": "amount_missing", "line": line},
             )
         else:

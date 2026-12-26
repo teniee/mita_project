@@ -41,7 +41,7 @@ from __future__ import annotations
 
 from collections import defaultdict
 from dataclasses import dataclass, field
-from typing import Dict, FrozenSet, Iterable, Mapping, Optional, Set, Tuple
+from typing import Dict, FrozenSet, Iterable, List, Mapping, Optional, Set, Tuple
 from uuid import UUID
 
 from sqlalchemy import select
@@ -114,6 +114,16 @@ class LineMap:
             for own, codes in self.claims.items()
         }
         return {own: codes for own, codes in found.items() if codes}
+
+    @property
+    def counted_here(self) -> Dict[str, Tuple[str, ...]]:
+        """``{the user's own line: the MITA lines whose expenses count on it in
+        this month}`` — rule 3, read from the line's side."""
+        found: Dict[str, List[str]] = defaultdict(list)
+        for code, own in sorted(self.replaced_by.items()):
+            if code not in self.lines:
+                found[own].append(code)
+        return {own: tuple(codes) for own, codes in found.items()}
 
 
 NO_LINES = LineMap()

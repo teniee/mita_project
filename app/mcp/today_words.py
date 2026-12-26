@@ -12,10 +12,15 @@ Rules the sentences keep:
 * A period's amount is what is left in it until its last date: "MITA suggests
   $50.00 for Fuel through Dec 7. Your monthly Fuel limit is $200.00." Never
   an amount for today alone, never added to the monthly limit, never a
-  budget divided by days.
+  budget divided by days. A "period" that is all the rest of the month is no
+  split: those budgets are said together, once (2.14.0).
+* One amount per budget: what can still be spent on it. What it lacks of its
+  own rest is said once for the month, with its true cause: "Easel went €3.00
+  over, so your other budgets have €3.00 less to spend."
 * Each kind of line is said as what it is: MITA's proposal ("MITA
   suggests"), a period the user kept, the user's own period, money left from
-  a period that ended (held, never assumed on hand), a monthly limit with no
+  a period that ended (held, never assumed on hand; in the month's last period
+  part of what is left, and asked about), a monthly limit with no
   dates (as the user chose), periods the user rejected, a reserve, and a
   purchase dated today (the days the user named, MITA's dates for how often
   they said, or their own records).
@@ -29,18 +34,32 @@ Rules the sentences keep:
 
 from __future__ import annotations
 
+from calendar import monthrange
 from collections import defaultdict
+from dataclasses import dataclass
 from datetime import date
 from decimal import ROUND_HALF_UP, Decimal
-from typing import Dict, Iterable, List, Optional
+from typing import Dict, Iterable, List, Mapping, Optional, Tuple
 
 from app.mcp.categories import label as category_label
+from app.services.core.engine.available_money import (
+    BILLS,
+    INCOME,
+    MOVED,
+    NO_BUDGET,
+    OVER_BUDGET,
+    SAVINGS,
+    Cause,
+    MonthMoney,
+)
 from app.services.core.engine.income_fit import IncomeShortfall
 from app.services.core.engine.spending_windows import (
     ACCEPTED,
     CLOSED,
     LIMIT_EARLIER_OVERSPEND,
+    LIMIT_INCOME,
     LIMIT_SAFE,
+    LIMIT_SPENDING,
     MITA_PROPOSAL,
 )
 
@@ -51,7 +70,7 @@ SYMBOLS = {"USD": "$", "EUR": "€", "GBP": "£"}
 # Why a purchase is dated, in the user's terms.
 DATED_BECAUSE = {
     "stated": "on a day you named",
-    "proposed": "on MITA's proposed dates for how often you said",
+    "proposed": "on a date MITA proposes",
     "history": "from your own records",
 }
 
@@ -126,6 +145,106 @@ def _names(keys: Iterable[str]) -> str:
     return ", ".join(labels[:-1]) + " and " + labels[-1]
 
 
+def _spoken(parts: List[str]) -> str:
+    if len(parts) <= 2:
+        return " and ".join(parts)
+    return ", ".join(parts[:-1]) + " and " + parts[-1]
+
+
+def cause_words(
+    cause: Cause, currency: str, payments: Optional[Mapping[str, str]] = None
+) -> str:
+    """One reason the budgets have less to spend: "Easel went €3.00 over".
+    ``payments``: the user's names for their saved payments."""
+    amount = say_money(abs(cause.amount), currency)
+    named = [(category_label(line, payments), a) for line, a in cause.lines]
+    one = named[0][0] if len(named) == 1 else None
+    each = _spoken([f"{name} ({say_money(a, currency)})" for name, a in named])
+    if cause.code == OVER_BUDGET:
+        return f"{one} went {amount} over" if one else f"{each} went over"
+    if cause.code == NO_BUDGET:
+        return f"{each} {'was' if one else 'were'} in no budget"
+    if cause.code == BILLS:
+        if one:
+            return f"{one} needs {amount} more than planned"
+        return f"{each} need more than planned"
+    if cause.code == MOVED:
+        return f"MITA moved {amount} to {_spoken([name for name, _ in named])}"
+    if cause.code == SAVINGS:
+        return f"{amount} more went into savings than planned"
+    if cause.code == INCOME:
+        return f"your income doesn't cover {amount} of this plan"
+    return f"{amount} went elsewhere"
+
+
+def reason_sentence(money: Optional[MonthMoney], currency: str) -> Optional[str]:
+    """Why the budgets have less to spend than their own amounts, said once for
+    the month; None when they do not. The figures add up: the causes, less what
+    bills and savings that needed less than planned cover of them, are what the
+    budgets lack and what is missing."""
+    if money is None or not money.causes:
+        return None
+    took = [c for c in money.causes if c.amount > ZERO]
+    if not took:
+        return None
+    said = _spoken([cause_words(c, currency, money.names) for c in took])
+    said = said[:1].upper() + said[1:]
+    spare = [c for c in money.causes if c.amount < ZERO]
+    covered = -sum((c.amount for c in spare), ZERO) - money.in_no_budget
+    if covered > ZERO:
+        where = _spoken(["payments" if c.code == BILLS else "savings" for c in spare])
+        said += (
+            f" ({where} that needed less than planned cover "
+            f"{say_money(covered, currency)} of it)"
+        )
+    less, short = money.used_elsewhere, money.missing
+    whose = (
+        "your other budgets"
+        if any(c.code == OVER_BUDGET for c in took)
+        else "your budgets"
+    )
+    if short > ZERO:
+        return (
+            f"{said}, so nothing is left to spend and the month is "
+            f"{say_money(short, currency)} short."
+        )
+    if less > ZERO:
+        return f"{said}, so {whose} have {say_money(less, currency)} less to spend."
+    return None
+
+
+def income_sentence(cal, currency: str) -> Optional[str]:
+    """Where the stated income is in this month's plan, and what of it is in
+    none; None when the income is unknown or the plan asks for more."""
+    income, rest = cal.stated_income, cal.income_not_in_plan
+    if income is None or rest is None:
+        return None
+    parts = [
+        f"{say_money(amount, currency)} {what}"
+        for amount, what in (
+            (cal.everyday_planned, "for everyday spending"),
+            (cal.commitments_planned, "for bills"),
+            (cal.set_aside_planned, "for savings"),
+        )
+        if amount > ZERO
+    ]
+    begun = (
+        f" The plan began on {say_day(cal.plan_started)}."
+        if cal.plan_started is not None
+        else ""
+    )
+    said = (
+        f"This plan uses {say_money(cal.total_planned, currency)} of the "
+        f"{say_money(income, currency)} a month you told MITA: {_spoken(parts)}."
+    )
+    if rest <= ZERO:
+        return said + begun
+    return (
+        f"{said} The other {say_money(rest, currency)} is in no budget: MITA never "
+        "splits it by itself and can't see whether it is still in your account." + begun
+    )
+
+
 def period_kind(window) -> str:
     """proposed (MITA's, nothing confirmed) | kept (MITA's, accepted) |
     own (the user's own dates or amounts) | ended."""
@@ -134,6 +253,27 @@ def period_kind(window) -> str:
     if window.source == MITA_PROPOSAL:
         return "kept" if window.status == ACCEPTED else "proposed"
     return "own"
+
+
+WHY_NOTHING = {
+    LIMIT_SAFE: "bills and savings need it",
+    LIMIT_SPENDING: "other spending used it",
+    LIMIT_INCOME: "the income does not cover it",
+}
+
+
+def is_rest_of_month(window, line_windows) -> bool:
+    """A period that lasts to the month's end, with no other one open, is no
+    split of the budget: it is all that is left of it, and there is nothing to
+    accept or change."""
+    return (
+        window.status != CLOSED
+        and window.end.day == monthrange(window.end.year, window.end.month)[1]
+        and all(
+            other.status == CLOSED or other.window_id == window.window_id
+            for other in line_windows.windows
+        )
+    )
 
 
 def period_sentence(window, line_windows, currency: str) -> str:
@@ -146,8 +286,8 @@ def period_sentence(window, line_windows, currency: str) -> str:
         head = f"Nothing is left for {name} through {until}"
         if window.over > ZERO:
             head += f" ({say_money(window.over, currency)} spent beyond its share)"
-        elif window.limiting_factor == LIMIT_SAFE:
-            head += " (bills not paid yet and savings come first)"
+        elif window.limiting_factor in WHY_NOTHING:
+            head += f" ({WHY_NOTHING[window.limiting_factor]})"
         elif window.limiting_factor == LIMIT_EARLIER_OVERSPEND:
             head += " (spending beyond an earlier period's share came out of it)"
     elif kind == "proposed":
@@ -169,8 +309,8 @@ def period_sentence(window, line_windows, currency: str) -> str:
 
 
 def line_left(line_windows) -> Decimal:
-    """What is left of a line with periods and there to spend: without what
-    unpaid bills, savings and a too small income leave out (``withheld``)."""
+    """What can still be spent on a line with periods: without what the month
+    does not have for it (``withheld``)."""
     return max(ZERO, line_windows.remaining - line_windows.withheld)
 
 
@@ -181,6 +321,41 @@ def say_days(days: List[date]) -> str:
     return ", ".join(spoken[:-1]) + " and " + spoken[-1]
 
 
+@dataclass(frozen=True)
+class BeforeStart:
+    """Money kept for a line's purchase dates from before its days began."""
+
+    line: str
+    held: Decimal
+    start: date
+    days: Tuple[date, ...]  # those dates
+    count: int  # of all its dates in the month
+
+
+def before_start(cal) -> List[BeforeStart]:
+    """The planned lines that keep money for dates before their schedule
+    began in this month, because nothing was recorded on them."""
+    if cal.suggestions is None:
+        return []
+    by_key = {line.key: line for line in cal.lines}
+    out: List[BeforeStart] = []
+    for held in cal.suggestions.lines:
+        start = cal.line_started(held.line)
+        if (
+            held.held_reason != "before_plan_start"
+            or held.held <= held.not_used
+            or start is None
+        ):
+            continue
+        early = held.held - held.not_used
+        line = by_key.get(held.line)
+        purchases = line.purchases if line is not None else ()
+        days = tuple(sorted(p.day for p in purchases if p.day < start))
+        if days:
+            out.append(BeforeStart(held.line, early, start, days, len(purchases)))
+    return out
+
+
 def before_start_questions(cal, currency: str) -> List[str]:
     """For a schedule begun mid-month — with the month's plan, or said later
     in a month that already had one: the planned lines whose purchase dates
@@ -189,34 +364,17 @@ def before_start_questions(cal, currency: str) -> List[str]:
     the 22nd could mean the whole month or four more, and MITA's own earlier
     dates are proposals, never purchases). One question per line, asked
     once."""
-    found = cal.suggestions
-    if found is None:
-        return []
-    by_key = {line.key: line for line in cal.lines}
     out: List[str] = []
-    for held in found.lines:
-        if held.held_reason != "before_plan_start" or held.held <= ZERO:
-            continue
-        start = cal.line_started(held.line)
-        if start is None:
-            continue
-        line = by_key.get(held.line)
-        days = sorted(
-            p.day for p in (line.purchases if line is not None else ()) if p.day < start
-        )
-        if not days:
-            continue
-        name = category_label(held.line)
-        count = len(line.purchases)
-        one = len(days) == 1
+    for held in before_start(cal):
+        one = len(held.days) == 1
         began = (
-            f"this month's plan began on {say_day(start)}"
-            if start == cal.plan_started
-            else f"it got its purchase dates on {say_day(start)}"
+            f"this month's plan began on {say_day(held.start)}"
+            if held.start == cal.plan_started
+            else f"it got its purchase dates on {say_day(held.start)}"
         )
         out.append(
-            f"{name}: {began}, after "
-            f"{len(days)} of its {count} purchase dates ({say_days(days)}). MITA "
+            f"{category_label(held.line)}: {began}, after {len(held.days)} of its "
+            f"{held.count} purchase dates ({say_days(list(held.days))}). MITA "
             f"does not know whether {'that purchase was' if one else 'those purchases were'} "
             f"made, so {say_money(held.held, currency)} is held for "
             f"{'it' if one else 'them'} and never moved onto the dates ahead by "
@@ -224,6 +382,37 @@ def before_start_questions(cal, currency: str) -> List[str]:
             f"{'it' if one else 'them'}; if not, agree which days are still ahead "
             "and save them as the user's days."
         )
+    return out
+
+
+def _rest_of_month(windows, currency: str) -> List[str]:
+    """The budgets with one amount for all the rest of the month, together:
+    the largest first, and those with nothing left by name."""
+    if not windows:
+        return []
+    left = sorted(
+        (w for w in windows if w.available > ZERO),
+        key=lambda w: (-w.available, category_label(w.line)),
+    )
+    out: List[str] = []
+    if left:
+        until = say_day(left[0].end)
+        out.append(
+            f"Left through {until}: "
+            + ", ".join(
+                f"{category_label(w.line)} {say_money(w.available, currency)}"
+                for w in left
+            )
+            + (
+                f" — {say_money(sum((w.available for w in left), ZERO), currency)} "
+                "in all."
+                if len(left) > 1
+                else "."
+            )
+        )
+    gone = [w.line for w in windows if w.available <= ZERO]
+    if gone:
+        out.append(f"Nothing is left for {_names(gone)} this month.")
     return out
 
 
@@ -248,7 +437,6 @@ def today_sentences(cal, currency: str) -> List[str]:
     windows = cal.windows
     found = cal.suggestions
     out: List[str] = _shortfall_first(cal, currency)
-    short = bool(out)
     line_windows = {lw.line: lw for lw in windows.lines} if windows else {}
 
     # 1. the periods open today, each with its line's monthly limit
@@ -260,16 +448,13 @@ def today_sentences(cal, currency: str) -> List[str]:
         if windows
         else []
     )
-    for w in open_today:
+    split = [w for w in open_today if not is_rest_of_month(w, line_windows[w.line])]
+    for w in split:
         out.append(period_sentence(w, line_windows[w.line], currency))
-    withheld = sum((lw.withheld for lw in line_windows.values()), ZERO)
-    if withheld > ZERO:
-        out.append(
-            f"Bills not paid yet and savings come first, so "
-            f"{say_money(withheld, currency)} of these budgets' money is "
-            + ("not there to spend" if short else "held for them")
-            + " and is not in the periods."
-        )
+    out.extend(_rest_of_month([w for w in open_today if w not in split], currency))
+    reason = reason_sentence(cal.money, currency)
+    if reason is not None:
+        out.append(reason)
 
     # 2. purchases dated today (the user's days, MITA's dates for a stated
     #    frequency, or their own records)
@@ -291,7 +476,8 @@ def today_sentences(cal, currency: str) -> List[str]:
         if line_windows and not any_dated:
             out.append(
                 "No purchase has a date this month: no days were named for "
-                "these budgets, so MITA splits them into periods instead."
+                "these budgets"
+                + (", so MITA splits them into periods instead." if split else ".")
             )
         elif not open_today:
             out.append("Nothing is dated today and no period is open today.")
@@ -305,6 +491,14 @@ def today_sentences(cal, currency: str) -> List[str]:
             f"{say_money(total, currency)} left from periods that ended "
             f"({_names(lw.line for lw in ended)}) is held: MITA does not assume "
             "it is still on hand — ask whether it was spent."
+        )
+    carried = [lw for lw in line_windows.values() if lw.carried > ZERO]
+    if carried:
+        total = sum((lw.carried for lw in carried), ZERO)
+        out.append(
+            f"{say_money(total, currency)} of what is left was not spent in the "
+            f"periods that ended ({_names(lw.line for lw in carried)}): ask whether "
+            "any of it was spent without recording it."
         )
 
     # 4b. a plan begun mid-month: purchase dates before it, made or not

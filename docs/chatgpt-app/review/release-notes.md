@@ -2,16 +2,16 @@
 
 ## Submitted text (`plugin.template.json` → `publication.release_notes`)
 
-Plugin package **2.13.2** is the first public submission: no earlier version
+Plugin package **2.14.0** is the first public submission: no earlier version
 was ever submitted to OpenAI. OpenAI asks for notes that "summarize the package
 version being submitted". Shortened on 2026-12-22 from 692 words to a summary:
-every claim below was already in the longer text and is something the 2.13.2
+every claim below was already in the longer text and is something the 2.14.0
 build serves (`docs/chatgpt-app/release-2.13/evidence-matrix.md`,
 `docs/chatgpt-app/release-2.12/evidence-matrix.md`). Publication country: the
 United States only (`publication.countries`). The text below is the package's,
 word for word (tested).
 
-> 2.13.2 — First public release of MITA Finance in ChatGPT, for the United States, in English.
+> 2.14.0 — First public release of MITA Finance in ChatGPT, for the United States, in English.
 >
 > What it does:
 > • Sign in to your MITA account, or create one, on MITA's own page.
@@ -27,6 +27,26 @@ word for word (tested).
 > • MITA makes no payments, transfers or trades and is not connected to a bank.
 
 ## History (internal)
+
+**2.14.0 — one amount per budget, and a calendar that starts with it** (draft PR #294,
+no migration,
+`docs/chatgpt-app/release-2.14/`)
+
+* Every budget has one amount, what can still be spent on it, and the budgets
+  add up to what is left in the month, to the cent. Why they have less than
+  their own amounts is said once, in one sentence.
+* The calendar's average a day is what is left ÷ the days left, today included.
+  Three budgets of $10.00 over three days are $10.00 a day, not $9.99. The
+  forecast's figure for the days after today keeps its own name and meaning.
+* The calendar (component v10) opens with what is left, what MITA suggests and
+  what is coming; the dates follow. The amounts are explained when tapped.
+* A purchase keeps the date it was planned for, whenever it was paid.
+* A planned purchase is never suggested above what it was planned at.
+* An expense that counts on a budget of another name says so, and how to take
+  the two apart. A purchase on one day ahead is asked for its price and is
+  never called monthly.
+* No saved budget changes, and no money moves: these are the same plans, read
+  and shown better.
 
 **2.13.2 — nothing the user described leaves the budget without a word**
 (local branch `fix/stated-spending-never-lost`; no migration;

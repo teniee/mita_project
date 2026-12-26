@@ -15,9 +15,9 @@ from app.mcp.auth.scopes import FINANCE_READ, FINANCE_WRITE
 from app.mcp.categories import label as category_label
 from app.mcp.crypto import CursorPosition
 from app.mcp.errors import ValidationError
-from app.mcp.queries import budget_lines, ledger
+from app.mcp.queries import budget_lines, ledger, same_spending
 from app.mcp.queries import setup as setup_queries
-from app.mcp.queries.periods import resolve_date_range
+from app.mcp.queries.periods import month_days, resolve_date_range
 from app.mcp.runtime import McpRuntime
 from app.mcp.schemas import (
     PaidObligationOut,
@@ -52,6 +52,7 @@ from app.mcp.ui import component_callable_meta
 from app.mcp.writes import obligation_payments as payments
 from app.mcp.writes import transactions as writes
 from app.services.core.engine.user_budget_lines import MAX_LABEL_CHARS
+from app.services.expense_lines import mita_line_of
 
 MAX_BATCH = 25
 
@@ -293,6 +294,46 @@ def _own_line_notes(session, user_ctx, rows, items) -> List[str]:
     return notes
 
 
+def _counts_on(session, user_ctx, rows) -> dict:
+    """``budget_lines.counts_on`` for these expenses."""
+    return budget_lines.counts_on(
+        session,
+        user_ctx,
+        [(row.category, writes.local_day(user_ctx, row)) for row in rows],
+    )
+
+
+def _counted_elsewhere_notes(session, user_ctx, counted) -> List[str]:
+    """An expense that comes out of a budget of another name (an evening
+    recorded as Entertainment, on "Art fair"): which one, why, and the way
+    out. Said with the first such expense of a month; ``counts_on`` names the
+    budget every time. ``counted``: ``budget_lines.counts_on`` — call it
+    before the expense is written."""
+    notes = []
+    said = set()
+    for (category, day), line in sorted(counted.items()):
+        if (category, line) in said or not same_spending.of_another_name(
+            line, (mita_line_of(category),)
+        ):
+            continue
+        said.add((category, line))
+        month = month_days(day.year, day.month)
+        if any(
+            t.category == category
+            for t in ledger.totals_by_category(session, user_ctx, *month)
+        ):
+            continue
+        name, kind = category_label(line), category_label(category)
+        notes.append(
+            f"Recorded as {kind}, this counts on the user's {name} budget, which "
+            f"was saved as taking the place of MITA's {kind}. Tell them it came "
+            f"out of {name}. If that is not what they want, {name} can stop "
+            f"taking it: preview_monthly_budget with budget_lines label '{name}' "
+            "and replaces [], and save after they confirm."
+        )
+    return notes
+
+
 def _filter_digest(start, end, category, merchant) -> bytes:
     text = f"{start}|{end}|{category or ''}|{(merchant or '').lower()}"
     return hashlib.sha256(text.encode()).digest()[:8]
@@ -311,8 +352,12 @@ def _from_epoch_us(value: int) -> datetime:
     return datetime(1970, 1, 1, tzinfo=timezone.utc) + timedelta(microseconds=value)
 
 
-def _recorded(keys, ctx, row, paid=None) -> RecordedTransactionOut:
-    """``paid``: (saved payment, due date) the expense paid, when it did."""
+def _recorded(keys, ctx, row, paid=None, counted=None) -> RecordedTransactionOut:
+    """``paid``: (saved payment, due date) the expense paid, when it did;
+    ``counted``: ``budget_lines.counts_on`` for its category and day."""
+    line = (counted or {}).get((row.category, writes.local_day(ctx, row)))
+    if paid is not None:
+        line = None  # a bill's own line counts what pays it
     return RecordedTransactionOut(
         ref=transaction_ref(keys, ctx, row.id),
         date=writes.local_day(ctx, row),
@@ -330,6 +375,8 @@ def _recorded(keys, ctx, row, paid=None) -> RecordedTransactionOut:
             if paid is not None
             else None
         ),
+        counts_on=line,
+        counts_on_label=category_label(line) if line else None,
     )
 
 
@@ -559,8 +606,15 @@ def register(server: MCPServer, runtime: McpRuntime) -> None:
                 ]
                 if any(r.deleted_at is not None for r in rows):
                     notes.append("Some of them were deleted since.")
+                counted = _counts_on(s, user_ctx, rows)
             else:
                 rows = writes.build_rows(user_ctx, expenses, call.now)
+                counted = _counts_on(
+                    s,
+                    user_ctx,
+                    [r for r, obligation in zip(rows, owed) if obligation is None],
+                )
+                elsewhere = _counted_elsewhere_notes(s, user_ctx, counted)
                 allocator = payments.Allocator(s, user_ctx)
                 planned_links = {}
                 for row, item, obligation in zip(rows, items, owed):
@@ -639,13 +693,15 @@ def register(server: MCPServer, runtime: McpRuntime) -> None:
                         "else the user says belongs there, move it with "
                         "update_transaction."
                     )
+                notes.extend(elsewhere)
                 notes.extend(_own_line_notes(s, user_ctx, rows, items))
             total = sum((Decimal(str(r.amount)) for r in rows), Decimal("0.00"))
             return TransactionsRecordedOut(
                 status=status,
                 currency=user_ctx.currency,
                 transactions=[
-                    _recorded(keys, user_ctx, r, paid_by_row.get(r.id)) for r in rows
+                    _recorded(keys, user_ctx, r, paid_by_row.get(r.id), counted)
+                    for r in rows
                 ],
                 count=len(rows),
                 total=money(total),
@@ -875,6 +931,22 @@ def register(server: MCPServer, runtime: McpRuntime) -> None:
                         "is recorded under its own category. To change the category, "
                         "first remove the link (obligation_ref '')."
                     )
+                moved_to = new_category or row.category
+                moved_day = (
+                    writes.resolve_day(user_ctx, date)
+                    if date
+                    else writes.local_day(user_ctx, row)
+                )
+                counted = (
+                    budget_lines.counts_on(s, user_ctx, [(moved_to, moved_day)])
+                    if paid is None
+                    else {}
+                )
+                elsewhere = (
+                    _counted_elsewhere_notes(s, user_ctx, counted)
+                    if moved_to != row.category
+                    else []
+                )
                 writes.apply_update(
                     s,
                     user_ctx,
@@ -886,7 +958,7 @@ def register(server: MCPServer, runtime: McpRuntime) -> None:
                     merchant_sent=merchant is not None,
                 )
                 s.refresh(row)  # the committed row, not the updater's local-time copy
-                after = _recorded(keys, user_ctx, row, paid)
+                after = _recorded(keys, user_ctx, row, paid, counted)
                 changed = [
                     name
                     for name in (
@@ -905,7 +977,7 @@ def register(server: MCPServer, runtime: McpRuntime) -> None:
                     changed_fields=changed,
                     transaction=after,
                     month_to_date_spent=money(writes.month_to_date_spent(s, user_ctx)),
-                    notes=[],
+                    notes=elsewhere,
                 )
 
             return await session.run_sync(write)

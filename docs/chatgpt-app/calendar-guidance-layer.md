@@ -1,5 +1,15 @@
 # The average left per day is a layer, not an event — calendar v5 (MCP 2.11.0)
 
+> **Update 2026-12-25 (MCP 2.14.0, `release-2.14/` §1).** `flexible_per_day` was
+> too high whenever one budget had gone over: it added up what the budgets had
+> left of their own, was held against an average that divides by one day less,
+> and rounded every budget before adding. It is what is left to spend, divided
+> once by the days left with today, and equals the new `average_from_today`.
+> `average_per_day` (the days after today) is unchanged. §4 below describes the
+> sum of before; its two months, where nothing went over, read the same today.
+> `flexible_per_day_capped` says now whether the budgets hold more of their own
+> than can be spent on them.
+
 > **Update 2026-12-23 (2.13.2, the owner's decision).** `flexible_left` is what
 > the flexible budgets hold, and never more than the month has
 > (`left_to_spend`); the same cap holds for one budget's `left_per_day`. Before,
@@ -99,8 +109,9 @@ No new formula: both figures were published in 2.7.0 and are unchanged.
   (`app/mcp/queries/calendar.py`): `left_per_day = max(0, planned − spent) ÷
   days_left`, half-up to cents; `days_left` = today and every day after it
   in the month (a month ahead: all its days).
-* **All categories** — `CalendarMonth.flexible_per_day`: `min(Σ left_per_day
-  of the flexible budgets, max(0, safe_daily_limit))` for a month not ended.
+* **All categories**, until 2.13.2 — `CalendarMonth.flexible_per_day`: `min(Σ
+  left_per_day of the flexible budgets, max(0, safe_daily_limit))` for a month
+  not ended. (Since 2.14.0: `flexible_left ÷ days_left`, rounded once.)
   `safe_daily_limit` is the forecast engine's (`compute_forecast`, shared
   with `get_budget_forecast` and the mobile app): `(total_planned −
   total_spent − savings_set_aside − commitments_reserved) ÷ days_remaining`,

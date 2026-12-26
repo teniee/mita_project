@@ -52,7 +52,8 @@ time. All of it was rehearsed: [recovery.md](recovery.md), "What was rehearsed".
       --expect-commit <sha>` says MATCH.
       (2026-12-24: staging runs `8e9b00cf`, MITA 2.13.2, since 06:36 UTC,
       MATCH, and every check from outside passed: `../chatgpt-app/staging.md`.
-      The owner's acceptance is what is missing.)
+      That calendar failed acceptance: 2.14.0 answers the remarks and comes
+      to staging only after green CI.)
       **STOP** if a step of the acceptance failed or was BLOCKED.
 - [ ] **3. Look at production again**, reading only, and compare:
 

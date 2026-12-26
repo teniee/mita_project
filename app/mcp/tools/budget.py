@@ -160,7 +160,13 @@ FORECAST_DESCRIPTION = (
     "savings, goals or investments (savings_set_aside) or the money the month's bills "
     "still need (commitments_reserved), and never more than the monthly income "
     "leaves (not_covered_by_income). It is a linear projection, not a prediction "
-    "of specific purchases. " + SHORTFALL_FIRST + PLAN_NOTE + " " + READ_ONLY_DISCLAIMER
+    "of specific purchases, and it takes a bill already paid for spending of every "
+    "day: once the rent is paid it can say danger with enough money left. notes say "
+    "when, and what to tell the user instead. "
+    + SHORTFALL_FIRST
+    + PLAN_NOTE
+    + " "
+    + READ_ONLY_DISCLAIMER
 )
 
 
@@ -180,8 +186,10 @@ PREVIEW_DESCRIPTION = (
     "exactly as a line of the user's (source set_by_you, category 'my:<label>') "
     "and allocates only the money left to its own lines. If it is the same "
     "spending as one of MITA's own lines (the user's 'Fuel' and MITA's "
-    "'transport gas', also shown as Fuel), list that line in replaces so it is "
-    "not budgeted twice; leave replaces out when MITA has no such line. If one "
+    "'transport gas', also shown as Fuel), list that line in replaces: it is not "
+    "budgeted twice, and what is recorded in its category counts there. Leave "
+    "replaces out when MITA has no such line, and for an occasion ('Art fair', "
+    "'Vacation'), or every other evening out would come out of it. If one "
     "amount covers several things, ask whether it is one line. A saved plan's "
     "own lines are kept; to change one, send it again with the new amount; "
     "remove_lines takes lines out (MITA's lines they replaced come back). "
@@ -196,7 +204,9 @@ PREVIEW_DESCRIPTION = (
     "plan, carried_over lists the user's own lines continued from an earlier "
     "month, with the same amounts or this month's own purchases: show them as "
     "one short list and ask only its "
-    "question. A cost for one month alone gets only_this_month. If bills, "
+    "question. A cost for one month alone gets only_this_month (a purchase on one "
+    "date also its day in spending_patterns; without an amount, ask how much). "
+    "If bills, "
     "savings and the "
     "user's lines exceed the income, MITA refuses and names each part: ask the "
     "user what to change. It returns fixed obligations, savings, category "
@@ -240,8 +250,11 @@ CENT = Decimal("0.01")
 ZERO_MONEY = Decimal("0.00")
 
 REPLACES_HELP = (
-    "MITA's own lines this line takes the place of, so the same spending is not "
-    "budgeted twice: "
+    "MITA's own lines that are the SAME spending under the user's name ('Petrol' "
+    "for 'transport gas'): MITA does not budget them beside it, and every expense "
+    "recorded in their category counts on this line. Never for an occasion or a "
+    "purpose that holds only some of that spending ('Art fair', 'Vacation', "
+    "'Kids'): "
     + ", ".join(f"'{code}' ({PLAN_LABELS[code]})" for code in sorted(ENGINE_BUCKETS))
     + ". Leave it out when MITA has no line for it (cigarettes, cat food); for a "
     "line the user already has, leaving it out keeps the earlier choice. A line "
@@ -299,7 +312,8 @@ class BudgetLineIn(BaseModel):
         Field(
             description=(
                 "true only when the user said this is for this month alone — a "
-                "one-time purchase, a holiday, a last instalment they track as a "
+                "one-time purchase ('money for a colleague on the 28th'), a holiday, "
+                "a last instalment they track as a "
                 "line: MITA does not continue it next month, and its days "
                 "(spending_patterns with days_of_month) are this month's. false: "
                 "every month again. Omit it otherwise; never guess it from the "

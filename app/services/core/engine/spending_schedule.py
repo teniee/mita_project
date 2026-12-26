@@ -467,6 +467,14 @@ def only_this_month_of(rows) -> Dict[str, Optional[SpendingPattern]]:
     return found
 
 
+def say_dates(dates: Sequence[date]) -> str:
+    """ "Dec 28", "Dec 5 and Dec 20", "Dec 1, Dec 8 and Dec 15"."""
+    spoken = [f"{d:%b} {d.day}" for d in dates]
+    if len(spoken) <= 2:
+        return " and ".join(spoken)
+    return ", ".join(spoken[:-1]) + " and " + spoken[-1]
+
+
 def describe_once(
     pattern: Optional[SpendingPattern], dates: Sequence[date] = ()
 ) -> str:
@@ -475,13 +483,7 @@ def describe_once(
     if pattern is None or pattern.kind != KIND_PLANNED or not dates:
         return "only this month (no purchase dates)"
     if pattern.frequency in (MONTHLY, DATES):
-        spoken = [f"{d:%b} {d.day}" for d in dates]
-        named = (
-            " and ".join(spoken)
-            if len(spoken) <= 2
-            else ", ".join(spoken[:-1]) + " and " + spoken[-1]
-        )
-        return f"only this month, on {named}"
+        return f"only this month, on {say_dates(dates)}"
     return f"only this month, {describe(pattern)}"
 
 

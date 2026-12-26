@@ -41,7 +41,7 @@ from __future__ import annotations
 import uuid
 from dataclasses import dataclass
 from datetime import date, datetime, timezone
-from decimal import Decimal
+from decimal import ROUND_HALF_UP, Decimal
 from typing import Dict, Optional, Tuple
 
 from sqlalchemy import text
@@ -345,31 +345,36 @@ async def look(
         assert D(lacks["budget_asks_for"]) == sum(
             D(lacks[k]) for k in ("bills", "savings", "user_budgets")
         ) + D(lacks["mita_suggestions"])
-    # Each budget's rest is its own; when the month has less than they hold
-    # together, the budget and the calendar both say so, in the same words.
-    held = sum(
-        max(D(0), D(c["remaining"]))
-        for c in cal["categories"]
-        if c["group"] == "everyday" and c["spending_type"] != "unplanned"
-    )
-    together = [n for n in cal["notes"] if "of their own amounts together" in n]
-    for answer in (status, default, view):
-        assert together == [n for n in answer["notes"] if n in together]
-    said = [n for n in status["notes"] if "of their own amounts together" in n]
-    assert said == together
-    if cal["month_position"] != "past" and held > max(D(0), left):
-        assert f"{held:,.2f}" in together[0]
-        assert (f"{left:,.2f} left" if left > 0 else "nothing left") in together[0]
-    else:
-        assert together == []
+    one_amount_per_budget(status, cal, left)
+    advice_and_dates(cal)
     if summary["flexible_left"] is not None and cal["month_position"] != "past":
         assert D(summary["flexible_left"]) <= max(D(0), left)
+    # Two figures a day, never one name for both (2026-12-25): what each day
+    # AFTER today may cost, and what is left spread over today and those days.
+    assert summary["average_from_today"] == forecast["average_from_today"]
     if cal["month_position"] == "past":
         assert summary["average_per_day"] is None
         # no day after today: not applicable, never 0.00 (ME-2, 2026-11-29)
         assert forecast["safe_daily_limit"] is None
+        assert forecast["average_from_today"] is None
     else:
         assert summary["average_per_day"] == forecast["safe_daily_limit"]
+        assert summary["days_left"] == forecast["days_left"]
+        if forecast["safe_daily_limit"] is None:
+            assert (summary["days_remaining"], summary["average_from_today"]) == (
+                0,
+                None,
+            )
+        elif left < 0:  # nothing to spread: never "-3.75 a day"
+            assert summary["average_from_today"] is None
+        else:
+            assert D(summary["average_from_today"]) == cents(
+                left / summary["days_left"]
+            )
+        if summary["flexible_per_day"] is not None:
+            assert D(summary["flexible_per_day"]) == cents(
+                D(summary["flexible_left"]) / summary["days_left"]
+            )
     # The groups add up to the plan, and so do the dates.
     groups = sum(
         D(summary[k])
@@ -453,9 +458,143 @@ async def look(
     return Look(status, forecast, cal, view, rows)
 
 
+def cents(value: D) -> D:
+    return value.quantize(D("0.01"), ROUND_HALF_UP)
+
+
+def one_amount_per_budget(status: dict, cal: dict, left: D) -> None:
+    """A budget has ONE amount that can still be spent on it (2.14.0), the same
+    in the budget and the calendar. Its details add up to it, the budgets
+    together never have more than the month, and why they have less than their
+    own amounts is said once for the month, with figures that add up too."""
+    summary = cal["summary"]
+    by_code = {c["category"]: c for c in status["categories"]}
+    everyday = [c for c in cal["categories"] if c["group"] == "everyday"]
+    for name in ("used_elsewhere", "used_elsewhere_because", "used_elsewhere_say"):
+        assert status[name] == summary[name]
+    for c in cal["categories"]:
+        for name in ("limit", "available", "adjustment"):
+            assert by_code[c["category"]][name] == c[name], (c["category"], name)
+        if c["group"] != "everyday" or cal["month_position"] == "past":
+            assert c["available"] is None and c["adjustment"] is None
+    said = summary["used_elsewhere_say"]
+    if cal["month_position"] == "past":
+        assert summary["used_elsewhere"] is None and said is None
+        return
+    for c in everyday:
+        rest = D(c["limit"]) - D(c["spent"]) + D(c["adjustment"])
+        assert D(c["available"]) == rest >= 0, c["category"]
+        if c["spending_type"] == "unplanned":
+            assert D(c["available"]) == 0
+    available = sum(D(c["available"]) for c in everyday)
+    # all of what the budgets hold, or all of what the month has
+    held = sum(
+        max(D(0), D(c["remaining"]))
+        for c in everyday
+        if c["spending_type"] != "unplanned"
+    )
+    assert available == min(held, max(D(0), left))
+    own = sum(max(D(0), D(c["limit"]) - D(c["spent"])) for c in everyday)
+    assert D(summary["budgets_own_left"]) == own
+    assert D(summary["used_elsewhere"]) == own - available
+    causes = summary["used_elsewhere_because"]
+    if own > available or left < 0:
+        assert sum(D(c["amount"]) for c in causes) == own - left
+        assert said
+        for c in causes:
+            assert c["lines"] == [] or sum(D(x["amount"]) for x in c["lines"]) == D(
+                c["amount"]
+            )
+    else:
+        assert causes == [] and said is None
+
+
+def advice_and_dates(cal: dict) -> None:
+    """What MITA suggests, the periods, the first screen and the dates are the
+    same money (2.14.0): nothing on them is a figure of its own."""
+    summary, position = cal["summary"], cal["month_position"]
+    lines = {c["category"]: c for c in cal["categories"]}
+    if summary["stated_monthly_income"] is not None and position != "past":
+        rest = D(summary["stated_monthly_income"]) - D(summary["total_planned"])
+        said = summary["income_not_in_plan"]
+        assert said == (None if rest < 0 else format(rest, ".2f"))
+        assert (summary["income_say"] is None) == (said is None)
+
+    # a purchase keeps its date and its amount, whenever it was paid
+    elsewhere = D(0)
+    for c in lines.values():
+        for p in c["purchases"]:
+            parts = [(x["date"], D(x["amount"])) for x in p["paid_on"]]
+            assert D(p["paid"]) == sum(a for _, a in parts) <= D(p["planned"])
+            elsewhere += sum(a for day, a in parts if day != p["date"])
+        assert sum(D(p["paid"]) for p in c["purchases"]) <= D(c["spent"])
+    assert elsewhere == sum(D(x["amount"]) for d in cal["days"] for x in d["paid_here"])
+    for d in cal["days"]:
+        parts = ("planned_scheduled", "planned_flexible", "moved_by_payments")
+        assert sum(D(d[k]) for k in parts) == D(d["planned"]), d["date"]
+
+    if position == "past":
+        assert cal["highlights"] == [] and cal["suggestions"] is None
+        assert all(d["still_to_come"] is None for d in cal["days"])
+        return
+    # every budget's money is on its dates or on none, and in its periods
+    found = {x["category"]: x for x in cal["suggestions"]["lines"]}
+    dated: Dict[str, D] = {}
+    for day in cal["suggestions"]["days"]:
+        for item in day["items"]:
+            line = lines[item["category"]]
+            dated[day["date"]] = dated.get(day["date"], D(0)) + (
+                D(item["amount"]) if line["spending_type"] == "planned" else D(0)
+            )
+            for p in line["purchases"]:
+                if p["date"] == day["date"]:
+                    assert D(item["amount"]) <= D(p["planned"]) - D(p["paid"])
+    for name, line in found.items():
+        assert D(line["suggested"]) + D(line["held"]) == D(lines[name]["available"])
+        assert D(line["held_not_used"]) <= D(line["held"])
+    for w in (cal["windows"] or {"lines": []})["lines"]:
+        has = D(lines[w["line"]]["available"])
+        assert D(w["available_in_windows"]) + D(w["held"]) == has, w["line"]
+        assert D(w["remaining"]) - D(w["withheld"]) == has, w["line"]
+
+    # the first screen: every budget once, never above what it has
+    shown = {h["category"]: h for h in cal["highlights"]}
+    assert len(shown) == len(cal["highlights"])
+    assert set(shown) == {
+        name
+        for name, c in lines.items()
+        if c["group"] == "everyday"
+        and c["spending_type"] != "unplanned"
+        and (D(c["limit"]) > 0 or D(c["planned"]) > 0)
+    }
+    for name, h in shown.items():
+        assert 0 <= D(h["amount"]) <= D(lines[name]["available"]), name
+        if h["kind"] in ("over", "used_up"):
+            assert D(h["amount"]) == 0, name
+        elif D(h["amount"]) == 0:
+            # this period's share is spent and a later one has the rest: said
+            # with its last day, never as a budget with nothing left
+            assert h["until"] < cal["days"][-1]["date"] and "then" in h["detail"], h
+    assert len([h for h in cal["highlights"] if h["question"]]) <= 1
+
+    # what is still to come on a date: its unpaid bills, and the purchases
+    # planned for it with the money they have now
+    old_layout = any(c["spending_type"] == "legacy" for c in lines.values())
+    due: Dict[str, D] = {}
+    for b in cal["bills"]:
+        due[b["date"]] = due.get(b["date"], D(0)) + D(b["outstanding"])
+    for d in cal["days"]:
+        if d["day_kind"] == "past":
+            assert d["still_to_come"] is None
+        elif not old_layout:
+            expected = due.get(d["date"], D(0)) + dated.get(d["date"], D(0))
+            assert D(d["still_to_come"]) == expected, d["date"]
+
+
 # Daily averages: in get_calendar_month only with include_averages
 AVERAGE_FIELDS = (
     "average_per_day",
+    "average_from_today",
     "flexible_per_day",
     "flexible_per_day_rounded",
     "flexible_per_day_capped",
@@ -475,6 +614,11 @@ def without_averages(month: dict) -> dict:
     out["summary"] = {
         k: v for k, v in month["summary"].items() if k not in AVERAGE_FIELDS
     }
+    if month.get("ahead"):
+        out["ahead"] = {
+            **month["ahead"],
+            "week": {**month["ahead"]["week"], "even_share": None},
+        }
     out["categories"] = [
         {k: v for k, v in line.items() if k not in LINE_AVERAGE_FIELDS}
         for line in month.get("categories", [])

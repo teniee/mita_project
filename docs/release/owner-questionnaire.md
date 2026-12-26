@@ -51,7 +51,7 @@ dangerous where they are still in use.
 
 | # | Question | Proposal |
 |---|---|---|
-| 16 | May Claude put the final build on staging (no database step), and will you then play [the check in the real ChatGPT](../chatgpt-app/release-2.13.1/owner-steps.md), on the web and on the iPhone? | **First half done:** 2.13.2 is on staging since 2026-12-24 06:36 UTC. **The check is begun, not finished** (2026-12-24): the tools are refreshed, the calendar was looked at, there are remarks |
+| 16 | May the calendar candidate go to staging? | **Approved for 2.14.0 after green CI.** [Check it in ChatGPT](../chatgpt-app/release-2.13.1/owner-steps.md) on the web and on the iPhone after refreshing the connection. |
 | 17 | On platform.openai.com: is the organisation verified as YAKOVLEV LTD, and does its project keep data globally (not in the EU)? | **Answered:** the business is verified, and the project is global. **The exact name of the publisher is still being checked (2026-12-24).** It has to be YAKOVLEV LTD: the listing, the policy and the terms must name the same publisher |
 
 ## New since the app is paused

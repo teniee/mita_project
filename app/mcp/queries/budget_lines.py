@@ -119,6 +119,29 @@ def recorded_under(
     return line if is_user_line(line) else CATEGORY_OF_LINE.get(line, line)
 
 
+def counts_on(
+    db: Session, ctx: UserContext, recorded: Iterable[Tuple[str, date]]
+) -> Dict[Tuple[str, date], str]:
+    """``{(category, day): the user's own line it counts on}`` for expenses
+    recorded in one of MITA's categories: gas on their Fuel, an evening out on
+    whatever line was said to take Entertainment's place (``expense_lines``,
+    rule 3). An expense that pays a saved bill is not asked about here."""
+    asked = {(c, day) for c, day in recorded if c and not is_user_line(c)}
+    stored = stored_lines(db, ctx) if asked else {}
+    if not stored:
+        return {}
+    found: Dict[Tuple[str, date], str] = {}
+    for year, month in {(day.year, day.month) for _category, day in asked}:
+        plan = month_base_plan(db, ctx.user_id, year, month)
+        rule = line_map({line for _day, line in plan}, stored)
+        for category, day in asked:
+            if (day.year, day.month) == (year, month):
+                line = rule.line_of(category)
+                if is_user_line(line):
+                    found[category, day] = line
+    return found
+
+
 @dataclass(frozen=True)
 class AskedCategory:
     """What an expense asked for by category can be recorded under."""

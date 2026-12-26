@@ -612,10 +612,14 @@ async def test_bills_and_savings_come_first(mcp, seed):
     assert in_periods <= D("250.00") and withheld > 0
     now = await call(m, token, "get_spending_now")
     assert D(now["available_now"]) <= D("250.00")
-    assert any(
-        sentence.startswith("Bills not paid yet and savings come first")
-        for sentence in now["say"]
-    )
+    # the entertainment nobody budgeted is what took it, not the rent or the
+    # savings, which the plan holds in full: the reason names it, once
+    reasons = [s for s in now["say"] if "less to spend" in s]
+    assert reasons == [month["summary"]["used_elsewhere_say"]], now["say"]
+    assert [c["code"] for c in month["summary"]["used_elsewhere_because"]] == [
+        "no_budget"
+    ]
+    assert "Entertainment ($150.00) was in no budget" in reasons[0]
 
 
 # --- the engine's rule for dates before the plan began ---------------------------
@@ -625,7 +629,8 @@ def test_the_engine_holds_dates_before_the_plan_and_keeps_them_under_a_cap():
     """Pure ``spending_rhythm``: Saturdays 5/12/19/26 at $50, the plan begun
     on the 18th, nothing recorded before it — $100 held, $50 on each date
     ahead, conserved to the cent. Recorded spending before the start lifts
-    the hold. Under a cap the held share keeps its reason."""
+    the hold. Under a cap the held share keeps its reason. Whatever the dates
+    that passed did not use never makes a Saturday ahead dearer than $50."""
     from datetime import date
 
     from app.services.core.engine import spending_rhythm as rhythm
@@ -647,7 +652,8 @@ def test_the_engine_holds_dates_before_the_plan_and_keeps_them_under_a_cap():
     ]
     assert (found.held, found.held_reason) == (D("100.00"), "before_plan_start")
     assert sum((o.amount for o in found.opportunities), found.held) == D("200.00")
-    # recorded before the start: the user answered — no hold, the line re-paces
+    # recorded before the start: the user answered — nothing to ask about; the
+    # $50 the other date before it did not use is on no date
     spent = rhythm.LineInput(
         "my:Fuel",
         D("200.00"),
@@ -658,9 +664,10 @@ def test_the_engine_holds_dates_before_the_plan_and_keeps_them_under_a_cap():
         spent_before_start=D("50.00"),
     )
     found = rhythm.line_suggestions(spent, 2026, 12, date(2026, 12, 18))
-    assert (found.held, found.held_reason) == (D("0.00"), None)
-    assert sum((o.amount for o in found.opportunities), D("0")) == D("150.00")
-    # a plan from the 1st (no start): 2.11's rule, the line re-paces
+    assert (found.held, found.held_reason) == (D("50.00"), "not_used")
+    assert [o.amount for o in found.opportunities] == [D("50.00"), D("50.00")]
+    # a plan from the 1st (no start), two Saturdays passed with nothing
+    # recorded: until 2.13.2 the two ahead became $100 each
     from_first = rhythm.line_suggestions(
         rhythm.LineInput(
             "my:Fuel",
@@ -673,8 +680,8 @@ def test_the_engine_holds_dates_before_the_plan_and_keeps_them_under_a_cap():
         12,
         date(2026, 12, 18),
     )
-    assert from_first.held == D("0.00")
-    assert [o.amount for o in from_first.opportunities] == [D("100.00"), D("100.00")]
+    assert (from_first.held, from_first.held_reason) == (D("100.00"), "not_used")
+    assert [o.amount for o in from_first.opportunities] == [D("50.00"), D("50.00")]
     # only $120 safe to spend: the held share keeps its reason, to the cent
     capped = rhythm.month_suggestions([item], 2026, 12, date(2026, 12, 18), D("120.00"))
     [line] = capped.lines

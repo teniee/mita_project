@@ -18,7 +18,14 @@ words; MITA does the money. No new category, no taxonomy, no mobile change.
   line takes the place of (`transport gas` for their "Fuel"). ChatGPT chooses
   it in the conversation; MITA never interprets the words. It is what keeps a
   month rebuilt later (a new conversation, next month) from budgeting the same
-  spending twice.
+  spending twice. The same choice decides where an expense counts
+  (`app/services/expense_lines.py`, rule 3): recorded under MITA's name, it
+  comes out of the user's line. This works for Fuel and gas.
+  When an "Art fair" budget replaces Entertainment, a museum ticket also
+  reduces that budget. Since 2.14.0 MITA shows the link in the preview,
+  the expense response (`counts_on`) and the calendar (`also_counts`).
+  ChatGPT should link only equivalent kinds of spending. Separating the two
+  meanings is planned for a later change (`release-2.14/` §4 and §11).
 * **The engine** (`generate_budget_from_answers`): user lines exact, their
   replaced lines left out, MITA's lines from the money left — scaled down only,
   as before. Bills + savings + user lines over the income → `PlanDoesNotFit`
@@ -33,7 +40,10 @@ words; MITA does the money. No new category, no taxonomy, no mobile change.
   are held as before.
 * **Redistribution** (`realtime_rebalancer`, two conditions): a user line is
   never a donor, and an overspend in it is not covered from other lines — its
-  monthly total stays what the user set; the overspend stays visible.
+  monthly total stays what the user set; the overspend stays visible. The month
+  has that much less all the same, so what can still be spent on the other
+  budgets is less by it, in proportion, and MITA says why once (`available`,
+  `used_elsewhere_say`, 2.14.0).
 
 ## Tools
 

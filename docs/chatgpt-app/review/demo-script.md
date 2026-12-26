@@ -1,4 +1,4 @@
-# Demo video script — 2.13.2, en-US
+# Demo video script — 2.14.0, en-US
 
 OpenAI asks for "a video walkthrough. Demonstrate the test cases and plugin
 functionality, and provide an accessible recording URL." This script plays all
@@ -12,7 +12,7 @@ stands in this script.
 
 How to record:
 
-* Record only after 2.13.2 is in production, on the production MITA server,
+* Record only after 2.14.0 is in production, on the production MITA server,
   about ten minutes in all.
 * Part 1 uses a **fresh fictional account** created on camera. Part 2 uses the
   **second account** built as `review-account.md` says, never the review
@@ -86,17 +86,20 @@ MITA answers with this data: `positive-test-cases.md`.
    $500. Build my budget for this month." Point at "not saved yet", and do
    **not** save it.
 3. **The calendar (80 s).** "Show my financial calendar for this month."
-   1. The card in the chat, from the top: the month, "Left to spend this
-      month", one line with Spent, Held for bills and Savings, then the **whole
-      month**. Each date has a mark for what it holds, and the line under the
-      month says what the marks mean.
-   2. Under the month, two suggestions with the date they have to last until.
-      Press **View all … suggestions**, then **Show fewer**.
-   3. Point out that there is **no amount a day** on any date. A budget with
-      no days named is split into periods that MITA labels "MITA suggests".
-   4. Tap a date: its day opens under the month, in place of the suggestions.
+   1. The card in the chat, from the top: what is **left to spend** through
+      the last day of the month ("your budget, not your bank balance"), what
+      was spent, and what is kept apart for bills and savings.
+   2. **MITA suggests**: three budgets, each with one amount and the date it is
+      for or has to last until. Tap Groceries: the limit, what was spent, what
+      is left, and the date the money is for. Press **View all 5 budgets**,
+      then **Show fewer**.
+   3. **Coming up**: the next bills and planned purchases.
+   4. The dates, with a mark for what each holds; the line under them says what
+      the marks mean. Point out that there is **no amount a day** on any date.
+      Tap a date: its day opens under them.
    5. **Open calendar** (full screen): the same month with the amounts. Pick a
-      date: what was recorded, each purchase once, and the periods it is in.
+      date: what was recorded, what was planned, and what the budgets have
+      through that week.
    6. The **Daily average** switch is off. Turn it on: an "≈" figure labeled
       an average, not a plan or a recommendation. Turn it off again.
    7. **Save as PNG**: the month as an image, with MITA's logo.
@@ -115,9 +118,9 @@ MITA answers with this data: `positive-test-cases.md`.
 1. **Same account, new conversation (30 s).** Ask: "How much can I spend
    today?" The same answer as on the web, from MITA.
 2. **Calendar on the phone (45 s).** "Show my financial calendar for this
-   month." The card in the chat shows the whole month. Tap a date, then open
-   the full calendar. Amounts keep their cents ($1.50 is never "2"). Save as
-   PNG.
+   month." The card opens on two weeks: press **Whole month**. Tap a date,
+   then open the full calendar. Amounts keep their cents ($1.50 is never "2").
+   Save as PNG.
 3. **Control (15 s).** Show where the connection is removed in ChatGPT.
    Mention that changing the MITA password also ends access, and the phrase
    "stop sharing my usage statistics".
@@ -129,7 +132,7 @@ dates it proposes. Some are before today, so it asks once whether those
 purchases were made. Answer that they were, and record them. MITA never moves
 their money onto the days ahead by itself.
 
-Not shown, because 2.13.2 does not claim it: bank balances, payments, local
+Not shown, because 2.14.0 does not claim it: bank balances, payments, local
 prices, and any personalized daily amount.
 
 Upload the video unlisted (no sign-in needed to watch). Put its URL in

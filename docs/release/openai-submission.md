@@ -51,7 +51,7 @@ DEVELOPER_NAME="<the verified name>" CATEGORY=Finance \
 DEMO_RECORDING_URL=<the video> python scripts/mcp/build_plugin.py --release
 ```
 
-It writes `dist/plugin/mita-finance-2.13.2.zip`: 7 files, about 18 KB. It
+It writes `dist/plugin/mita-finance-2.14.0.zip`: 7 files, about 18 KB. It
 refuses to build when a value is missing, a placeholder or a test address is
 left, a text is too long, or a tool, a case or an icon does not fit OpenAI's
 rules. On 2026-12-23 a trial package with the addresses above was built and

@@ -60,15 +60,24 @@ from app.mcp.config import McpSettings
 # deadline and "View all", or the picked date's day — v8 put one full list
 # above the grid and another below it, so on a phone the dates began under
 # the fold. The same version 3 payload and the same figures.
-CALENDAR_URI = "ui://mita/financial-calendar-v9.html"
+# v10 (2.14, design review 2026-12-25): what a person can spend, on what and what
+# comes next stand above the dates; one amount per budget (what is really left
+# of it, with the sum behind a tap) instead of two that differed by cents; an
+# empty week takes one line instead of a row of empty boxes; a purchase paid on
+# another date is shown on both, as planned and as paid. The same version 3
+# payload with more fields (highlights, ahead, available); a result kept in an
+# old conversation has none of them and is still drawn.
+CALENDAR_URI = "ui://mita/financial-calendar-v10.html"
 # URIs an earlier MITA served (v5 from 2026-11-16, v7 from 2026-12-10, v8 from
-# 2026-12-21 on staging) and a host may still hold in a tool definition it has
-# not refreshed: they serve the CURRENT component, which reads the same version
-# 3 payload every tool call returns now. OpenAI (Remote MCP server review
-# requirements, "Other changes"): keep each published UI resource URI working
-# while an updated tool definition is not yet live — a host keeps the old one
-# until its checks pass. Owner brief 2026-12-19, §4 ("stale cache").
+# 2026-12-21, v9 from 2026-12-22 on staging) and a host may still hold in a
+# tool definition it has not refreshed: they serve the CURRENT component, which
+# reads the same version 3 payload every tool call returns now. OpenAI (Remote
+# MCP server review requirements, "Other changes"): keep each published UI
+# resource URI working while an updated tool definition is not yet live — a
+# host keeps the old one until its checks pass. Design review 2026-12-19, §4
+# ("stale cache").
 LEGACY_CALENDAR_URIS = (
+    "ui://mita/financial-calendar-v9.html",
     "ui://mita/financial-calendar-v8.html",
     "ui://mita/financial-calendar-v7.html",
     "ui://mita/financial-calendar-v5.html",
@@ -81,19 +90,21 @@ DISPLAY_MODES = ("inline", "fullscreen")
 CALENDAR_DESCRIPTION = (
     "MITA's financial calendar for one month of the signed-in user's own account is "
     "on screen: the money left to spend this month (after bills not paid yet and "
-    "savings; never a bank balance), what is spent, held for bills and saved, any "
-    "money that is short and bills overdue or due today, then the whole month with "
-    "a mark on each date for what it holds — spending recorded, a saved bill, a "
-    "planned or suggested purchase, the first day of a period — and a legend. "
-    "Under the month: two of MITA's suggestions with what is left in each and the "
-    "date it has to last until (a share of one monthly budget in time, never a "
-    "daily amount), with all of them behind View all; or, when the user picks a "
-    "date, that date's recorded spending, bills, planned purchases and periods. "
+    "savings; a budget figure, never a bank balance), what is spent, what is kept "
+    "apart for bills and savings, any money that is short and bills overdue or due "
+    "today. Under it MITA suggests: the budgets worth a look now, each with one "
+    "amount that can still be spent on it and until when, and why; said once, what "
+    "other spending took from them; and at most one question. Then what is coming "
+    "up (bills, planned purchases, paydays the user named) and the dates, each "
+    "with a mark for what it holds. A picked date shows its recorded spending, its "
+    "bills and what was planned for it, also when that was paid on another date. "
+    "The full calendar adds every budget's limit, spending and rest, budgets "
+    "divided in time, the month's bills and the plan beside the stated income. "
     "Suggestions are never purchases or limits. The daily average (an arithmetic "
     "average of what is left, never a recommendation) is off unless the user turns "
-    "it on. The user can pick a date, open the full calendar, filter by category, "
-    "change month and save an image. Do not repeat every figure; answer the user's "
-    "questions with MITA's tools."
+    "it on. The user can pick a date, unfold a budget, open the full calendar, "
+    "filter by category, change month and save an image. Do not repeat every "
+    "figure; answer the user's questions with MITA's tools."
 )
 
 

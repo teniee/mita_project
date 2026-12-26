@@ -449,6 +449,12 @@ def test_skill_names_only_published_tools():
         "carried_over",  # a field of preview_monthly_budget's result
         "question",  # a field of the preview's carried_over
         "remove_lines",  # an argument of the preview and the save
+        # design review 2026-12-25 (2.14.0)
+        "available",  # a budget's one amount, in every answer that has budgets
+        "remaining",  # the plan minus the spending of a budget, not the above
+        "used_elsewhere_say",  # why the budgets have less, once
+        "average_from_today",  # what is left ÷ the days left, today included
+        "counts_on_label",  # a field of a recorded expense
     }
     assert named and named <= set(PUBLISHED_TOOLS), named - set(PUBLISHED_TOOLS)
 

@@ -28,11 +28,14 @@ from app.mcp.queries.same_spending import payments_called, saved_payments
 from app.mcp.today_words import say_day, say_money
 from app.services.core.engine.counted_purchases import another_cost
 from app.services.core.engine.spending_schedule import (
+    DATES,
     KIND_NOT_APPLICABLE,
     KIND_PLANNED,
+    MONTHLY,
     SpendingPattern,
     describe,
     purchase_dates,
+    say_dates,
 )
 from app.services.core.engine.user_budget_lines import is_user_line
 from app.services.obligation_lines import is_bill_key
@@ -46,6 +49,10 @@ NO_PURCHASE_THIS_MONTH = "no_purchase_this_month"
 CATEGORY_NAMES = frozenset(name.casefold() for name in EXPENSE_LABELS.values())
 
 THEN_AMOUNT = " Then preview the month with the answer (budget_lines)."
+THEN_ONCE = (
+    " Then preview the month with the answer (budget_lines: the amount, and "
+    "only_this_month true when it is for this month alone)."
+)
 THEN_WHICH = (
     " Then preview the month with the answer in budget_lines: amount_is purchases, "
     "or their amount with amount_is monthly_limit."
@@ -85,6 +92,9 @@ class DescribedLine:
             )
         planned = self.pattern.kind == KIND_PLANNED
         said = f"{name} ({describe(self.pattern)})" if planned else name
+        total = self.proposed_amount
+        if is_user_line(self.line) and self.pattern.frequency in (MONTHLY, DATES):
+            return self._question_about_a_day(name, month, total, currency)
         if not is_user_line(self.line):
             one = (
                 "the purchase"
@@ -105,7 +115,6 @@ class DescribedLine:
                 + ")."
             )
         lead = f"{said} is not budgeted: a line of the user's own needs its amount. "
-        total = self.proposed_amount
         if total is None:
             ask = "Ask once: about how much a month?"
         else:
@@ -125,6 +134,24 @@ class DescribedLine:
                 return f"{lead}{ask}{THEN_WHICH}{self._payment_hint()}"
             ask += f"is {total} right?"
         return f"{lead}{ask}{THEN_AMOUNT}{self._payment_hint()}"
+
+    def _question_about_a_day(
+        self, name: str, month: str, total: Optional[Decimal], currency: str
+    ) -> str:
+        """A line of the user's own on a day of the month is one occasion
+        ("money for a colleague on the 28th") or every month's: only they know,
+        and MITA never calls it monthly by itself."""
+        days = purchase_dates(self.pattern, self.month.year, self.month.month)
+        lead = f"{name} (on {say_dates(days)}) is not budgeted: "
+        ask = (
+            "MITA does not know the amount. Ask once: how much is it, and is it "
+            if total is None
+            else f"it comes to {say_money(total, currency)} in {month}. Ask once: is it "
+        )
+        return (
+            f"{lead}{ask}for {month} only or for every month?"
+            f"{THEN_ONCE}{self._payment_hint()}"
+        )
 
     def _payment_hint(self) -> str:
         if label(self.line).casefold() not in CATEGORY_NAMES:

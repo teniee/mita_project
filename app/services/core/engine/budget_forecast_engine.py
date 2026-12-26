@@ -27,7 +27,7 @@ from __future__ import annotations
 
 import logging
 from calendar import monthrange
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import date
 from decimal import ROUND_HALF_UP, Decimal
 from typing import Dict, List, Mapping, Optional
@@ -185,6 +185,7 @@ class ForecastResult:
     goals: List[GoalForecast]
     # what the month's bills still need: per bill max(0, expected - recorded)
     commitments_reserved: Decimal = _ZERO
+    held_by_bill: Mapping[str, Decimal] = field(default_factory=dict)
     # remaining_budget - not_covered - savings_set_aside - commitments_reserved:
     # what is left to spend — on a month's last day, what is left today (ME-2)
     left_to_spend: Decimal = _ZERO
@@ -195,6 +196,26 @@ class ForecastResult:
     # what the month asks for beyond the income, with the payments as they are
     # now; None when it fits (``income_fit.shortfall_of``)
     income_shortfall: Optional[IncomeShortfall] = None
+    # the days still to live on, today included: days_remaining + 1 in the
+    # current month (1 on its last day), all of a month ahead, 0 once it ended
+    days_left: int = 0
+
+    @property
+    def average_from_today(self) -> Optional[Decimal]:
+        """``left_to_spend`` over ``days_left``: what is left, spread evenly
+        over today and every day after it. None on the month's last day and
+        later, as ``safe_daily_limit`` (ME-2), and when the month is short:
+        nobody spends "-3.75 a day", there is nothing to spread.
+
+        ``safe_daily_limit`` divides the same money by the days AFTER today:
+        how much each of them may cost if nothing more is spent today. The two
+        use distinct labels. For example, 165.20 gives 23.60 per day over
+        seven days including today and 27.53 over the six days after it."""
+        if not self.days_left or self.safe_daily_limit is None:
+            return None
+        if self.left_to_spend < _ZERO:
+            return None
+        return _q(self.left_to_spend / Decimal(self.days_left))
 
     def to_dict(self) -> Dict:
         return {
@@ -329,6 +350,64 @@ def _compute_goal_forecast(goal: GoalData, today: date) -> GoalForecast:
     )
 
 
+def category_forecast(
+    category: str,
+    planned: Decimal,
+    spent: Decimal,
+    days_elapsed: int,
+    days: int,
+    rest: Optional[Decimal] = None,
+) -> CategoryForecast:
+    """One category's pace over the ``days`` its plan covers, ``days_elapsed``
+    of them begun (today counts): a whole month here; the plan's own days for
+    a plan begun mid-month (``app.mcp.queries.plan.line_paces``). ``rest``:
+    what can still be spent on it, when that is not ``planned - spent``."""
+    days_d = Decimal(str(days))
+    # Use max(1, days_elapsed) to avoid ZeroDivisionError; when days_elapsed==0
+    # total_spent will also be 0, so pace stays 0 regardless.
+    days_elapsed_d = Decimal(str(max(1, days_elapsed)))
+
+    # Average spend per elapsed calendar day
+    daily_pace = _q(spent / days_elapsed_d) if days_elapsed > 0 else _ZERO
+
+    # How much was planned per day?
+    planned_per_day = (
+        _q(planned / days_d) if days_d > _ZERO and planned > _ZERO else _ZERO
+    )
+
+    # Overspend ratio: pace vs planned rate
+    if planned_per_day > _ZERO:
+        overspend_ratio = _q(daily_pace / planned_per_day)
+    elif daily_pace > _ZERO:
+        # spending in a category with $0 planned → effectively infinite ratio;
+        # cap at 9.99 to keep JSON sane.
+        overspend_ratio = Decimal("9.99")
+    else:
+        overspend_ratio = _ZERO
+
+    # Days until budget is exhausted at current pace
+    remaining = planned - spent if rest is None else rest
+    days_until_exhausted: Optional[int]
+    if remaining <= _ZERO:
+        days_until_exhausted = 0  # already exhausted
+    elif daily_pace > _ZERO:
+        days_until_exhausted = int(
+            (remaining / daily_pace).to_integral_value(rounding=ROUND_HALF_UP)
+        )
+    else:
+        days_until_exhausted = None  # no spending → not exhaustible
+
+    return CategoryForecast(
+        category=category,
+        monthly_planned=planned,
+        monthly_spent=spent,
+        daily_pace=daily_pace,
+        planned_per_day=planned_per_day,
+        overspend_ratio=overspend_ratio,
+        days_until_exhausted=days_until_exhausted,
+    )
+
+
 def _compute_category_forecasts(
     daily_plans: List[DailyPlanData],
     days_in_month: int,
@@ -349,61 +428,16 @@ def _compute_category_forecasts(
         planned_by_cat[cat] = planned_by_cat.get(cat, _ZERO) + p.planned_amount
         spent_by_cat[cat] = spent_by_cat.get(cat, _ZERO) + p.spent_amount
 
-    days_in_month_d = Decimal(str(days_in_month))
-    # Use max(1, days_elapsed) to avoid ZeroDivisionError; when days_elapsed==0
-    # total_spent will also be 0, so pace stays 0 regardless.
-    days_elapsed_d = Decimal(str(max(1, days_elapsed)))
-
-    forecasts: List[CategoryForecast] = []
-
-    for cat, monthly_planned in planned_by_cat.items():
-        monthly_spent = spent_by_cat.get(cat, _ZERO)
-
-        # Average spend per elapsed calendar day
-        daily_pace = _q(monthly_spent / days_elapsed_d) if days_elapsed > 0 else _ZERO
-
-        # How much was planned per day?
-        planned_per_day = (
-            _q(monthly_planned / days_in_month_d)
-            if days_in_month_d > _ZERO and monthly_planned > _ZERO
-            else _ZERO
+    return [
+        category_forecast(
+            cat,
+            monthly_planned,
+            spent_by_cat.get(cat, _ZERO),
+            days_elapsed,
+            days_in_month,
         )
-
-        # Overspend ratio: pace vs planned rate
-        if planned_per_day > _ZERO:
-            overspend_ratio = _q(daily_pace / planned_per_day)
-        elif daily_pace > _ZERO:
-            # spending in a category with $0 planned → effectively infinite ratio;
-            # cap at 9.99 to keep JSON sane.
-            overspend_ratio = Decimal("9.99")
-        else:
-            overspend_ratio = _ZERO
-
-        # Days until budget is exhausted at current pace
-        remaining_cat = monthly_planned - monthly_spent
-        days_until_exhausted: Optional[int]
-        if remaining_cat <= _ZERO:
-            days_until_exhausted = 0  # already exhausted
-        elif daily_pace > _ZERO:
-            days_until_exhausted = int(
-                (remaining_cat / daily_pace).to_integral_value(rounding=ROUND_HALF_UP)
-            )
-        else:
-            days_until_exhausted = None  # no spending → not exhaustible
-
-        forecasts.append(
-            CategoryForecast(
-                category=cat,
-                monthly_planned=monthly_planned,
-                monthly_spent=monthly_spent,
-                daily_pace=daily_pace,
-                planned_per_day=planned_per_day,
-                overspend_ratio=overspend_ratio,
-                days_until_exhausted=days_until_exhausted,
-            )
-        )
-
-    return forecasts
+        for cat, monthly_planned in planned_by_cat.items()
+    ]
 
 
 def _still_set_aside(daily_plans: List[DailyPlanData]) -> Decimal:
@@ -584,15 +618,16 @@ def compute_forecast(
     if today < month_start:
         # Querying a future month — no spending data exists yet
         days_elapsed = 0
-        days_remaining = days_in_month
+        days_remaining = days_left = days_in_month
     elif today > month_end:
         # Past month — fully elapsed, no future days
         days_elapsed = days_in_month
-        days_remaining = 0
+        days_remaining = days_left = 0
     else:
         # Current month
         days_elapsed = today.day
         days_remaining = days_in_month - today.day
+        days_left = days_remaining + 1
 
     # ── Goal forecasts (computed even when no plan data) ─────────────────────
     goal_forecasts = [_compute_goal_forecast(g, today) for g in goals]
@@ -608,6 +643,7 @@ def compute_forecast(
             days_in_month=days_in_month,
             days_elapsed=days_elapsed,
             days_remaining=days_remaining,
+            days_left=days_left,
             total_planned=_ZERO,
             total_spent=_ZERO,
             remaining_budget=_ZERO,
@@ -630,9 +666,8 @@ def compute_forecast(
     # Savings, goal reservations and investments: in the plan, not for spending.
     savings_set_aside = _still_set_aside(daily_plans)
     # Bills planned and not recorded yet: in the plan, needed for the bills.
-    commitments_reserved = _still_reserved(
-        daily_plans, commitments or {}, commitments_paid
-    )
+    held_by_bill = held_for_bills(daily_plans, commitments or {}, commitments_paid)
+    commitments_reserved = sum(held_by_bill.values(), _ZERO)
 
     days_remaining_d = Decimal(str(days_remaining))
 
@@ -710,6 +745,7 @@ def compute_forecast(
         days_in_month=days_in_month,
         days_elapsed=days_elapsed,
         days_remaining=days_remaining,
+        days_left=days_left,
         total_planned=total_planned,
         total_spent=total_spent,
         remaining_budget=remaining_budget,
@@ -724,6 +760,7 @@ def compute_forecast(
         all_categories=all_categories_sorted,
         goals=goal_forecasts,
         commitments_reserved=commitments_reserved,
+        held_by_bill=held_by_bill,
         not_covered=not_covered,
         income_shortfall=income_shortfall,
     )

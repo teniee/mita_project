@@ -207,7 +207,8 @@ once, as a convenience.
   `categories_at_risk`): `pace_per_day` (spent ÷ days elapsed) against
   `planned_per_day` (the recommended pace), `pace_status` (not_started /
   on_pace / faster_than_pace at ≥ 1.2× — within the limit but running out
-  early / over_limit), `days_until_exhausted`, and the revised safe pace
+  early / over_limit; null in a plan's first two days since 2.14.0, when one
+  purchase says nothing yet), `days_until_exhausted`, and the revised safe pace
   `left_per_day` / `left_per_week`. Spending fast is not overspending; the
   monthly limit is. The summary carries `flexible_left`, `flexible_per_day`
   (+ rounded); the model's text names lines spending faster than their pace.

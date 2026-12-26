@@ -275,24 +275,30 @@ async def test_the_five_positive_cases_on_it(mcp, seed):
     summary = calendar["summary"]
     assert summary["total_planned"] == "1650.99"  # the preview saved nothing
     month = await call(m, token, "get_calendar_month")
-    periods = {
-        item["line_label"]: (item["remaining"], item["local_end"][8:])
-        for item in month["windows"]["items"]
-        if item["active_today"]
-    }
-    assert {label: end for label, (_, end) in periods.items()} == {
-        "Dining out": "31",
-        "Clothing": "31",
-        "Entertainment": "31",
-        "Gas": "20",
-    }
+    # the first screen, budget by budget, in the order it is read
+    rows = [(h["category_label"], h["when"]) for h in month["highlights"]]
+    assert rows == [
+        ("Gas", "through Jan 20"),
+        ("Groceries", "Wed, Jan 27"),
+        ("Dining out", "left"),
+        ("Clothing", "left"),
+        ("Entertainment", "left"),
+    ]
     purchases = [
         (day["date"][8:], item["category_label"], item["amount"])
         for day in month["suggestions"]["days"]
         for item in day["items"]
     ]
     # today's groceries are bought (case 1), so what is left is for the 27th
-    assert [(day, label) for day, label, _ in purchases] == [("27", "Groceries")]
+    # at the price they planned, never the whole rest on one Wednesday
+    assert purchases == [("27", "Groceries", "100.00")]
+    groceries = next(c for c in month["categories"] if c["category"] == "my:Groceries")
+    [dated] = [
+        line
+        for line in month["suggestions"]["lines"]
+        if line["category"] == "my:Groceries"
+    ]
+    assert dated["held_reason"] == "not_used"
     bills = {bill["name"]: bill for bill in month["bills"]}
     assert {name: bill["date"][8:] for name, bill in bills.items()} == {
         "Car insurance": "18",
@@ -303,18 +309,19 @@ async def test_the_five_positive_cases_on_it(mcp, seed):
     on_page(
         "3",
         summary["left_to_spend"],
-        summary["total_spent"],
+        summary["everyday_spent"],
+        summary["everyday_planned"],
+        month["ahead"]["spent_today"],
         summary["commitments_reserved"],
         summary["savings_set_aside"],
-        *(amount for *_, amount in purchases),
-        *(
-            periods[label][0]
-            for label in ("Dining out", "Clothing", "Entertainment", "Gas")
-        ),
-        bills["Car insurance"]["amount"],
+        *(h["amount"] for h in month["highlights"]),
+        groceries["available"],
+        dated["held"],
         bills["Car loan"]["amount"],
         bills["StreamFlix"]["amount"],
+        bills["Car insurance"]["amount"],
     )
+    assert f"{summary['days_left']} days left" in shown["3"]
 
     # 4. How have my grocery expenses changed over the last six months?
     history = await call(
@@ -410,14 +417,14 @@ def test_every_page_plays_the_packages_cases(kind):
 
 
 def test_the_calendar_case_names_what_the_calendar_shows():
-    """Case 3 described calendar v8 after v9 was released. Every control or
-    title it quotes stands in the released component."""
+    """Case 3 once described the calendar of the version before. Every control
+    or title it quotes stands in the released component."""
     [case] = [
         c
         for c in package_cases("positive")
         if c["tools_triggered"] == "show_financial_calendar"
     ]
     quoted = re.findall(r'"([^"]+)"', case["expected_behavior"])
-    assert {"Left to spend this month", "Open calendar", "Save as PNG"} <= set(quoted)
+    assert {"MITA suggests", "Coming up", "Open calendar", "Save as PNG"} <= set(quoted)
     for words in quoted:
         assert words in CALENDAR, words

@@ -558,9 +558,9 @@ def test_fuel_is_never_a_daily_purchase():
         ("2026-12-19", "50.00"),
         ("2026-12-26", "50.00"),
     ]
-    # €40 spent on the 5th: 10.00 stays on that past date in the plan, so the
-    # 160.00 left follows the plan's 50 / 50 / 50 ahead in proportion, to the
-    # cent: 53.34 + 53.33 + 53.33.
+    # €40 spent on the 5th: each Saturday ahead keeps the 50.00 it was planned
+    # at, and the 10.00 the 5th did not use is the line's money with no date
+    # (until 2.13.2 it made them 53.34 + 53.33 + 53.33).
     under = plan_of(
         rhythm.LineInput(
             "transport gas",
@@ -573,10 +573,12 @@ def test_fuel_is_never_a_daily_purchase():
         today=date(2026, 12, 7),
     )
     assert shown(under) == [
-        ("2026-12-12", "53.34"),
-        ("2026-12-19", "53.33"),
-        ("2026-12-26", "53.33"),
+        ("2026-12-12", "50.00"),
+        ("2026-12-19", "50.00"),
+        ("2026-12-26", "50.00"),
     ]
+    assert (under.held, under.held_reason) == (D("10.00"), "not_used")
+    assert under.not_used == D("10.00")
 
 
 def test_clothing_and_reserves_are_held_never_dated():

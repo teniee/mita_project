@@ -87,6 +87,21 @@ def lines_a_word_covers(name: str) -> FrozenSet[str]:
     )
 
 
+def of_another_name(line: str, codes: Sequence[str]) -> Tuple[str, ...]:
+    """Which of MITA's lines that the user's own ``line`` takes the place of
+    its name does not say. "Fuel" says it for Fuel, and "Food" for groceries;
+    "Art fair" does not for Entertainment, so MITA does: an evening at a museum
+    came out of the Art fair budget without a word (synthetic example)."""
+    name = label(line)
+    said = {mita_line_called(name), *lines_a_word_covers(name)}
+    return tuple(code for code in codes if code not in said)
+
+
+def takes_words(line: str, codes: Sequence[str]) -> str:
+    """ "Art fair (Entertainment)"."""
+    return f"{label(line)} ({', '.join(PLAN_LABELS[code] for code in codes)})"
+
+
 def joined_by_name(
     lines: Collection[str], replaces: Mapping[str, Sequence[str]]
 ) -> Dict[str, str]:

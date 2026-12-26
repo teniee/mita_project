@@ -53,7 +53,7 @@ from 13, no mobile app.
 
 | | Step | Waits for |
 |---|---|---|
-| 1 | The owner's check of 2.13.2 on staging, in the real ChatGPT. **Begun, not finished:** the tools are refreshed, the calendar was looked at and there are remarks | The remarks, then what they need |
+| 1 | Calendar acceptance on staging, in the real ChatGPT. 2.13.2 was looked at and is **not accepted**; the remarks are answered by 2.14.0 | Verify CI and the staging SHA, refresh the connection, then review in ChatGPT |
 | 2 | The lawyer reads the policy, the terms, the support page and the page for a new account | Nothing. Ready now |
 | 3 | The website goes live | 2, the open points of its list, the owner's yes |
 | 4 | The page for a new account: the change goes into the release, CI, staging, the owner looks | 2 and 3: it links to the website |
@@ -89,7 +89,7 @@ Environments → PR environments stays off.
 - [ ] **1. The commit.** CI is green on it, staging runs it
       (`build_fingerprint.py`: MATCH), and the owner has accepted it. It gets a
       tag, so that it never disappears from GitHub:
-      `git tag mita-2.13.2 <commit> && git push origin mita-2.13.2`. **Never a name
+      `git tag mita-2.14.0 <commit> && git push origin mita-2.14.0`. **Never a name
       that begins with `v`:** that starts an old workflow which builds the app's
       server.
       **STOP** if the page for a new account is not the one the lawyer approved.
