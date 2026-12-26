@@ -48,9 +48,6 @@ and check 2.14.0 in a new ChatGPT conversation. Before public launch, review
 the plan for forecasting, expense mapping, and actual balances and income.
 These three changes are outside the calendar update.
 
-
-## What 2.14.0 corrects
-
 ## What 2.14.0 corrects
 
 Synthetic examples of issues observed in 2.13.2

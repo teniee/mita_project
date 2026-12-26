@@ -455,6 +455,14 @@ details.held summary::marker{color:var(--color-text-secondary)}
   .board[data-columns="3"]{grid-template-columns:360px minmax(0,1fr) 320px}
 }
 @media (max-width:559px){
+  /* The chat column is narrower than the phone. Leave room for wider system
+     fonts without clipping labels or reducing the 44px budget/action targets. */
+  .inline .title{font-size:19px}
+  .inline .today-pill{gap:6px;padding-inline:9px}
+  .inline .sect{margin-top:8px;padding-top:8px}
+  .inline .srow{min-height:44px;padding-block:5px}
+  .inline .actions{margin-top:8px;padding-top:8px}
+  .inline .actions .btn{font-size:14px;gap:6px;padding-inline:7px}
   .app[data-mode=fullscreen]{padding-left:12px;padding-right:12px}
   .card{padding:13px 14px}
   .fhead .title{font-size:22px}
