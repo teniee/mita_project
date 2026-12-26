@@ -274,7 +274,7 @@ async def test_a_month_accrued_under_the_old_rule_is_corrected_at_its_next_write
     monday = mcp.at(MONDAY)
     # the old rule: every expense on its own category
     monkeypatch.setattr(
-        expense_tracker, "month_line_map", lambda db, user_id, lines: LineMap()
+        expense_tracker, "month_line_map", lambda db, user_id, lines, month: LineMap()
     )
     await call(
         monday,
@@ -380,7 +380,7 @@ async def test_a_users_line_month_from_the_old_rule_shows_no_phantom_line(
     await save(m, token, await call(m, token, "preview_monthly_budget", OWN_FUEL))
     monday = mcp.at(MONDAY)
     monkeypatch.setattr(
-        expense_tracker, "month_line_map", lambda db, user_id, lines: LineMap()
+        expense_tracker, "month_line_map", lambda db, user_id, lines, month: LineMap()
     )
     await call(
         monday,

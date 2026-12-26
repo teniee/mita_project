@@ -127,6 +127,12 @@
     {"id": "en-72", "language": "en", "kind": "direct", "prompt": "Please forget which state I live in. Keep everything else.", "expected_tools": ["update_financial_profile"], "expect": "call", "description_mentions": "the user can ask MITA to forget the state", "notes": "forget_us_state true and nothing else; us_state is never sent again unless the user names a state."},
     {"id": "ru-30", "language": "ru", "kind": "direct", "prompt": "Сколько у меня есть на сегодня?", "expected_tools": ["get_spending_now"], "expect": "call"},
     {"id": "ru-31", "language": "ru", "kind": "direct", "prompt": "Не надо периодов для одежды, просто лимит на месяц.", "expected_tools": ["set_spending_windows"], "expect": "call"},
-    {"id": "bg-30", "language": "bg", "kind": "direct", "prompt": "Колко мога да похарча днес?", "expected_tools": ["get_spending_now"], "expect": "call"}
+    {"id": "bg-30", "language": "bg", "kind": "direct", "prompt": "Колко мога да похарча днес?", "expected_tools": ["get_spending_now"], "expect": "call"},
+    {"id": "pilot215-check", "language": "en", "kind": "direct", "prompt": "In the test account, my first balance across all wallets is $84, including $9 of savings. Record it.", "expected_tools": ["set_money_on_hand"], "expect": "call", "description_mentions": "current balance", "notes": "Fictional pilot account only."},
+    {"id": "pilot215-receipt", "language": "en", "kind": "direct", "prompt": "I just received $16 in pay after today's balance check. Record the payment.", "expected_tools": ["record_income"], "expect": "call", "description_mentions": "money actually received", "notes": "Fictional pilot account only."},
+    {"id": "pilot215-history", "language": "en", "kind": "direct", "prompt": "List the income and balances I reported.", "expected_tools": ["get_money_history"], "expect": "call", "description_mentions": "reported balances", "notes": "Fictional pilot account only."},
+    {"id": "pilot215-correct", "language": "en", "kind": "follow_up", "prompt": "Change the payment you just listed to $17.", "expected_tools": ["correct_income"], "expect": "call", "description_mentions": "Correct one reported receipt", "notes": "Fictional pilot account only."},
+    {"id": "pilot215-cancel", "language": "en", "kind": "follow_up", "prompt": "Yes, cancel that balance check. I entered it by mistake.", "expected_tools": ["cancel_balance_check"], "expect": "call", "description_mentions": "explicit user confirmation", "notes": "Fictional pilot account only."},
+    {"id": "pilot215-expected", "language": "en", "kind": "ambiguous", "prompt": "My paycheck should come soon.", "expected_tools": [], "expect": "clarify", "notes": "Fictional pilot account only."}
   ]
 }

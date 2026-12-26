@@ -276,7 +276,10 @@ async def test_list_transactions_fields_order_and_totals(m, ledger_user):
             "category",
             "category_label",
             "merchant",
+            "one_off",
+            "included_in_balance",
         }
+        assert item["one_off"] is None and item["included_in_balance"] is None
         assert item["ref"].startswith("tx_")  # opaque: no database id visible
     assert len({item["ref"] for item in data["transactions"]}) == 5
     assert data["next_cursor"] is None and data["timezone"]
