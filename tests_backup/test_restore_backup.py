@@ -52,7 +52,7 @@ def test_a_drill(job, tool, keyfile):
     assert job.run() == 0
     status, said = tool("drill", "--key", keyfile)
     assert status == 0, said
-    assert "schema 0047, 51 tables" in said and "120 accounts" in said
+    assert "schema 0050, 55 tables" in said and "120 accounts" in said
     assert "The same numbers as on the day it was made and tested." in said
 
 

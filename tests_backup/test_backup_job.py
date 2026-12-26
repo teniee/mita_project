@@ -60,7 +60,7 @@ def test_a_good_day(job):
     assert f"keys that end in {job.env['BACKUP_PUBLIC_KEYS'][-6:]}\n" in job.log
     job.nothing_private()
     facts = job.store.facts(copy.name)
-    assert (facts["schema"], facts["accounts"]) == ("0047", 120)
+    assert (facts["schema"], facts["accounts"]) == ("0050", 120)
     assert facts["bytes"] == copy.size and facts["rows"] > 8000
 
 

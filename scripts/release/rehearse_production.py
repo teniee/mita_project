@@ -5,8 +5,8 @@ Fictional people, a local PostgreSQL, the three real builds started with
 ``bash start.sh`` as Railway starts them:
 
 * LIVE      what production runs today; its schema is 0036
-* RECOVERY  the same code with the release's migrations, so it starts on 0047
-            (branch claude/recovery-schema-0047)
+* RECOVERY  the pinned 0047 recovery code with 0048 through 0050 overlaid
+            in a private rehearsal copy. The pinned checkout is unchanged.
 * RELEASE   this checkout
 
     PGHOST=localhost PGUSER=... REDIS_URL=redis://localhost:6379/9 \\
@@ -29,6 +29,7 @@ import json
 import os
 import re
 import secrets
+import shutil
 import signal
 import subprocess
 import sys
@@ -51,7 +52,7 @@ from e2e_v2 import Session, connect  # noqa: E402
 
 PREFIX = "mita_rehearsal_"
 PASSWORD = "Fictional!Person#2026"
-OLD, NEW = "0036", "0047"
+OLD, NEW = "0036", "0050"
 TODAY = date.today()
 MONTH = f"{TODAY.year}/{TODAY.month}"
 RESULTS: list = []
@@ -572,12 +573,12 @@ def migration_fails(server, live, restored, old, recovery, release, token, folde
     fact(f"it gave up {seconds:.0f} s after its start, with lock_timeout = 5 s")
     nothing_happened("blocked")
 
-    server.sql(live, "CREATE TABLE mcp_window_decisions (note text)")
+    server.sql(live, "CREATE TABLE mcp_money_requests (note text)")
     up = release.start(server.url(live))
-    server.sql(live, "DROP TABLE mcp_window_decisions")
+    server.sql(live, "DROP TABLE mcp_money_requests")
     check("an error in the last migration: the new build gives up", not up)
     check("… and says why", release.said("already exists"), release.log)
-    nothing_happened("error in 0047")
+    nothing_happened("error in 0050")
 
     waiting = f"""SELECT count(pg_terminate_backend(pid)) FROM pg_stat_activity
         WHERE datname = '{live}' AND wait_event_type = 'Lock'"""
@@ -611,9 +612,9 @@ def schema_first(server, live, old, recovery, tokens, folder) -> None:
     started = time.time()
     up = recovery.start(server.url(live))
     seconds = time.time() - started
-    check("RECOVERY migrates 0036 to 0047 and is healthy", up, recovery.log)
+    check("RECOVERY migrates 0036 to 0050 and is healthy", up, recovery.log)
     check(
-        "… at 0047", server.one(live, "SELECT version_num FROM alembic_version") == NEW
+        "… at 0050", server.one(live, "SELECT version_num FROM alembic_version") == NEW
     )
     fact(f"start, migration and first healthy answer: {seconds:.1f} s")
     changed = changed_tables(server, before, live, folder)
@@ -635,8 +636,8 @@ def schema_first(server, live, old, recovery, tokens, folder) -> None:
 
     status, said = preflight(server, live)
     check("the check before the migration now says STOP", status == 3, said)
-    check("LIVE cannot start on 0047", not old.start(server.url(live)))
-    reason = "Can't locate revision identified by '0047'"
+    check("LIVE cannot start on 0050", not old.start(server.url(live)))
+    reason = "Can't locate revision identified by '0050'"
     check(f"… because: {reason}", old.said(reason), old.log)
 
 
@@ -645,7 +646,7 @@ def release_and_back(
 ):
     part("Step 2: the release starts without migrating anything")
     revision = server.one(live, "SELECT xmin::text FROM alembic_version")
-    check("RELEASE is healthy on 0047", release.start(server.url(live)), release.log)
+    check("RELEASE is healthy on 0050", release.start(server.url(live)), release.log)
     check(
         "… and did not migrate",
         server.one(live, "SELECT xmin::text FROM alembic_version") == revision,
@@ -698,9 +699,26 @@ def release_and_back(
         plan and plan["total_spent"] == "42.00",
         chatgpt.errors,
     )
+    # Exercise the original rollback-loss scenario on a copy from before
+    # any pilot records. With pilot data present downgrade must fail closed.
+    release.stop()
+    chatgpt.stop()
+    baseline = server.create("without_pilot", f"TEMPLATE {live}")
+    copy = server.create("downgraded", f"TEMPLATE {baseline}")
+    server.sql(
+        live,
+        """INSERT INTO mcp_balance_checkpoints
+        (id,user_id,amount,currency,zone,checked_at,day,complete,included_savings)
+        SELECT gen_random_uuid(),id,80,'USD','UTC',now(),CURRENT_DATE,true,5 FROM users LIMIT 1""",
+        """INSERT INTO mcp_income_receipts(id,user_id,amount,currency,day,kind)
+        SELECT gen_random_uuid(),user_id,20,'USD',CURRENT_DATE,'pay' FROM mcp_balance_checkpoints LIMIT 1""",
+        """INSERT INTO mcp_month_rules(user_id,month,line_key,replaces,counts)
+        SELECT user_id,date_trunc('month', CURRENT_DATE)::date,'my:Tickets','[]','[]'
+        FROM mcp_balance_checkpoints LIMIT 1""",
+    )
     left = fill_empty_tables(server, live)
     fact(
-        f"tables of 0047 without a row: {len(left)}"
+        f"tables of 0050 without a row: {len(left)}"
         + (f" ({', '.join(left)})" if left else "")
     )
 
@@ -712,14 +730,24 @@ def release_and_back(
         "the tool says the live database is not the backup", status == 1 and newer > 0
     )
     fact(f"{newer} rows in {len(lost)} tables would be lost or set back: STOP")
-    copy = (
-        server.create("downgraded", f"TEMPLATE {live}")
-        if not release.stop() and not chatgpt.stop()
-        else ""
+    protected = server.create("protected", f"TEMPLATE {live}")
+    refusal = subprocess.run(
+        ["python", "-m", "alembic", "downgrade", "0049"],
+        cwd=ROOT,
+        env={**release.environment, "DATABASE_URL": server.url(protected)},
+        capture_output=True,
+        text=True,
+    )
+    check(
+        "0050 refuses to erase recorded money",
+        refusal.returncode != 0
+        and "Keep real-money data" in refusal.stderr + refusal.stdout
+        and not changed_tables(server, live, protected, folder),
+        refusal.stderr[-300:],
     )
     env = {**release.environment, "DATABASE_URL": server.url(copy)}
     done = subprocess.run(["python", "-m", "alembic", "downgrade", OLD], cwd=ROOT, env=env, capture_output=True, text=True)  # fmt: skip
-    gone = changed_tables(server, live, copy, folder)
+    gone = changed_tables(server, baseline, copy, folder)
     rows = sum(kinds["-"] for kinds in gone.values())
     check(
         "`alembic downgrade` deletes what people did since",
@@ -900,6 +928,21 @@ def damage_is_repaired(server, live, good, release, tokens, folder) -> None:
     release.stop()
 
 
+def recovery_candidate(source: Path, folder: Path) -> Path:
+    """Rehearse the old application with just the three additive revisions."""
+    target = folder / "recovery-0050"
+    target.mkdir()
+    subprocess.run(
+        ["git", "checkout-index", "--all", "--prefix=" + str(target) + os.sep],
+        cwd=source,
+        check=True,
+    )
+    for revision in ("0048", "0049", "0050"):
+        (migration,) = (ROOT / "alembic/versions").glob(revision + "_*.py")
+        shutil.copyfile(migration, target / "alembic/versions" / migration.name)
+    return target
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     for name in ("live", "recovery", "live-bin", "recovery-bin", "release-bin"):
@@ -910,7 +953,13 @@ def main() -> int:
     server = Server(options.pg)
     folder = Path(tempfile.mkdtemp(prefix="mita-rehearsal-"))
     old = Build("LIVE", options.live, options.live_bin, 8801, folder)
-    recovery = Build("RECOVERY", options.recovery, options.recovery_bin, 8802, folder)
+    recovery = Build(
+        "RECOVERY",
+        recovery_candidate(options.recovery, folder),
+        options.recovery_bin,
+        8802,
+        folder,
+    )
     release = Build("RELEASE", ROOT, options.release_bin, 8803, folder)
     chatgpt = ChatGPT("CHATGPT", ROOT, options.release_bin, 8804, folder)
     version = server.one("postgres", "SHOW server_version")

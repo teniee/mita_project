@@ -28,6 +28,8 @@ For a paid housing bill and $900 left after reserves, $32 per day for 18 more da
 
 ### Recovery
 
+The CI recovery candidate is the pinned 0047 recovery checkout with the three new migration files copied into a disposable directory. This exercises the older API with the expanded schema. The original 0047 build cannot start on 0050. No recovery branch is published by this rehearsal. Before a production rollout, package and pin a reviewed recovery build and repeat the exercise on that exact commit.
+
 Stop the affected writes with the corresponding setting first. Keep schema 0050 and the stored events. The 2.15 reader keeps historic monthly rules even with new edits suspended. Never run a legacy writer on accounts with separate rules. If a rollback to 2.14 is necessary, first isolate affected accounts and confirm that no active budget depends on those rules. Do not drop populated tables or restore a backup over newer data to roll back a service. Check readiness, fingerprints and the synthetic scenarios again before reopening.
 
 ## Draft data disclosure for review before any real-user rollout
