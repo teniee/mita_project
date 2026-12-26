@@ -12,13 +12,15 @@ each line's kind is stamped on its rows, ``mcp_budget_lines`` records which
 of MITA's lines each user line replaces and ``spending_patterns`` keeps the
 patterns the preview asked for, in the caller's transaction. A line for this
 month only keeps its pattern in the month's plan, never as a monthly habit.
+What a line's amount is — the user's limit, or what the month's purchases cost
+— stays with the plan too, for the month after it (``counted_purchases``).
 """
 
 from __future__ import annotations
 
 import hmac
 from dataclasses import dataclass
-from datetime import datetime, timezone
+from datetime import date, datetime, timezone
 from typing import Optional
 
 from sqlalchemy.orm import Session
@@ -26,9 +28,10 @@ from sqlalchemy.orm import Session
 from app.db.models import DailyPlan, McpBudgetLine, User
 from app.mcp.crypto import DataKeys
 from app.mcp.errors import ValidationError
-from app.mcp.queries import budget_draft, budget_lines
+from app.mcp.queries import budget_draft, budget_lines, personalization
 from app.mcp.queries import plan as plan_queries
 from app.mcp.queries.periods import UserContext
+from app.services.core.engine.counted_purchases import AMOUNT_KEY, counted_mark
 from app.services.core.engine.expense_tracker import lock_user_ledger
 from app.services.core.engine.realtime_rebalancer import REALTIME_ADJUSTMENT_KEY
 from app.services.core.engine.spending_schedule import (
@@ -36,6 +39,8 @@ from app.services.core.engine.spending_schedule import (
     SCHEDULE_SINCE_KEY,
     pattern_json,
 )
+from app.services.expense_lines import freeze_rules, month_rules, snapshot_legacy_rules
+from app.services.financial_features import enabled
 from app.services.monthly_plan_service import month_bounds, replace_month_plan
 from app.services.spending_patterns import forget_pattern, save_pattern, stored_patterns
 
@@ -90,6 +95,21 @@ def save(
     """Write the draft as the month's base plan, with the spending patterns
     the preview asked for. Does not commit."""
     now = now or datetime.now(timezone.utc)
+    if draft.moves and not draft.request.apply_existing:
+        raise ValidationError(
+            "Existing purchases would move. Confirm those changes and preview with apply_existing=true before saving."
+        )
+    first = date(draft.year, draft.month, 1)
+    active = enabled("MONTH_RULES", ctx)
+    if active:
+        snapshot_legacy_rules(db, ctx.user_id)
+    frozen = month_rules(db, ctx.user_id, first)
+    if not active and any(takes is not None for _, takes in frozen.values()):
+        raise ValidationError(
+            "This month uses separate rules. Editing the plan is paused until those rules are enabled again."
+        )
+    for key in draft.request.remove:
+        _take_out(db, ctx, key, now)
     view = plan_queries.month_plan(db, ctx, draft.year, draft.month)
     current = view.base
     stored = budget_lines.stored_lines(db, ctx) if draft.user_lines else {}
@@ -103,8 +123,19 @@ def save(
     if (
         current == draft.calendar_entries()
         and lines_saved
+        and (
+            not active
+            or all(
+                frozen.get(k) == (draft.replaces.get(k, ()), draft.counts.get(k))
+                for k in draft.user_lines
+            )
+        )
         and patterns_saved
         and view.kinds == draft.line_kinds
+        and all(
+            view.amounts.get(line) == own.mark
+            for line, own in draft.own_amounts.items()
+        )
         and dict(view.once) == draft.once
         and not any(line in saved_patterns for line in draft.once)
     ):
@@ -116,9 +147,22 @@ def save(
         replaces = list(draft.replaces.get(key, ()))
         row = db.get(McpBudgetLine, (ctx.user_id, key))
         if row is None:
-            db.add(McpBudgetLine(user_id=ctx.user_id, line_key=key, replaces=replaces))
+            db.add(
+                McpBudgetLine(
+                    user_id=ctx.user_id,
+                    line_key=key,
+                    replaces=replaces,
+                    created_at=now,
+                    updated_at=now,
+                )
+            )
         elif list(row.replaces or []) != replaces:
             row.replaces = replaces
+            row.updated_at = now
+    if active:
+        freeze_rules(
+            db, ctx.user_id, first, draft.user_lines, draft.replaces, draft.counts
+        )
     db.flush()
     replace_month_plan(
         db,
@@ -148,6 +192,17 @@ def save(
     )
 
 
+def _take_out(db: Session, ctx: UserContext, key: str, now: datetime) -> None:
+    """The user took one of their own lines out. Its row says when, so what
+    they said of it earlier is not asked about again (``queries/described``);
+    a line that was only described, never given an amount, is forgotten."""
+    row = db.get(McpBudgetLine, (ctx.user_id, key))
+    if row is None:
+        forget_pattern(db, ctx.user_id, key)
+    else:
+        row.updated_at = now
+
+
 def _line_metadata(draft: budget_draft.BudgetDraft):
     """What the plan's rows keep of a line beyond its kind."""
     stamps = {
@@ -156,6 +211,19 @@ def _line_metadata(draft: budget_draft.BudgetDraft):
     }
     for line, pattern in draft.once.items():
         stamps.setdefault(line, {})[ONLY_THIS_MONTH_KEY] = pattern_json(pattern)
+    marks = {line: own.mark for line, own in draft.own_amounts.items()}
+    if draft.evidence is not None:
+        # a line of MITA's own with a price and days: fitted to the money
+        # left, the plan has what MITA put there
+        marks.update(
+            (line, counted_mark(draft.allocation.allocations[line]))
+            for line, evidence in draft.evidence.lines.items()
+            if evidence.basis == personalization.BASIS_PATTERN
+            and line in draft.allocation.discretionary
+        )
+    for line, mark in marks.items():
+        if mark is not None:
+            stamps.setdefault(line, {})[AMOUNT_KEY] = mark.json()
     return stamps
 
 

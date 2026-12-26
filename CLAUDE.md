@@ -1,18 +1,21 @@
 # Mita Finance — Project Guide for Claude
 
 ## What is this project
-Landing page + waitlist for **Mita Finance** — a daily budget redistribution app (iOS + Android, coming soon).
-The site is a **single-file** `index.html` — no framework, no build step, pure HTML/CSS/JS.
+The product: MITA in ChatGPT (`app/mcp/`), the server of the mobile app (`app/`) and
+the mobile app itself (`mobile_app/`), both paused. **Only MITA in ChatGPT is
+launched** (the owner, 2026-12-24). Where everything is: `docs/release/README.md`.
 
-## Live site
-https://mitafinance.com
+## The website is on another branch
+https://mitafinance.com is made on `website-launch-pages`, with a `CLAUDE.md` of its
+own, and is not published yet. `index.html` in this folder is the landing page of
+March 2026. Nothing publishes it, and nobody works on it.
 
-## Key file
-`F:/adata/MITA FINANCE/index.html` — the only file you edit for the website.
-
-## Backend API
-`https://mita-production-production.up.railway.app`
-- `POST /api/waitlist/join` — join waitlist, returns `{ effective_position, total_signups, referral_link, ref_code }`
+**There is no waitlist any more** (the owner, 2026-12-24, for good): no form, no
+invitations, no places in a queue, on no page. Never build on `app/api/waitlist/` or
+repair it; it goes when the app's server is worked on again, and that server stays off
+until then, because the route is open to everybody. The addresses it once collected were
+deleted from the app's old database on 2026-12-25; a copy made before that goes away on
+2027-01-11. Restoring that copy would bring them back.
 
 ## Brand guidelines
 All brand files are in `F:/adata/MITA FINANCE/brand/` (26 PNG files).
@@ -52,51 +55,11 @@ All brand files are in `F:/adata/MITA FINANCE/brand/` (26 PNG files).
 > never a redraw. Inventory: `docs/brand/AUTH-UI-DESIGN.md`.
 
 ### Background
-The site is **LIGHT** — warm cream `#FFF8F0`. NOT dark. Glass cards use white `rgba(255,255,255,0.72)` with navy borders.
+**LIGHT:** warm cream. NOT dark. Glass cards use white `rgba(255,255,255,0.72)` with
+navy borders.
 
 ### Brand personality
 Confident but not loud. Structured. Calm. Forward-thinking. Never financial jargon or fear language.
-
-## Preserved JS IDs (never rename or remove)
-These IDs are wired to the waitlist API and phone engine:
-- Forms: `heroFormWrap`, `heroForm`, `heroBtn`, `heroSuccess`, `ctaFormWrap`, `ctaForm`, `ctaBtn`, `ctaSuccess`
-- Success data: `hPos`, `hTotal`, `hLink`, `cPos`, `cTotal`, `cLink`
-- Counters: `totalCount`
-- Phone mockup: `phBc`, `phCal`, `phPanel`
-- UI: `nav`, `confetti`, `cur`, `curRing`, `heroSocial`
-
-## Preserved JS globals
-- `window.mitaDay(d)` — show day detail in phone
-- `window.mitaBack()` — return to calendar in phone
-
-## Key features to never break
-1. **Waitlist API** — hero form + CTA form both POST to the backend
-2. **Referral system** — `?ref=CODE` URL param, referral link after signup
-3. **Confetti** — triggers on successful signup (`boom()`)
-4. **Interactive phone** — MITA Interactive Phone Engine IIFE at bottom of `<script>`; the calendar shows March 2026, days are clickable, shows budget redistribution detail
-5. **Custom cursor** — `.cur` + `.cur-ring`
-6. **Scroll reveal** — `.reveal` + IntersectionObserver
-
-## Figma integration
-- Figma capture script is already in the HTML: `<script src="https://mcp.figma.com/mcp/html-to-design/capture.js" async></script>`
-- To push to Figma: start `npx http-server . -p 8765 --cors -s`, then use `mcp__plugin_figma_figma__generate_figma_design`
-- Latest Figma file: https://www.figma.com/design/hGPeeY99LUn1Q2MSpmHBQu
-
-## Local dev server
-```bash
-cd "F:/adata/MITA FINANCE"
-npx http-server . -p 8765 --cors -s
-```
-Then open http://localhost:8765
-
-## Design decisions made
-- Hero accent gradient: Red → Teal (brand-approved)
-- CTA button: Navy background + Yellow text (Navy→Purple gradient)
-- Step numbers use `Space Mono` font
-- Stat numbers use `Space Mono` font
-- Feature icon backgrounds: solid brand color tints (not gradients)
-- Phone mockup exterior stays dark (phone frames are conventionally dark)
-- Dot grid on body uses navy dots `rgba(25,60,87,0.06)` instead of white dots
 
 ## Backend deployment (Railway) — verified 2026-08-23
 
@@ -138,6 +101,27 @@ others too, each with one version. Rules:
   the one number there with a written reason why MITA is not affected. Never
   drop the step or end an audit with `|| true`.
 - What was found, what is left and why: `docs/security/dependency-audit-2026-12-22.md`.
+- **A red pin test is about the environment, not the code.** On 2026-12-23 the
+  whole suite passed (1,412) on a clean Python 3.12 with `requirements-dev.txt`,
+  while `.venv-api` on the owner's Mac (Python 3.11, the packages of before the
+  update) failed two of `test_requirements_pinned.py`. Make the environment
+  again; never loosen the test.
+
+## Tests stay inside the project (added 2026-12-23)
+
+A shell turned the name of a test into `/`, and pytest walked the owner's whole
+disk and wrote into another program. `scripts/dev/project_tests_only.py` is a
+pytest plugin against that: a run that is given a path outside a checkout of
+MITA, or is started outside one without a path, is refused before a folder is
+read. No setting of ours can do it: pytest looks for `pytest.ini` next to the
+path it is given.
+
+- **Run the script once with the Python of every environment you make**
+  (`.venv-api/bin/python scripts/dev/project_tests_only.py`). Until then a line
+  above the tests' output says that it is missing.
+- **zsh:** `"$F[10]"` is one letter of F. Write `"${F}[10]"`.
+- Its own tests never give a pytest the real `/`
+  (`app/tests/test_project_tests_only.py`).
 
 ## Monthly plan rollover — invariant (added 2026-09-03)
 
@@ -162,7 +146,8 @@ Rules for anyone touching this:
   `ensure_month_plan_async` / `ensure_months_span_async`. Never re-implement
   "if the month is missing, generate it" in a router.
 - **Not a second budget algorithm.** Totals come from the user's own last
-  persisted month, or from `generate_budget_from_answers`; layout comes from
+  persisted month (what a line's purchases cost is counted again, see below), or
+  from `generate_budget_from_answers`; layout comes from
   `distribute_budget_over_days` — except the user's saved bills, placed in
   full on their due dates (`monthly_obligations.dated_obligations` →
   `bills_on_due_dates`, the reviewed budget's rule; owner decision
@@ -192,7 +177,49 @@ Rules for anyone touching this:
   which drifted by up to ±0.10 per category. `_materialize_month` refuses to
   commit a month whose daily rows do not re-sum to their allocation.
 
-Regressions: `app/tests/test_monthly_plan_rollover.py`.
+- **A price and days are counted again, an amount is carried** (2.13.2,
+  `counted_purchases.count_again`). A $5 coffee every working day is $115.00 in
+  December 2026, $105.00 in January, $100.00 in February. Only what was MITA's
+  count moves: a MITA line the user gave a price and days for, and a line of
+  their own when they said so. A limit, an amount nobody explained and a count
+  somebody changed since stay to the cent. Fewer purchases only free money;
+  more are counted in full (the user gave the price and the days), and without
+  an income on file no line grows. A month that is there is never counted again.
+- **A payment due in the new month has a line of its own there**, its first
+  month too. Until 2.13.2 a month after one without any payment had no line for
+  it and held its money out of the other lines': 365.00 left to spend instead
+  of 1,605.00.
+- **A month the income does not cover** (the owner's decision of 2026-12-23,
+  2.13.2; one rule in `app/services/core/engine/income_fit.py`):
+  - **What is left to spend is never more than the income leaves** after the
+    spending, savings and unpaid bills. `compute_forecast` alone works it out
+    (`not_covered`), for every month that has not ended, saved ones too. Any
+    new figure of "left" comes from `left_to_spend` or is capped by it; never
+    from the plan minus what was spent. The app's routes, and the sentences it
+    sends, take it from `month_forecast.app_month`: `left_of` for one budget or
+    one date of it, `day_budget` for a whole date.
+  - **MITA never lowers** a payment, savings, what goals reserve, or an amount
+    the user set. Only `ENGINE_BUCKETS` lines give way, only in a month MITA
+    opens itself (`lower_suggestions`), down to 0 and no further than needed:
+    first what MITA suggested, all by the same share, last what it counted from
+    the user's price and days, as in the reviewed budget.
+  - **What is still missing is an `IncomeShortfall`, to the cent**, and equals
+    what a preview refuses the same facts with. With one, a forecast is never
+    `on_track` or `no_data`, and the next step is never `ready`. Every answer
+    that says what is left carries it (`income_shortfall`), with the sentence of
+    `today_words` first.
+  - **What MITA lowered is on the month's first plan row** (`LOWERED_KEY`), so
+    the next month starts from the old amounts again. A user's save replaces the
+    rows, and the stamp goes with them.
+  - **A saved month keeps every row.** Only what is read about it changes.
+  - **An income of 0 is an income when somebody said so** (the app's onboarding,
+    or ChatGPT); the 0 of a new account is "not known", and an unknown income
+    limits nothing and lacks nothing (`income_on_file`).
+
+Regressions: `app/tests/test_monthly_plan_rollover.py`,
+`app/tests/test_counted_purchases.py`, `app/tests/test_income_shortfall.py`,
+`tests_mcp/test_purchases_month_to_month.py`,
+`tests_mcp/test_income_no_longer_covers.py`.
 
 ## Calendar day budget — invariant (added 2026-09-03)
 
@@ -1553,15 +1580,24 @@ Rules:
     (never `average_per_day`: planned purchases are on their dates already
     and would be counted twice). A flexible line's filter: its
     `left_per_day`. A planned or bill line's filter: none.
-    `summary.flexible_per_day_capped` says when it is the safe average; a
-    branch of the existing `min`, not a figure.
-  - **Two divisors, both named.** The safe average divides by the days after
-    today (forecast engine, app-wide), the per-day average by the days left
-    with today (2.7.0). Unifying them is an owner decision.
+    `summary.flexible_per_day_capped` says that the budgets hold more of their
+    own than can be spent on them.
+  - **It is what is left, divided once and rounded once** (2.14.0):
+    `flexible_left ÷ days_left`. Never the sum of the budgets' own averages,
+    never held against an average with another divisor: that made it 24.94 with
+    196.50 left for eight days, and 9.99 from three budgets of 10.00 for three.
+  - **Two divisors, two names.** `safe_daily_limit` and `average_per_day` divide
+    by the days AFTER today (the forecast engine, app-wide),
+    `average_from_today` by the days left with today (`days_left`). Both are
+    right and answer different questions; both are null on the last day, and
+    `average_from_today` also when the month is short (never "-3.75 a day":
+    `get_spending_now` says why there is none). Never
+    put one name on both. Unifying them is a product decision.
   - **The user can turn it on** (switch "Daily average", `role="switch"`,
     kept in widget state); off is exactly the 2.10.0 drawing. **Default OFF
     since component v7** (owner brief 2026-12-09: an average is an optional
     reference, never the default view of a date, never a recommendation).
+    Component v10 has the switch in the open calendar only.
   - **Every cent.** A phone drops ".00" and sets cents smaller; `fitText`
     shrinks twice, then only an amount of 100 or more may lose its cents
     (said under the grid). Never round an amount under 100. The ≈ pill may
@@ -1637,7 +1673,8 @@ Rules:
     are decided before evidence and never touched by it; evidence sets a
     MITA line up or down from its generic share, so what stays unallocated
     changes with it (the engine never fills it). A line cut to nothing is
-    listed (`unfunded_lines`), never dropped silently; `not_included` lists
+    listed (`unfunded_lines`), never dropped silently (coffee and flights
+    were, until 2.13.2 below); `not_included` lists
     a left-out line even when it would get 0.00. The engine is pure: the draft
     reads the evidence and passes it as the engine's `evidence=` keyword
     (never inside `answers`, which the app's routes take from a client),
@@ -1704,11 +1741,13 @@ Rules:
   - **One figure per purchase.** A planned line's suggestions follow its
     STORED plan on the dates ahead (`LineInput.purchase_amounts`): the line
     settles itself (R2 — an overspend on one purchase comes out of the
-    next), so what is left is split in proportion to the stored amounts
-    (equal to them when they hold exactly what is left). An even split
-    beside the stored amount showed two figures for one purchase (30.00 in
-    the cell, 43.34 suggested) — the rendered test caught it. The date's
-    detail names the reviewed amount when it moved.
+    next). An even split beside the stored amount showed two figures for one
+    purchase (30.00 in the cell, 43.34 suggested) — the rendered test caught
+    it. **Never above what the purchase was planned at, less what was paid of
+    it** (`purchase_asks`, 2.14.0): what the dates that passed did not use is
+    the line's money on no date (`held_not_used`, `held_reason: not_used`) and
+    gives way first when the month has less. Until 2.13.2 it was spread over
+    the dates ahead: a coffee of 1.50 was suggested at 2.14.
   - Suggestions use the line as the calendar shows it, never a second
     calculation (tested); since F-2 was fixed a fuel expense recorded as
     `gas` counts on the Fuel line, so €70 on a €200 weekly line re-paces the
@@ -1814,10 +1853,17 @@ Rules:
     MITA's proposal with nothing recorded before the start,
     `earlier_spending_question` (calendar windows, `get_spending_now`) asks
     once and the answer is recorded as expenses. A month the rollover or the
-    app laid out has no stamp: periods from the 1st, ended ones held. Users
-    paid twice a month (stated paydays) get one period per paycheck for
+    app laid out has no stamp: periods from the 1st, ended ones held — until
+    the month's LAST period, which has it as part of what is left (`carried`,
+    `from_ended_periods`; asked about once): no later one is left to keep it
+    for, and a budget must not have two amounts for the same days (2.14.0).
+    Users paid twice a month (stated paydays) get one period per paycheck for
     spending a few times a month (`until_next_payday`), each lasting until
-    the next payday. Reconciled after each change across preview, saved
+    the next payday — for outings only (`OCCASIONAL`), and never a period of
+    fewer than `MIN_PERIOD_DAYS` = 4 days: paid on the 15th and the last day,
+    December's 31st alone had a third of the money. A period whose end is the
+    month's is no advice and is not called one ("Left in your budgets").
+    Reconciled after each change across preview, saved
     plan, status, forecast, summary, calendar and spending-now
     (`test_every_surface_agrees_after_each_change`).
   - **Calendar v8** (`ui://mita/financial-calendar-v8.html`, payload version
@@ -1985,11 +2031,15 @@ Rules:
     key `mita-staging-212` in so many words, for that one check and
     deployment: registered at 07:06 UTC, removed at 07:13, the list empty
     again. The second brief of that day allowed one more, `mita-staging-2131`:
-    registered at 11:08 UTC, removed at 11:20, the list empty again. The next
+    registered at 11:08 UTC, removed at 11:20, the list empty again. On
+    2026-12-23 the owner allowed one for the release candidate,
+    `mita-staging-21a5a7eb`: registered at 07:58 UTC, removed at 08:14, the
+    list empty again. The next
     operation needs its own permission. `railway ssh keys remove` takes an id
     or a fingerprint, not a name: remove by the fingerprint of your own key.
     An open tunnel outlives its key: stop it too, and check. Records:
-    `docs/chatgpt-app/release-2.12/`, `staging.md` → "MCP 2.13.0", "MCP 2.13.1".
+    `docs/chatgpt-app/release-2.12/`, `staging.md` → "MCP 2.13.0", "MCP 2.13.1",
+    "The release candidate `21a5a7eb`".
     On 2026-12-20 the Railway MCP connector rejected its credentials at
     session start while the CLI was signed in. A read-only identity check
     worked with the CLI by the staging IDs alone (`railway deployment list
@@ -2004,13 +2054,19 @@ Rules:
   - **A push of documents only gets no CI** (`main-ci.yml` `paths-ignore`:
     `**.md`, `docs/**`, `.gitignore`), and the MCP image copies only `app/`
     and the lock. The release candidate is therefore the last commit CI ran
-    on (2.13.1: `3ba8ffe3`, run 51031502212; 2.13: `374da23a`, run 50989038770;
+    on (the release, on staging since 2026-12-23 08:03 UTC: `21a5a7eb`, run
+    51243957727; 2.13.1 of the day before: `3ba8ffe3`, run 51031502212; 2.13:
+    `374da23a`, run 50989038770;
     2.12: `e17c252d`, run 50869215166;
     before the review `70f4085b`, run 50599335249), and later docs-only
     commits ship
     the same build. Prove that with `build_fingerprint.py` (equal component,
     tools and instructions SHA-256); never invent a code change to trigger
     CI.
+  - **The scan of the container's log for the amount 42.17 leaves clock times
+    out.** A service that started at 20:01:42.178 failed the end-to-end step
+    (run 51145823912, every test green, nothing leaked). A red check is read
+    in the log before it is run again.
   - Tool descriptions carry placeholders, never example amounts (the brief's
     own profile — €700 rent — was in them).
   - **The independent review of `70f4085b`** (2026-12-21,
@@ -2103,7 +2159,9 @@ Rules:
     proposed on the last of the days and asked about; a purchase on each day
     is `weekdays`. Tests: `tests_mcp/test_line_patterns.py`.
   - **A new month shows what it continues** (`carried_over`): the user's own
-    lines from the latest month with the same amounts, never scaled, in one
+    lines from the latest month with the same amounts, never scaled (since
+    2.13.2 a line that counts its purchases costs what the new month's do, and
+    says what it was), in one
     list with one question about the unclear ones only — an amount from a
     plan first saved after the month's first week (whole month, week, rest
     of the month or one-time?), a day of the month used for the first time.
@@ -2162,8 +2220,11 @@ Rules:
     it had not run since 2.11 and still expected them by default.
 - **2.13.1 (the owner's second brief of 2026-12-22, no migration;
   `docs/chatgpt-app/release-2.13.1/`).** Release candidate `3ba8ffe3` (CI run
-  51031502212 green; on staging since 2026-12-22 11:10 UTC, deployment
-  `2daaf446`). Rules:
+  51031502212 green; on staging from 2026-12-22 11:10 UTC, deployment
+  `2daaf446`). Then `21a5a7eb`, the same version with the new libraries, the
+  privacy fixes and the category correction (CI run 51243957727 green; on
+  staging from 2026-12-23 08:03 UTC until 2.13.2 replaced it, deployment
+  `82558f64`; it is the way back, the schema is the same). Rules:
   - **The US state can be forgotten alone (P-1b).**
     `update_financial_profile(forget_us_state=true)`, only when the user asks
     for it; `false` or nothing changes nothing; with a state in the same call
@@ -2187,8 +2248,9 @@ Rules:
     Kept on purpose: `mcp_oauth_clients` (other people's connections may use
     the same one) and usage events never linked to anybody.
   - **A field missing in ChatGPT is first its old copy of the tools.** It
-    reads the list again only after Settings → Apps → MITA → Refresh. Compare
-    the server's `tools/list` with the repository
+    reads the list again only after a Refresh: chatgpt.com/plugins → MITA →
+    Refresh (OpenAI's help, 2026-12-23; older notes say Settings → Apps).
+    Compare the server's `tools/list` with the repository
     (`scripts/mcp/build_fingerprint.py`) before changing any code: on
     2026-12-22 `only_this_month` was missing in ChatGPT and the server had
     offered it all along.
@@ -2209,6 +2271,320 @@ Rules:
     Proposals A, B (both touch the mobile app's ledger) and C (the driver's
     statement memory, half the trips of every call) wait for the owner. Never
     slip one into another change.
+- **2.13.2: nothing the user described leaves the budget without a word (the
+  owner's brief of 2026-12-23, no migration;
+  `docs/chatgpt-app/release-2.13.2/`).** What is meant to be released: commit
+  `8e9b00cf`, draft PR #294, CI run 51457214624 green. **On staging since
+  2026-12-24 06:36 UTC** (deployment `9b7ef541`, no migration, every check from
+  outside passed, the 23 existing accounts the same row by row:
+  `docs/chatgpt-app/staging.md`). The owner refreshed the tools in ChatGPT and
+  looked at the calendar there on 2026-12-24 and 25: **not accepted**, the
+  remarks are 2.14.0. The release decisions of the same day: only MITA in ChatGPT
+  launches, the mobile app is paused and its server stays off, its `/ready`
+  check is postponed; people can use MITA from 13, or the higher minimum age of
+  their country, under 18 with a parent's or guardian's permission
+  (`docs/release/age-13-plus.md`); the ChatGPT service gets a production of its
+  own ("Releasing to production" below). **The page for a new account links
+  neither the terms nor the privacy policy**; two documents claimed it did until
+  then. The change is on `feat/sign-up-terms`, with the owner's preliminary yes;
+  it goes into the release only after the lawyer's. Never write that a page shows
+  something without looking at the page. Rules:
+  - **Evidence reaches every MITA line** (`budget_logic`, `ENGINE_BUCKETS`).
+    Until 2.13.1 only a line that already had a share took it, so an amount
+    for coffee or flights (`LINES_WITHOUT_SHARE`) was lost on every schedule
+    and at every income, and was missing from `unfunded_lines` too: a $5
+    coffee on every working day, $115.00 in December 2026. The app's
+    onboarding passes no evidence and answers exactly as before.
+  - **A described line is budgeted, or named as left without money, or asked
+    about.** One rule, `queries/described.py`: `no_amount` (coffee or flights
+    without a price), `own_line_without_amount`, `no_purchase_this_month`. It
+    shows in the preview (`described_not_budgeted` and `warnings`), in the
+    notes of the save and of `get_setup_status`, and at once in those of
+    `save_spending_patterns`. MITA invents no price; for a line of the user's
+    own it works out purchases times price and ASKS, never adds it. None of
+    it is stored or part of a draft's digest. A new line, schedule or kind of
+    pattern has to pass
+    `test_every_line_on_every_schedule_is_budgeted_or_asked_about`.
+  - **Never asked about:** a line that does not apply; a line the user took
+    out (`remove_lines`, which now also answers the question about a line
+    that never had an amount; `mcp_budget_lines.updated_at` says when a line
+    was set or taken out) until they describe it again; one of MITA's lines
+    that has the name of a line of their own in the budget ("Coffee" is one
+    coffee); what is a saved payment, and then MITA says which one it took
+    (`say_payments`, in `assumptions` and the notes of
+    `save_spending_patterns`). A payment is that only by its very name, or by
+    the category of the two a person has one of (`ONE_PAYMENT`: rent and
+    mortgage), and only when the month's budget holds it or names it as first
+    due later. Never by category alone: "Subscriptions, $30" beside a saved
+    Netflix is asked about, and the question says what to do if they are one.
+  - **Coffee and Flights are recorded with `budget_line`**: no category
+    stands for them (`budget_lines.recorded_under`, only where that month's
+    budget has the line). A café purchase recorded as dining out gets a note;
+    MITA never moves it.
+  - **Spending the budget has no line for is `unplanned`, never `legacy`.**
+    What tells them apart is the reviewed plan (`plan.budgeted_lines`, one
+    rule for the status, the forecast and the calendar), never the money on
+    the line's rows, which MITA moved there to cover the spending. It has no
+    source, no percentage, nothing scheduled, no suggestion and no period, and
+    is in `categories_at_risk` only while part of it is not covered. "Laid
+    out before MITA asked how you spend" is said only of a month really saved
+    before 2.7.0, and only of its own lines.
+  - **No saved month changes by itself.** A budget that lost its coffee stays
+    as it was saved until the user previews that month and saves it again;
+    MITA says so (`plans_to_review`, `get_setup_status`).
+  - **Every answer about a month agrees to the cent**, in total and line by
+    line, after every step of three made-up people who do things in a mixed
+    order (`tests_mcp/test_random_month.py`). `look()` reads neither the
+    history, the summary, the breakdown nor the list. A new tool that names a
+    month's money joins `Life.agree`; a new way to write one joins
+    `Life.step`. Then look for three seeds that hold every kind of event. The
+    test's clock moves with each step: MITA tells a line that was taken out
+    from one described again by which came later.
+  - **An amount is the user's limit, or what their purchases cost.** Every plan
+    row of such a line says which (`plan_json["_mita_amount_v1"]`:
+    `monthly_limit`, `purchases` with the amount MITA counted, `not_said`), so
+    the answer belongs to that plan and goes on with the line. For a line of the
+    user's own only `amount_is` in `budget_lines` says it (`own_amounts.settle`).
+    When the amount is exactly what the month's purchases cost and another month
+    would cost something else, nobody can tell: it stays, and MITA asks once.
+    Never decide it from the figures, and never let a repeated amount count as a
+    new word. A price and days need no amount: `amount_is: purchases` alone. A
+    new schedule has to pass `test_every_schedule_in_every_month_of_a_leap_year`.
+  - **A budget the income does not cover** follows the rule under "Monthly plan
+    rollover". In ChatGPT: `income_shortfall` stands in the budget, the
+    calendar, the forecast, the summary, what can be spent now, the setup answer
+    and the answer to a changed income, payment or goal, and `SHORTFALL_FIRST`
+    is in the description of each such read tool. The next step is
+    `review_budget`. The preview counts what goals reserve in the month
+    (`goal_reservations`): the same income pays for both.
+  - **One budget's `remaining` is its own amount less what was spent on it.** It
+    is not the amount to give the user: that is `available` (2.14.0, below).
+    2.13.2 said beside the budgets that nobody may add them up; since 2.14.0
+    they add up.
+  - **One spending is budgeted once** (`queries/same_spending.py`). A line of the
+    user's own with exactly the name or the code of one of MITA's IS that line
+    ("Fuel"); MITA says so. Everything else is asked, never joined: a word that
+    covers several lines ("Food", "Transport", "Gas"), two lines of their own for
+    one of MITA's, a saved payment of the same kind. A line with the name of a
+    payment due that month, or "Savings" beside a savings target, is refused with
+    what to do. MITA leaves out its own unconfirmed suggestion when a payment due
+    has that very name, and says it. It applies to previews and saves: a saved
+    double stays until the user saves the month again, and is asked about. A name
+    in another language is ChatGPT's to place (`replaces`). Being MITA's line, it
+    is spread like MITA's too: "Groceries" and "Coffee" get a period a week.
+- **2.14.0: how much, for what, and why, on the first screen (the calendar reviews
+  of 2026-12-25, no migration; `docs/chatgpt-app/release-2.14/`).** Draft PR #294.
+  Deploy only the SHA that passes CI to the dedicated staging service.
+  Refresh the connection in ChatGPT and start a new conversation after deployment.
+  - **A budget has one amount, on every surface: `available`**
+    (`engine/available_money.py`, `ForecastResult`/`MonthPlan` → status,
+    calendar, periods, suggestions, `get_spending_now`, the image). `limit −
+    spent + adjustment = available`, to the cent, and the budgets' amounts add
+    up to `left_to_spend`. When the month has less than the budgets hold, each
+    gives way in proportion to what it has left (`share_out`, the rule of 2.12).
+    Who gives way first is a product decision.
+  - **The reason is said once, and it is the true one.** `MonthMoney.causes`:
+    a budget that went over, spending in no budget, a payment or savings above
+    their plan, money moved to another line, an income that covers less. The
+    causes add up to what is missing. Never name bills or savings for somebody
+    who has none, never repeat the reason under each budget.
+  - **What the plan put on a date stays there** when the purchase is paid on
+    another one: `planned_scheduled` of a past date, `paid` / `paid_on` of a
+    purchase, `paid_here` on the date of the payment, `moved_by_payments` for the
+    difference to the rows. `bill_timing.settle` still moves the rows: that is
+    bookkeeping, and nothing shown as "planned" may read them.
+    `still_to_come` is what a date ahead still asks for.
+  - **MITA says when an expense counts on a budget of another name** (a museum
+    evening recorded as entertainment, on "Art fair"): in the preview before the
+    save, with the expense (`counts_on`), in the calendar (`also_counts`), and
+    never for a name that says it itself (Fuel and gas). The rule itself is as
+    it was (`expense_lines`, rule 3). Taking apart "stands for MITA's line" and
+    "takes these expenses" is planned separately before launch.
+  - **The real balance and income as it arrives are not modelled.** MITA says
+    "your budget, not your bank balance" and what of the stated income is in no
+    budget (`income_not_in_plan`, `income_say`). Never add that to what is left,
+    never spread it. Review the design before implementing it.
+  - **The forecast's pace has the bills in it** (`compute_forecast`: everything
+    spent over the days elapsed), so once the rent is paid it says `danger` with
+    money enough. The two services share the same forecast.
+    Review any formula change separately. `plan.EverydayPace` and the
+    forecast's `notes` say what the alarm is made of and how long the money
+    lasts. Never put `status` or `projected_*` into the calendar.
+  - **What MITA puts first** (`queries/outlook.py`, `highlights`): today, a
+    planned purchase that passed with nothing recorded, a budget that runs out
+    early, a period, the next purchase, then plain rests. "MITA suggests" stands
+    only over advice, never over plain rests. A pace counts the plan's own days
+    and needs three of them (`plan.MIN_PACE_DAYS`; before that `pace_status` and
+    `days_until_exhausted` are null and only what is over its limit is at risk);
+    a budget that runs out also needs two days with purchases
+    (`MIN_PURCHASE_DAYS`). One question
+    at most (`_worth_asking`); how a budget is spent is asked only when it holds a
+    good part of what is left, and not in a month's last two days.
+  - **Calendar v10** (`ui://mita/financial-calendar-v10.html`, payload version 3
+    with more fields; v9, v8, v7 and v5 are served with it). The order: what is
+    left and until when, the budgets that matter now, what is coming, the dates,
+    the day, the budgets and the plan. A card under 560 px shows two weeks until
+    "Whole month"; the open calendar has one column, two from 900 px, three from
+    1,180. A budget's sum is behind a tap on it. A date shows an amount only for
+    money spent or a purchase the user dated; an empty date is a number; "0"
+    stands only on a past date with a planned purchase and nothing recorded,
+    never before the plan began. A small date has three marks at most
+    (`MARKS_FIRST`: a new period and a paid bill give way first), and its label
+    and its day say all of it. A row says a thing once: after the mark "Paid"
+    comes "on Dec 1", and what a section's title says ("Planned") is not said
+    again under each amount (`ECHOES`). Two buttons at the bottom of the card, never
+    more (OpenAI's guidelines, read 2026-12-25). The component holds no amount,
+    currency sign or budget's name of its own, not in a comment either
+    (`test_calendar.py` reads its source), and the saved picture keeps every
+    date's cents.
+  - **An answer of an earlier version in the new component** shows what it has:
+    a missing field is left out, never guessed
+    (`tests_mcp/fixtures/calendar/christmas-2.13.2.json`).
+  - Tests: `test_available_money`, `test_calendar_outlook`,
+    `test_planned_and_paid_dates`, `test_what_an_expense_counts_on`,
+    `test_a_purchase_on_one_day`, `test_month_situations`,
+    `test_calendar_v10_rendering`; the made-up months are in
+    `tests_mcp/calendar_scenes.py`. `test_wrong_on_2_13_2` asks what 2.13.2 can
+    answer too, so there it fails on a wrong figure and never on a missing
+    field: keep it that way. `look()` compares the amounts, the reasons,
+    the dates and the advice after every step of `test_random_month`: a new
+    figure in the calendar joins `advice_and_dates`.
+- **Releasing to production.** Two different things since 2026-12-24:
+  - **The launch of MITA in ChatGPT is a Railway project of its own**, with its
+    own empty database at 0047, new secrets and `mcp.mitafinance.com`: the plan is
+    `docs/release/production-own-project.md`, the cost
+    `docs/release/hosting-cost.md`. **A plan: nothing is created, and each step
+    needs the owner's yes on the day.** One fixed commit, as on staging, and no
+    merge into `main`. Its commands were run on a Mac against an empty database;
+    change one, then run it from the text again. A tag for the release never
+    begins with `v`: that starts an old workflow which builds the app's server.
+  - **It stays on Railway's Hobby plan** (the owner, 2026-12-24; Pro is not allowed
+    for now). Logs stay 7 days, a database ends at 5 GB, and there are no backups
+    to switch on. On Pro logs would stay 30 days: plan and policy change together
+    (`docs/release/data-retention.md`).
+  - **So MITA copies the database itself, once a day** (added 2026-12-24;
+    `docs/release/backups.md`, code in `scripts/backup/` and `deploy/backup/`).
+    Written, tested on a Mac and on GitHub; at Railway nothing of it exists, and
+    each step waits for the owner's yes. Rules:
+    - **A copy counts only when it was fetched back, decrypted, restored and
+      compared with the database, all in the same run.** Then it gets its mark,
+      `<name>.ok`. The way back takes marked copies only.
+    - **Counting, copying and comparing use one moment of the database**, one
+      exported snapshot held until the end. So people may write meanwhile, and
+      "identical" is exact. Whatever is read of the live database for the comparison
+      is read through that same connection.
+    - **Nothing is sorted on the live database** (`compare_databases.unequal`, not
+      `compare`): a sort of a large table needs room on its disk.
+    - **Its log and its monitor get our own sentences and numbers.** Another
+      program's error can quote an address or a person's row: only the phrases in
+      `copies.KNOWN` are repeated. Every program is started with `LC_ALL=C`: on a
+      Russian Mac `pg_restore` answers in Russian, and without any language
+      PostgreSQL does not even start on a Mac.
+    - **29 days** stands in `KEEP_DAYS` and in the bucket's own rule, 30 in the
+      privacy policy. They change together. Old copies are deleted on bad days
+      too: a promise to delete does not wait for a repair.
+    - **The private key is the owner's alone.** Never ask for it, never read its
+      file, never run `age-keygen` for the owner in a session: its output would
+      stand in the conversation. The daily test uses a key that lives as long as
+      the run, so only the owner's drill proves that the owner's key works. The mark
+      names the ends of the public keys, and the owner gets one mail when they change.
+    - **What a drill restores is everybody's data on the owner's Mac** (added
+      2026-12-25). It stands in a `copies.room()` and nowhere else, and a room is
+      cleared after Ctrl-C and a closed window too: a signal ends Python without its
+      `finally`, so a `TemporaryDirectory` would stay, and the server in it would run
+      on. Its tests stop the drill at chosen and at twelve other moments
+      (`test_a_drill_that_is_interrupted`). In these tests `time.sleep` is switched
+      off: wait with `InTerminal.wait`, or a moment is over before it began.
+    - **Never kill a PostgreSQL that is just starting** (`copies.undisturbed()`). It
+      keeps its shared memory, a Mac has 32 places (`ipcs -m`), and when they are
+      used up `initdb` says "No space left on device" with half of the disk free, and
+      the owner's own PostgreSQL would not start again. After tests that stop servers
+      count the places; remove (`ipcrm -m`) only what you made and nobody uses.
+    - **A second place outside Railway is a proposal** (Cloudflare R2). Connect
+      nothing before the lawyer's answer and the owner's yes.
+    - The job has a set of packages, an image and tests of its own. Tests:
+      `pytest -c tests_backup/pytest.ini tests_backup`, with
+      `requirements-backup-dev.txt` installed, the programs of a PostgreSQL first in
+      `PATH`, and `MITA_PYTHON` naming a Python that can run the migrations. They
+      start servers of their own and never touch the one on port 5432. Only GitHub
+      runs them on PostgreSQL 18, builds the image and opens a copy with the real
+      `age` (`backup-job.yml`).
+    - The older scripts named in `docs/release/recovery.md` make no such copy.
+      Never use them.
+  - **Railway asks a live service for `/health` every 30 seconds** (seen on staging
+    since 2026-12-21) and restarts it when it fails. The ChatGPT service answers
+    503 without its database, starts without one and recovers by itself.
+  - **A request by mail is answered after a code came back from the registered
+    address** (`docs/release/support-mail.md`): a sender's address can be forged.
+- **The app's production, when the app comes back** (added 2026-12-22; the
+  checklist with its STOP conditions: `docs/release/production-runbook.md`; every
+  way back: `docs/release/recovery.md`). Rules:
+  - **Two steps.** First the recovery build (branch
+    `claude/recovery-schema-0047`: `main`'s code, the release's migrations and
+    its pinned packages), which migrates 0036 → 0047; then the release, which
+    changes no schema. A database at 0047 runs only these two: the build of
+    before cannot start on it.
+  - **The way back after the migration is step 1's deployment.** No database
+    step, no row lost. Never `alembic downgrade` (it deletes what people did
+    since), never a restore over the live database.
+  - **A backup counts only after it was restored and compared**
+    (`scripts/release/compare_databases.py --hold`, row by row, while people
+    go on writing). The same tool says what a restore would destroy and writes
+    the statements that bring back only the damaged rows.
+  - **`scripts/release/preflight.sql` says GO or STOP** minutes before the
+    migration. It reads only.
+  - **Damaged data: pause writing first** (`ALTER DATABASE … SET
+    default_transaction_read_only = on`). Reading goes on, an expense is
+    refused and never half written. The statements the tool writes begin with
+    `BEGIN READ WRITE`, so they run while everybody else is still paused.
+  - **The rehearsal** (`scripts/release/rehearse_production.py`: the three
+    real builds started by `start.sh`, the ChatGPT service as its own role,
+    fictional people) runs in CI on PostgreSQL 17, production's version, when
+    `alembic/`, `requirements.txt`, `start.sh` or `scripts/release/` change
+    (`production-rehearsal.yml`). It must be green on the commit that is
+    released. When the recovery branch moves, change `RECOVERY` there. A change
+    that touches none of these starts no run: play the same script on a
+    PostgreSQL 17 of your own and say so. On a Mac with Apple's processor,
+    `main`'s requirements bring no `greenlet`, and every sign-up answers 500:
+    install the version the release pins.
+  - **A command in the checklist or in `recovery.md` was run as it stands**,
+    against a local database with fictional people. The rehearsal calls the
+    scripts itself and cannot see a wrong folder in the text: on 2026-12-23
+    step 9 named a script the recovery checkout does not have. Change a
+    command, then run it from the text.
+  - **Staging proves the ChatGPT service and nothing else.** It has no app
+    server: `requirements.txt`, `start.sh` and the API's routes are proven by
+    CI and the rehearsal. Say which of the two a claim rests on.
+  - **An account that shows the defect is made before the deployment**, on
+    the old build, and read again after it. That proves the correction and
+    that nothing else moved; a new account proves neither.
+  - **Railway can move a service by itself** (a deployment with the reason
+    "migrate", 2026-12-22 21:42 UTC). The commit stays the same and every call
+    became 5 to 30 times slower until the next deployment. Look at the list of
+    deployments and at `duration_ms` before blaming the code.
+  - **`answer_request.py` belongs beside the database** (the API's
+    container): 463 statements for one copy, almost six minutes through a
+    tunnel from a Mac.
+- **The release folder is `docs/release/`** (index: its `README.md`). One
+  questionnaire for the owner, one checklist, one page per topic; older lists
+  point there. A question to the owner goes into the questionnaire, not into a
+  new list. Rules for the texts people will read:
+  - The policy, the terms and the support page are drafts on the branch
+    `website-launch-pages`, generated from `content/` and `facts.json`. A fact
+    nobody has confirmed stays `null`, and `build.py --release` refuses. The
+    age is one number there (13 since 2026-12-24).
+  - **The website goes to Cloudflare Pages** (the owner, 2026-12-23: DNS in
+    Cloudflare, mail at IONOS, no separate repository; nothing published). The
+    pages fit it. Never connect this repository to Pages while pages are drafts:
+    by default every commit of every branch gets a public address.
+  - **A policy promises only what happens.** `docs/release/data-retention.md`
+    says for each kind of data what deletes it today; most periods have no job
+    yet. New personal data, in a table, a file or a log line, gets a row there.
+  - **The API's audit log has no table.** `_ensure_audit_table` sends several
+    commands in one statement, asyncpg refuses them, and every entry goes to
+    `logs/audit/*.jsonl` on the server's disk (checked on 2026-12-23 with a
+    local build). Do not repair it alone: a table would keep mail and IP
+    addresses until a job deletes them.
 - **Launch privacy fixes (owner's third brief of 2026-12-22; branch
   `feat/launch-privacy-fixes`, on top of the package upgrades, no migration).**
   Found while the privacy policy was written against the code. Rules:
@@ -2216,7 +2592,7 @@ Rules:
     /api/waitlist/status/{ref_code}` is public and the code is in the link
     people pass around; it answered with the sender's e-mail address. The
     waitlist's log lines name the entry, never the address. Nothing is ever
-    added there that identifies the person
+    added there that identifies the person (the waitlist is given up since)
     (`app/tests/test_waitlist_privacy.py`).
   - **No link with a token to a place MITA does not run.** Reset links named
     `app.mita.finance`; nobody has registered `mita.finance`, so whoever does
@@ -2252,10 +2628,24 @@ Rules:
   month has it; else its own category. Categories that could be several
   lines (transportation, food, shopping…) are never guessed. Nothing stored
   is rewritten by a read; `category_codes` still names the expense category
-  (`SpendByLine.sources`). The save writes `mcp_budget_lines` BEFORE
+  (`SpendByLine.sources`). No category stands for MITA's Coffee and Flights:
+  an expense reaches them by `budget_line` (2.13.2 above). The save writes `mcp_budget_lines` BEFORE
   `replace_month_plan`. A legacy month keeps its per-date rule (owner
   decision 2026-11-03). Tests: `tests_mcp/test_category_accounting.py`,
   `app/tests/test_expense_lines_ledger.py`.
+  - **A question by category counts the user's own line too** (found
+    2026-12-23 by playing OpenAI's review case 4; also wrong in `3ba8ffe3`,
+    which staging ran until that day; seen there on a made-up account before
+    the deployment, gone after it). An expense recorded on an own line is stored as
+    `my:<label>`, so `get_spending_history` and `list_transactions` asked for
+    "groceries" answered from MITA's category alone: 4.00 instead of 70.00,
+    and "down" in the month a person gets a line of their own.
+    `queries/budget_lines.asked_category` is the one rule: the category, its
+    MITA line, and an own line that takes the place of exactly that. An own
+    line that covers more ("Food": groceries and dining out) is named in a
+    note and never split. Where nothing is asked for, both are one row under
+    the user's name (`shown_on_own_line`). Reads only: no ledger, plan or
+    schema change.
 - **Only this account, worded so.** A name in `list_transactions(merchant=…)`
   matches only this user's own expenses; the description, a result note and
   the server instructions say MITA cannot see another account.
@@ -2290,6 +2680,8 @@ Rules:
   extension, so the validator strips it before the schema check. The
   listing never mentions pricing, trials or Premium, and never promises
   records "in the MITA app" while the app is not in the stores (tested).
+  Release notes are a summary (at most 250 words, tested) and stand word for
+  word in `docs/chatgpt-app/review/release-notes.md`.
   `tests_mcp/golden_prompts.json` (en/ru/bg,
   reviewer-authored, never from real users) must cover every published tool;
   its `description_mentions` pin trigger phrases in tool descriptions.
@@ -2386,7 +2778,8 @@ Rules:
   repo), and `bandit -r app/ -ll`, which reads `app/tests` too: no SQL built
   from strings there either (use SQLAlchemy's reflected tables). isort
   rejects a parenthesised import that black accepts.
-- **MCP tests live in `tests_mcp/`** (own env: `pip install -r requirements-mcp-dev.txt`;
+- **MCP tests live in `tests_mcp/`** (own env: `pip install -r requirements-mcp-dev.txt`,
+  then `python scripts/dev/project_tests_only.py`;
   run `PYTHONPATH=. pytest -c tests_mcp/pytest.ini tests_mcp`). Real PostgreSQL,
   one rolled-back transaction per test, tools driven through the SDK client
   over ASGI. Assert exact figures, not status codes. The session manager runs
@@ -2396,9 +2789,20 @@ Rules:
 - **Deploy/package.** MCP image `deploy/mcp/Dockerfile`, Railway config
   `deploy/mcp/railway.json` (set as the `mita-mcp` service's config file).
   Plugin ZIP: `scripts/mcp/build_plugin.py --check` (CI) / `--release`
-  (refuses placeholders, example hosts and `mita.finance`). The review
-  seeder `scripts/mcp/seed_review_account.py` goes through `_target_guard`
-  and never writes to production. CI job `mcp-ci` runs all of it.
+  (refuses placeholders, example hosts and `mita.finance`). The seeder
+  `scripts/mcp/seed_review_account.py` fills a demo of the app's API, goes
+  through `_target_guard` and never writes to production; it is not OpenAI's
+  review account (next rule). CI job `mcp-ci` runs all of it.
+- **What OpenAI's reviewers see is played by a test**
+  (`tests_mcp/test_review_account.py`). It reads the account from
+  `docs/chatgpt-app/review/review-account.md`, enters it through the tools,
+  plays the five positive cases of the package and compares every figure on the
+  pages, the months that follow and the words the calendar shows. A prompt or a
+  figure changes in one place and the test names the others: the package's
+  template, `positive-test-cases.md`, `demo-script.md`. The account is entered
+  by hand in ChatGPT, on production, and has to be kept current: its page says
+  what to do on the 1st of a month. The guide to the submission:
+  `docs/release/openai-submission.md`.
 - **`requirements-mcp.lock` is the image's whole closure**, installed with
   `pip install --no-deps`, and CI's `pip-audit` of it gates every later MCP
   step (security gate, suite, image, container e2e). A new advisory turns
@@ -2456,7 +2860,7 @@ Rules:
   2.7.0, alembic 0042, `staging.md` → "MCP 2.7.0"; the earlier fictional
   review accounts were deleted the same day); since 2026-11-04 23:19 UTC
   `601a3d7` (deployment `618cd6d9`, MCP 2.8.0, alembic 0044, OECD excluded,
-  `mita_regional_ingest` NOLOGIN, `staging.md` → "MCP 2.8.0 — deployed"); since 2026-11-09 18:13 UTC `789bfb6` (deployment `20c1191f`, MCP 2.9.0, no migration, 7,047 observations, `staging.md` → "MCP 2.9.0 — deployed"); since 2026-11-12 18:28 UTC `8970756` (deployment `b1b09ac9`, MCP 2.10.0, no migration, deployed by the re-pin alone — no database access, so its 5 fictional check accounts await clean-up; `staging.md` → "MCP 2.10.0 — deployed"); since 2026-11-16 17:22 UTC `65adcd9` (deployment `da577082`, MCP 2.11.0, component v5, no migration, re-pin alone); since 2026-11-24 17:57 UTC `edb306f` (deployment `4e22b865`, MCP 2.11.0 with Gate 1, alembic 0045 by the owner-authorised key `mita-staging-2110`, revoked: dry run 28 `chatgpt` / 2 `unknown`, no `UPDATE`; every check green but the "≈" pill clipped at 320 px; all fictional accounts deleted; `staging.md` → "MCP 2.11.0 Gate 2"); since 2026-11-29 17:58 UTC `7893eca` (deployment `7007919d`, the G2-D1 fix, re-pin only by the owner's authorisation of staging deployment and read-only verification: G2-D1 check 274/274, harness 77/77, `smoke_envelopes_2100` 50/50, logs clean; fictional check accounts left, two kept for the owner's acceptance of 1 December; `staging.md` → "MCP 2.11.0 G2-D1 re-pin"); since 2026-11-30 18:46 UTC `ae95f9c` (deployment `f579a497`, MB-1 / ME-2 / ME-3, re-pin only, by the owner's staging-only authorisation: the month-end case on the last day 167/167, `e2e_v2` 79/79, the fail-closed checks 25/25 from a scratch copy that signs its user up through the page, the 1 December change and the acceptance rehearsal; the two accounts whose passwords appeared in a report retired through the temporary key `mita-staging-2110b` — database used for that only, backup restore-tested, every other account's rows identical by digest, key revoked; `staging.md` → "MCP 2.11.0 MB-1 / ME-2 / ME-3 re-pin"); since 2026-12-10 16:21 UTC `38a3e6f` (deployment `f3af946d`, the final sprint: F-2 fixed, calendar v7; alembic 0046 by the temporary key `mita-staging-2110c`, revoked; backup restore-tested; Eurostat `ilc_di01` / `hbs_str_t223` / `hbs_exp_t133` ingested; `e2e_v2` 86/86, the owner's script rehearsed 54/54, failure modes 25/25, logs clean, owner's account identical; `staging.md` → "MCP 2.11.0 final sprint"); since 2026-12-21 19:33 UTC `e17c252d` (deployment `d1d279fe`, MCP 2.12.0, alembic 0047, calendar v8; who applied 0047, how, and whether a backup was made is recorded nowhere: never apply it again); since 2026-12-22 07:07 UTC `374da23a` (deployment `531b7c3b`, MCP 2.13.0, calendar v9, the re-pin alone, no migration: an account made on 2.12.0 reads the same in every field 63/63, `smoke_release_212` 193/193, calendar harness with axe 90/90, `e2e_v2` 86/86, refusals 25/25, logs clean, every account's rows identical by digest, test accounts deleted; `staging.md` → "MCP 2.13.0"); since 2026-12-22 11:10 UTC `3ba8ffe3` (deployment `2daaf446`, MCP 2.13.1, the re-pin alone, no migration: two accounts made on 2.13.0 read the same, then had only the state forgotten 98/98, `smoke_release_212` 215/215, calendar harness with axe 90/90, `e2e_v2` 86/86, refusals 25/25, logs clean, the other 23 accounts' rows identical by digest, test accounts deleted; `staging.md` → "MCP 2.13.1"). An SSH tunnel through the MCP container dies when that container is replaced (a deploy, a restart): go through the Postgres container, or reopen it after each; every staging secret and both database
+  `mita_regional_ingest` NOLOGIN, `staging.md` → "MCP 2.8.0 — deployed"); since 2026-11-09 18:13 UTC `789bfb6` (deployment `20c1191f`, MCP 2.9.0, no migration, 7,047 observations, `staging.md` → "MCP 2.9.0 — deployed"); since 2026-11-12 18:28 UTC `8970756` (deployment `b1b09ac9`, MCP 2.10.0, no migration, deployed by the re-pin alone — no database access, so its 5 fictional check accounts await clean-up; `staging.md` → "MCP 2.10.0 — deployed"); since 2026-11-16 17:22 UTC `65adcd9` (deployment `da577082`, MCP 2.11.0, component v5, no migration, re-pin alone); since 2026-11-24 17:57 UTC `edb306f` (deployment `4e22b865`, MCP 2.11.0 with Gate 1, alembic 0045 by the owner-authorised key `mita-staging-2110`, revoked: dry run 28 `chatgpt` / 2 `unknown`, no `UPDATE`; every check green but the "≈" pill clipped at 320 px; all fictional accounts deleted; `staging.md` → "MCP 2.11.0 Gate 2"); since 2026-11-29 17:58 UTC `7893eca` (deployment `7007919d`, the G2-D1 fix, re-pin only by the owner's authorisation of staging deployment and read-only verification: G2-D1 check 274/274, harness 77/77, `smoke_envelopes_2100` 50/50, logs clean; fictional check accounts left, two kept for the owner's acceptance of 1 December; `staging.md` → "MCP 2.11.0 G2-D1 re-pin"); since 2026-11-30 18:46 UTC `ae95f9c` (deployment `f579a497`, MB-1 / ME-2 / ME-3, re-pin only, by the owner's staging-only authorisation: the month-end case on the last day 167/167, `e2e_v2` 79/79, the fail-closed checks 25/25 from a scratch copy that signs its user up through the page, the 1 December change and the acceptance rehearsal; the two accounts whose passwords appeared in a report retired through the temporary key `mita-staging-2110b` — database used for that only, backup restore-tested, every other account's rows identical by digest, key revoked; `staging.md` → "MCP 2.11.0 MB-1 / ME-2 / ME-3 re-pin"); since 2026-12-10 16:21 UTC `38a3e6f` (deployment `f3af946d`, the final sprint: F-2 fixed, calendar v7; alembic 0046 by the temporary key `mita-staging-2110c`, revoked; backup restore-tested; Eurostat `ilc_di01` / `hbs_str_t223` / `hbs_exp_t133` ingested; `e2e_v2` 86/86, the owner's script rehearsed 54/54, failure modes 25/25, logs clean, owner's account identical; `staging.md` → "MCP 2.11.0 final sprint"); since 2026-12-21 19:33 UTC `e17c252d` (deployment `d1d279fe`, MCP 2.12.0, alembic 0047, calendar v8; who applied 0047, how, and whether a backup was made is recorded nowhere: never apply it again); since 2026-12-22 07:07 UTC `374da23a` (deployment `531b7c3b`, MCP 2.13.0, calendar v9, the re-pin alone, no migration: an account made on 2.12.0 reads the same in every field 63/63, `smoke_release_212` 193/193, calendar harness with axe 90/90, `e2e_v2` 86/86, refusals 25/25, logs clean, every account's rows identical by digest, test accounts deleted; `staging.md` → "MCP 2.13.0"); since 2026-12-22 11:10 UTC `3ba8ffe3` (deployment `2daaf446`, MCP 2.13.1, the re-pin alone, no migration: two accounts made on 2.13.0 read the same, then had only the state forgotten 98/98, `smoke_release_212` 215/215, calendar harness with axe 90/90, `e2e_v2` 86/86, refusals 25/25, logs clean, the other 23 accounts' rows identical by digest, test accounts deleted; `staging.md` → "MCP 2.13.1"); since 2026-12-23 08:03 UTC `21a5a7eb` (deployment `82558f64`, the release candidate, also 2.13.1, the re-pin alone, no migration: an account made on `3ba8ffe3` reads the same 72/72, the category correction 82/82 on an account that had shown the defect, `smoke_release_212` 215/215, calendar harness with axe 90/90, `e2e_v2` 86/86, refusals 25/25, a copy, a new password and a deletion by the scripts for requests by mail, a new account on the deleted one's address 57/57, logs clean, the 23 existing accounts' rows identical by digest, test accounts deleted; `staging.md` → "The release candidate `21a5a7eb`"). An SSH tunnel through the MCP container dies when that container is replaced (a deploy, a restart): go through the Postgres container, or reopen it after each; every staging secret and both database
   passwords were rotated on 2026-10-23 after Railway's 2026-10-21 security
   incident (`staging.md` → "Credential rotation"). It is connected as
   `mita_mcp`, so a missing grant shows up there before production; staging
@@ -2509,25 +2913,36 @@ Rules:
   unlisted category as "Other expenses" conflates it with real data; the
   description and the `CategorySpendOut.category` schema text say so. Do not
   "fix" this by adding a synthetic `other` bucket to the payload.
-- **Production rollout facts (read-only check, 2026-10-11).** Plan:
-  `docs/chatgpt-app/production-readiness.md`.
+- **Production rollout facts (read-only checks, last on 2026-11-17).** Plan:
+  `docs/release/production-runbook.md` ("The app's production" above).
   - `mita-production` has **no Railway healthcheck**, so a new deployment goes
     Active when its container starts and the old one stops. A failed boot
     migration therefore leaves nothing serving. Enable `/health` (200 even
     when degraded) before the 0037 merge (O-11a).
   - Production DB is Railway **Postgres 17 `mita-production-db`** (private
-    host), not Supabase, and has a public TCP proxy (O-4b).
-  - Once production is at 0037, rolling the API back to a pre-merge
-    deployment cannot boot (`Can't locate revision identified by '0037'`).
-    Fix forward, or `alembic downgrade 0036` from merged code first.
-  - `scripts/mcp/check_leaked_secrets.py` compares live variables with all 33
+    host), not Supabase. Its public TCP proxy is gone since November (O-4b).
+  - Once production is at 0047, today's build cannot boot on it (`Can't locate
+    revision identified by '0047'`). The way back is the recovery build, never
+    a downgrade.
+  - `scripts/mcp/check_leaked_secrets.py` compares live variables with all 43
     committed secret fingerprints and prints names only. It is owner-run,
-    because reading production variables is owner-only.
+    because reading production variables is owner-only. Ten of the 43 were
+    found on 2026-12-22 by reading every version of every file: an earlier
+    "0 matches" proves nothing. It also says `LOOK` for `JWT_PREVIOUS_SECRET`
+    and `UNSEEN` for a variable named by `--expect` that was not in the input
+    (Railway leaves sealed ones out). What to replace, in which order:
+    `docs/release/credential-rotation-checklist.md`.
+  - **The API signs and checks user tokens with `SECRET_KEY`**
+    (`auth_jwt_service`), not with `JWT_SECRET`, and accepts anything signed
+    with `JWT_PREVIOUS_SECRET`: never put an old exposed value there.
+  - **This repository is public.** No document names where an exposed value
+    stood or what it opened: a number and a fingerprint, the rest is in the
+    owner's own inventory.
 - **The financial calendar is an MCP App** (2026-10-24, MCP 2.2.0, 24 tools;
   `docs/chatgpt-app/financial-calendar.md`). `get_calendar_month` (data, no
   template) and `show_financial_calendar` (the ONLY tool with
-  `_meta.ui.resourceUri` → `ui://mita/financial-calendar-v9.html` since
-    2.13.0; v8 from 2.12.0, v7 from the final release sprint of 2026-12-09,
+  `_meta.ui.resourceUri` → `ui://mita/financial-calendar-v10.html` since
+    2.14.0; v9 from 2.13.0, v8 from 2.12.0, v7 from the final release sprint of 2026-12-09,
     v6 from the 2.11 economic personalization, v5 from 2.11.0, v4 from
     2.10.0, v3 from 2.7.0); the
   render tool recomputes from the account and never takes figures as

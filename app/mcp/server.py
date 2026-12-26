@@ -63,6 +63,7 @@ from app.mcp.ui import apps_extension
 logger = logging.getLogger("app.mcp")
 
 INSTRUCTIONS = (
+    "For synthetic pilot accounts, cash.available and available_through are the most a user can spend until the indicated date. Treat each budget as a plan only. If cash is present and the limit is missing, give known facts and ask cash.question. Never infer receipts, the order of same-day events, one-off status, scope of a balance or automatic category assignments. Outside the pilot never request a balance or receipt. "
     "MITA is a personal budgeting app. These tools work only on the signed-in user's "
     "own MITA account, and what they save persists in MITA (not in this conversation), "
     "so it is available in every future chat. MITA has no access to anyone else's "
@@ -95,7 +96,11 @@ INSTRUCTIONS = (
     "suggestions (the days they named or their own records) and its windows "
     "(periods MITA proposes for a budget with no known days, each a share of "
     "that budget: say 'MITA suggests' and record the user's answer with "
-    "set_spending_windows) — never a budget divided by the days of the month. A "
+    "set_spending_windows) — never a budget divided by the days of the month. "
+    "When an answer has income_shortfall, the month's budget asks for more than "
+    "the monthly income: say its sentence first, with what is missing, and ask "
+    "its question; never present that budget as one that works, and never lower "
+    "the user's payments, savings or limits yourself. A "
     "saved payment listed in get_setup_status's conflicts was confirmed by "
     "nobody: ask whether it is still current before any budget "
     "(review_recurring_expense). The user's calendar is shown by "

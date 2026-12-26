@@ -10,6 +10,7 @@ country, how their income arrives — and their answers to setup questions
 
 from __future__ import annotations
 
+from datetime import date as Date
 from decimal import Decimal
 from typing import Annotated, Dict, List, Literal, Optional, Sequence
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
@@ -32,6 +33,7 @@ from app.mcp.queries.spending import spending_profile
 from app.mcp.runtime import McpRuntime
 from app.mcp.schemas import (
     CountrySuggestionOut,
+    IncomeShortfallOut,
     KnownProfileOut,
     OnboardingOut,
     ProfileUpdateOut,
@@ -49,12 +51,14 @@ from app.mcp.serializers import optional_money
 from app.mcp.tools.common import (
     NO_MONEY_MOVEMENT,
     READ_ONLY_DISCLAIMER,
+    month_shortfall,
     read_only_annotations,
     tool_meta,
     write_annotations,
 )
 from app.mcp.tools.inputs import money
 from app.regional import us_reference
+from app.services.core.engine.expense_tracker import lock_user_ledger
 from app.services.core.engine.spending_schedule import KIND_NOT_APPLICABLE
 from app.services.core.engine.user_budget_lines import is_user_line
 
@@ -166,10 +170,11 @@ COUNTRY_SOURCE_STATED = "stated"
 COUNTRY_SOURCE_HINT = "chatgpt_location_confirmed"
 UNSTATED_COUNTRY = "ZZ"  # what ChatGPT sign-up stores: "not stated"
 
-MonthlyAmount = money(
-    "Monthly amount in the user's currency, as stated (at most two decimals).",
-    minimum=Decimal("0.01"),
+MonthlyIncome = money(
+    "Monthly net income in the user's currency, as stated (at most two "
+    "decimals). 0 only when the user says they have no income now.",
     maximum=Decimal("10000000.00"),
+    allow_zero=True,
 )
 SavingsAmount = money(
     "Amount the user wants to save each month (0 if they want no fixed savings).",
@@ -225,6 +230,7 @@ class SetupAnswerIn(BaseModel):
 
 def known_profile(ctx) -> KnownProfileOut:
     return KnownProfileOut(
+        next_income_date=ctx.next_income_date,
         monthly_net_income=(
             optional_money(ctx.stated_monthly_income)
             if setup_queries.income_set(ctx)
@@ -367,16 +373,22 @@ def setup_conflicts(session, user_ctx, keys) -> List[SetupConflictOut]:
 
 
 def next_step(
-    state: setup_queries.SetupState, conflicts: Sequence[SetupConflictOut] = ()
+    state: setup_queries.SetupState,
+    conflicts: Sequence[SetupConflictOut] = (),
+    shortfall: Optional[IncomeShortfallOut] = None,
 ) -> str:
     """The one next action, everywhere it is reported: an unconfirmed saved
-    payment is asked about before a budget is built on it."""
+    payment is asked about before a budget is built on it, and a budget the
+    income does not cover is never "ready"."""
     step = state.suggested_next_step
+    if shortfall is not None and step in ("refine_plan", "record_expenses", "ready"):
+        step = "review_budget"
     if conflicts and step in (
         "ask_about_obligations",
         "build_budget",
         "describe_spending",
         "refine_plan",
+        "review_budget",
     ):
         # first whether a saved payment nobody confirmed is real, then
         # whether there are others (2.12: partly known payments are asked)
@@ -385,7 +397,9 @@ def next_step(
 
 
 def setup_state_out(
-    state: setup_queries.SetupState, conflicts: Sequence[SetupConflictOut] = ()
+    state: setup_queries.SetupState,
+    conflicts: Sequence[SetupConflictOut] = (),
+    shortfall: Optional[IncomeShortfallOut] = None,
 ) -> SetupStateOut:
     """The one setup answer (owner brief 2026-12-18, §5): plan, profile,
     readiness, what is answered, conflicts, the next action and at most three
@@ -400,7 +414,7 @@ def setup_state_out(
             unknown.append(topic)
         else:
             answered.append(topic)
-    next_action = next_step(state, conflicts)
+    next_action = next_step(state, conflicts, shortfall)
     stop_reason = None
     if not state.profile_complete:
         stop_reason = "profile_incomplete"
@@ -470,6 +484,7 @@ def setup_status_out(
     ctx,
     profile=None,
     conflicts: Sequence[SetupConflictOut] = (),
+    shortfall: Optional[IncomeShortfallOut] = None,
 ) -> SetupStatusOut:
     notes: List[str] = []
     if state.transaction_count == 0:
@@ -487,6 +502,13 @@ def setup_status_out(
         )
     if state.suggested_next_step == "describe_spending":
         notes.append(DESCRIBE_SPENDING)
+    if profile is not None and profile.not_in_plan:
+        names = ", ".join(category_label(line) for line in profile.not_in_plan)
+        notes.append(
+            f"Described by the user but not in this month's saved plan: {names}. "
+            "Nothing is budgeted for it there. Say so once and offer to preview "
+            "the month with it (preview_monthly_budget)."
+        )
     if profile is not None and profile.plan_exists and profile.missing:
         notes.append(
             f"MITA does not know when the user buys for {len(profile.missing)} "
@@ -535,7 +557,7 @@ def setup_status_out(
         savings_goal_count=state.savings_goal_count,
         months_of_history=state.months_of_history,
         missing_fields=state.missing_fields,
-        suggested_next_step=next_step(state, conflicts),
+        suggested_next_step=next_step(state, conflicts, shortfall),
         known=known_profile(ctx),
         spending=(
             spending_out(profile)
@@ -545,7 +567,8 @@ def setup_status_out(
             )
         ),
         onboarding=onboarding_out(state),
-        state=setup_state_out(state, conflicts),
+        state=setup_state_out(state, conflicts, shortfall),
+        income_shortfall=shortfall,
         region=region,
         notes=notes,
     )
@@ -649,6 +672,7 @@ def register(server: MCPServer, runtime: McpRuntime) -> None:
                 user_ctx,
                 spending_profile(session, user_ctx),
                 conflicts=setup_conflicts(session, user_ctx, runtime.data_keys),
+                shortfall=month_shortfall(session, user_ctx),
             )
 
         return await runtime.execute(
@@ -666,7 +690,14 @@ def register(server: MCPServer, runtime: McpRuntime) -> None:
     )
     async def update_financial_profile(
         ctx: Context,
-        monthly_net_income: Optional[MonthlyAmount] = None,
+        next_income_date: Annotated[
+            Optional[Date],
+            Field(
+                description="Only the date the user confirms for their next expected income. Never credit this to the balance. Synthetic pilot only."
+            ),
+        ] = None,
+        forget_next_income_date: bool = False,
+        monthly_net_income: Optional[MonthlyIncome] = None,
         currency: Annotated[
             Optional[str],
             Field(
@@ -862,7 +893,21 @@ def register(server: MCPServer, runtime: McpRuntime) -> None:
                 ),
             }
             sent = {k: v for k, v in sent.items() if v is not None}
-            if not sent and not forget_state and not forget_gross:
+            change_date = next_income_date is not None or forget_next_income_date
+            if change_date:
+                from app.services.financial_features import enabled
+
+                if not enabled("MONEY_ON_HAND", user_ctx):
+                    raise ValidationError(
+                        "Expected income dates are limited to the synthetic pilot."
+                    )
+                if next_income_date and (
+                    forget_next_income_date or next_income_date < user_ctx.today
+                ):
+                    raise ValidationError(
+                        "Confirm one expected date today or later, or forget the date."
+                    )
+            if not sent and not forget_state and not forget_gross and not change_date:
                 raise ValidationError(
                     "Send at least one field the user stated: monthly_net_income, "
                     "currency, timezone, household_size, children_under_14, "
@@ -887,6 +932,7 @@ def register(server: MCPServer, runtime: McpRuntime) -> None:
                 )
 
             def write(s) -> ProfileUpdateOut:
+                lock_user_ledger(s, user_ctx.user_id)
                 user = s.get(User, user_ctx.user_id)
                 # Locked: two concurrent updates (a household size and its
                 # children) are checked one after the other, never combined
@@ -978,6 +1024,11 @@ def register(server: MCPServer, runtime: McpRuntime) -> None:
                     )
                     s.add(profile)
                 changed: List[str] = []
+                if change_date and profile.next_income_date != next_income_date:
+                    profile.next_income_date = next_income_date
+                    profile.income_date_confirmed_at = now if next_income_date else None
+                    profile.income_date_source = "user" if next_income_date else None
+                    changed.append("next_income_date")
 
                 def confirm(field: str, attr: str, column: str, value) -> None:
                     """Store a stated value on ``users`` and mark it confirmed.
@@ -1210,6 +1261,7 @@ def register(server: MCPServer, runtime: McpRuntime) -> None:
                 after_ctx = load_user_context(s, user_ctx.user_id, now=now)
                 after = setup_queries.setup_state(s, after_ctx)
                 conflicts = setup_conflicts(s, after_ctx, runtime.data_keys)
+                shortfall = month_shortfall(s, after_ctx)
                 s.commit()
 
                 fields = [f for f in UPDATED_ORDER if f in changed]
@@ -1239,13 +1291,15 @@ def register(server: MCPServer, runtime: McpRuntime) -> None:
                     )
                 return ProfileUpdateOut(
                     status="updated" if changed else "unchanged",
-                    updated_fields=fields,
+                    updated_fields=fields
+                    + (["next_income_date"] if "next_income_date" in changed else []),
                     profile=known_profile(after_ctx),
                     profile_complete=after.profile_complete,
                     missing_fields=after.missing_fields,
-                    suggested_next_step=next_step(after, conflicts),
+                    suggested_next_step=next_step(after, conflicts, shortfall),
                     onboarding=onboarding_out(after),
-                    state=setup_state_out(after, conflicts),
+                    state=setup_state_out(after, conflicts, shortfall),
+                    income_shortfall=shortfall,
                     region=region_out(after_ctx),
                     notes=notes,
                 )

@@ -36,6 +36,11 @@ Budget lines the user names and sets themselves (F-11: "Fuel €200",
 asked for in this preview — and MITA allocates only the money left, leaving
 out its own lines that a user line replaces (``mcp_budget_lines``).
 ChatGPT decides what the user's words mean; nothing here interprets them.
+Two things only the user can say about such a line (2.13.2): whether its
+amount is a limit for every month or what the month's own purchases cost
+(``queries/own_amounts``), and whether it is money the plan already has under
+another name (``queries/same_spending``) — one name is one line, everything
+else is asked.
 
 Against a saved plan the draft keeps two lists apart (owner brief 2026-12-22,
 §2): ``changes`` — lines whose monthly money differs — and
@@ -45,6 +50,11 @@ line and nothing the plan's rows do not show. Continued into a month with no
 plan, the user's own lines are listed (``carried_over``) with what is unclear
 about them, and a line the user said is for one month only stays in it
 (``once``).
+
+What the user described and this budget does not hold is never dropped in
+silence (2.13.2, ``queries/described``): a line no money was left for is in
+``ProfileAllocation.requested``, every other one in ``described`` with the
+question that would budget it.
 
 The draft's digest covers exactly what would be saved (allocations and the
 day-by-day layout). ``save_monthly_budget`` recomputes the draft from the
@@ -62,7 +72,7 @@ from collections import defaultdict
 from dataclasses import dataclass, field, replace
 from datetime import date, timedelta
 from decimal import ROUND_HALF_UP, Decimal
-from typing import Dict, FrozenSet, List, Mapping, Optional, Tuple
+from typing import Dict, FrozenSet, List, Mapping, Optional, Sequence, Tuple
 from uuid import UUID
 
 from sqlalchemy import select
@@ -73,11 +83,26 @@ from app.db.models import ScheduledExpense
 from app.mcp.categories import PLAN_LABELS, label, source_of
 from app.mcp.crypto import DraftClaims
 from app.mcp.errors import ValidationError
-from app.mcp.queries import budget_lines, ledger, personalization
+from app.mcp.queries import (
+    assignment,
+    budget_lines,
+    described,
+    ledger,
+    own_amounts,
+    personalization,
+)
 from app.mcp.queries import plan as plan_queries
+from app.mcp.queries import same_spending
 from app.mcp.queries import setup as setup_queries
+from app.mcp.queries.own_amounts import OwnAmount
 from app.mcp.queries.periods import UserContext, month_days
 from app.mcp.queries.spending import count_question, day_question
+from app.services.core.engine.counted_purchases import (
+    IS_LIMIT,
+    IS_NOT_SAID,
+    IS_PURCHASES,
+    AmountMark,
+)
 from app.services.core.engine.spending_rhythm import (
     HISTORY_MONTHS,
     complete_months_before,
@@ -99,10 +124,11 @@ from app.services.core.engine.spending_schedule import (
 )
 from app.services.core.engine.user_budget_lines import (
     ENGINE_BUCKETS,
-    PlanDoesNotFit,
+    PlanConflict,
     is_user_line,
 )
-from app.services.expense_lines import line_map
+from app.services.expense_lines import line_map, month_rules
+from app.services.financial_features import enabled
 from app.services.monthly_obligations import due_dates_in_month
 from app.services.monthly_plan_service import (
     ProfileAllocation,
@@ -113,6 +139,7 @@ from app.services.monthly_plan_service import (
 from app.services.obligation_lines import bill_key, is_bill_key
 from app.services.spending_patterns import (
     LinePatterns,
+    Statement,
     line_patterns,
     not_applicable,
     period_answers,
@@ -157,9 +184,10 @@ class HistorySummary:
     category_averages: Dict[str, Decimal] = field(default_factory=dict)
 
 
-# One requested line: (name or line key, monthly amount, MITA lines it
-# replaces — None keeps the saved choice for an existing line).
-RequestLine = Tuple[str, Decimal, Optional[Tuple[str, ...]]]
+# One requested line: (name or line key, monthly amount — None when MITA
+# counts it (``amount_is``) or it stays as it is —, MITA lines it replaces —
+# None keeps the saved choice for an existing line).
+RequestLine = Tuple[str, Optional[Decimal], Optional[Tuple[str, ...]]]
 # One requested spending pattern: (line name or key, how it is bought).
 RequestPattern = Tuple[str, SpendingPattern]
 
@@ -201,6 +229,10 @@ class DraftRequest:
     patterns: Tuple[RequestPattern, ...] = ()
     # (line name or key, True: for this month only | False: every month)
     once: Tuple[Tuple[str, bool], ...] = ()
+    # (line name or key, what the user said its amount is: own_amounts.ANSWERS)
+    amount_is: Tuple[Tuple[str, str], ...] = ()
+    counts: Tuple[Tuple[str, Tuple[str, ...]], ...] = ()
+    apply_existing: bool = False
 
     @property
     def empty(self) -> bool:
@@ -213,24 +245,30 @@ class DraftRequest:
             expires,
             digest,
             tuple(
-                (key, format(amount, "f"), replaces)
+                (key, None if amount is None else format(amount, "f"), replaces)
                 for key, amount, replaces in self.lines
             ),
             self.remove,
             tuple(_pattern_claim(name, p) for name, p in self.patterns),
             self.once,
+            self.amount_is,
+            self.counts,
+            self.apply_existing,
         )
 
     @classmethod
     def from_claims(cls, claims: DraftClaims) -> "DraftRequest":
         return cls(
             tuple(
-                (key, Decimal(amount), replaces)
+                (key, None if amount is None else Decimal(amount), replaces)
                 for key, amount, replaces in claims.lines
             ),
             tuple(claims.remove),
             tuple(_pattern_from_claim(c) for c in claims.patterns),
             tuple(claims.once),
+            tuple(claims.amount_is),
+            claims.counts,
+            claims.apply_existing,
         )
 
 
@@ -288,19 +326,42 @@ class ScheduleChange:
 @dataclass(frozen=True)
 class CarriedLine:
     line: str
-    amount: Decimal
-    # monthly_limit: a whole month's plan held it, or the user kept it
-    # through a second month. unclear: what the amount was for is not known.
+    amount: Decimal  # in this month
+    # monthly_limit: a whole month's plan held it, the user kept it through a
+    # second month, or said so. purchases: what this month's purchases cost.
+    # unclear: what the amount was for is not known.
     reading: str
-    # unclear: why — the plan it comes from began late, or its date may have
-    # been a single occasion
+    # unclear: why — the plan it comes from began late, its date may have
+    # been a single occasion, or it is what that month's purchases cost and
+    # may as well be a limit
     why: Optional[str] = None
+    # purchases: the line's amount in the month it comes from
+    before: Optional[Decimal] = None
+
+    def with_amount(self, own: OwnAmount) -> "CarriedLine":
+        """The line as this month has it. What the user said about its amount
+        stands against MITA's doubts about the plan it comes from."""
+        if own.meaning == IS_PURCHASES:
+            return replace(
+                self,
+                amount=own.amount,
+                reading=READING_PURCHASES,
+                why=None,
+                before=self.amount,
+            )
+        if own.meaning == IS_LIMIT:
+            return replace(self, reading=READING_MONTHLY, why=None)
+        if own.meaning == IS_NOT_SAID:
+            return replace(self, reading=READING_UNCLEAR, why=WHY_NOT_SAID)
+        return self
 
 
 READING_MONTHLY = "monthly_limit"
+READING_PURCHASES = "purchases"
 READING_UNCLEAR = "unclear"
 WHY_PART_MONTH = "part_month"
 WHY_DATED = "dated"
+WHY_NOT_SAID = "not_said"
 # A plan first saved in the month's first week is read as the whole month's.
 WHOLE_MONTH_UNTIL = 7
 
@@ -308,7 +369,8 @@ WHOLE_MONTH_UNTIL = 7
 @dataclass(frozen=True)
 class CarriedOver:
     """The user's own lines a month without a plan continues from an earlier
-    one, with the same amounts; ``left_out``: the ones for that month only."""
+    one, with the same amounts, or this month's own purchases for a line that
+    counts them; ``left_out``: the ones for that month only."""
 
     year: int
     month: int
@@ -338,6 +400,8 @@ class BudgetDraft:
     # saved month, and notes for the user.
     request: DraftRequest = field(default_factory=DraftRequest)
     replaces: Dict[str, Tuple[str, ...]] = field(default_factory=dict)
+    counts: dict = field(default_factory=dict)
+    moves: tuple = ()
     changes: Tuple[LineChange, ...] = ()
     notes: Tuple[str, ...] = ()
     # How each line's money is laid out (spending_schedule.LINE_KINDS) and
@@ -374,6 +438,20 @@ class BudgetDraft:
     once: Dict[str, Optional[SpendingPattern]] = field(default_factory=dict)
     schedule_since: Dict[str, date] = field(default_factory=dict)
     past_dates: Dict[str, Tuple[date, ...]] = field(default_factory=dict)
+    # 2.13.2: what the user described that this budget has no money for and
+    # does not name among what was left without any
+    described: Tuple["described.DescribedLine", ...] = ()
+    # described as spending, but saved payments: {line: the payments in words}
+    as_payments: Mapping[str, Tuple[str, ...]] = field(default_factory=dict)
+    # each of the user's own lines: its amount, what it is and what the
+    # month's own purchases cost
+    own_amounts: Mapping[str, OwnAmount] = field(default_factory=dict)
+    # what MITA takes for granted about which spending is which
+    # (``queries/same_spending``)
+    assumed: Tuple[str, ...] = ()
+    # what the user's savings goals already reserve in the month, beside the
+    # plan: not in it, and nothing in it is planned with that money
+    goals: Decimal = ZERO
 
     @property
     def user_lines(self) -> FrozenSet[str]:
@@ -628,6 +706,7 @@ def _digest(
     kinds: Optional[Dict[str, str]] = None,
     patterns: Optional[Dict[str, SpendingPattern]] = None,
     once: Optional[Dict[str, Optional[SpendingPattern]]] = None,
+    marks: Optional[Dict[str, AmountMark]] = None,
 ) -> bytes:
     canonical = {
         "month": f"{year:04d}-{month:02d}",
@@ -659,6 +738,12 @@ def _digest(
             (line, json.dumps(pattern_json(pattern), sort_keys=True))
             for line, pattern in once.items()
         )
+    if marks:
+        # what the user said an amount is, saved with the plan
+        canonical["amounts"] = sorted(
+            (line, json.dumps(mark.json(), sort_keys=True))
+            for line, mark in marks.items()
+        )
     text = json.dumps(canonical, separators=(",", ":"), default=str)
     return hashlib.sha256(text.encode()).digest()
 
@@ -678,36 +763,106 @@ PLAN_DOES_NOT_FIT = (
     "(details) and ask what to change; never lower their amounts yourself."
 )
 
+NO_INCOME = (
+    "The user's stated monthly net income is 0.00, so there is nothing to "
+    "build a budget from and MITA prepared nothing. Ask whether an income is "
+    "expected (update_financial_profile); never assume one."
+)
+
+ASKS_FOR = (
+    " The month asks for {asked} — bills, savings, the user's own budget lines "
+    "and what their savings goals reserve — {excess} more than the income "
+    "(details)."
+)
+
+
+def _refuse_over_income(
+    ctx: UserContext, asks: PlanConflict, amounts: Mapping[str, OwnAmount]
+) -> None:
+    """What only the user can lower is more than the income: nothing is
+    prepared, and every part is said to the cent (owner decision 2026-12-23;
+    before, a zero income and bills above the income were refused without an
+    amount)."""
+    if asks.income <= ZERO:
+        text = NO_INCOME + (_asks_for(asks) if asks.asked > ZERO else "")
+        details = {"reason": "no_income", "currency": ctx.currency, **asks.details()}
+    elif asks.savings > ZERO and asks.savings >= asks.income:
+        # Never a stated target silently turned into zero (owner brief
+        # 2026-12-20, §2; the rollover's clamp did that here): a target the
+        # income cannot leave room beside is the user's choice to change.
+        text = SAVINGS_NOT_BELOW_INCOME.format(
+            savings=format(asks.savings, ".2f"), income=format(asks.income, ".2f")
+        )
+        details = {
+            "reason": "savings_not_below_income",
+            "currency": ctx.currency,
+            "monthly_savings_target": format(asks.savings, ".2f"),
+            "monthly_net_income": format(asks.income, ".2f"),
+        }
+        if asks.asked > asks.savings:
+            text += _asks_for(asks)
+            details.update(asks.details())
+    elif asks.excess > ZERO:
+        text = PLAN_DOES_NOT_FIT.format(excess=format(asks.excess, ".2f"))
+        if asks.goals > ZERO:
+            text += _asks_for(asks)
+        text += own_amounts.counted_words(amounts, ctx.currency)
+        details = {"reason": "plan_exceeds_income", "currency": ctx.currency}
+        details.update(asks.details())
+    else:
+        return
+    raise ValidationError(text, details=details)
+
+
+def _asks_for(asks: PlanConflict) -> str:
+    return ASKS_FOR.format(
+        asked=format(asks.asked, ".2f"), excess=format(asks.excess, ".2f")
+    )
+
 
 def _user_lines(
     db: Session,
     ctx: UserContext,
-    month_label: str,
-    saved_totals: Dict[str, Decimal],
+    year: int,
+    month: int,
+    saved_totals: Mapping[str, Decimal],
     request: DraftRequest,
-) -> Tuple[Dict[str, Decimal], Dict[str, Tuple[str, ...]], DraftRequest]:
-    """The month's user lines after the request: ``({key: amount}, {key:
-    MITA lines it replaces}, the request with names resolved to keys)`` —
-    its patterns are resolved by ``_requested_patterns``."""
+    said: Mapping[str, Statement],
+) -> Tuple[FrozenSet[str], Dict[str, Tuple[str, ...]], DraftRequest]:
+    """The month's user lines after the request: ``(their keys, {key: MITA
+    lines it replaces}, the request with names resolved to keys)`` — its
+    patterns are resolved by ``_requested_patterns``, the amounts settled by
+    ``own_amounts``. ``said``: the lines the user described, with or without
+    an amount: the same name is the same line, and one MITA asks about can be
+    taken out too ("no, leave it out" answers the question)."""
     if request.empty and not any(is_user_line(c) for c in saved_totals):
-        return {}, {}, request  # an automatic-only budget, as before F-11
+        return frozenset(), {}, request  # an automatic-only budget, as before F-11
     stored = budget_lines.stored_lines(db, ctx)
-    known = set(stored) | {c for c in saved_totals if is_user_line(c)}
-    lines = {c: a for c, a in saved_totals.items() if is_user_line(c)}
+    for line, (hide, _take) in month_rules(
+        db, ctx.user_id, date(year, month, 1), inherit=True
+    ).items():
+        stored[line] = hide
+    known = set(stored) | {c for c in (*saved_totals, *said) if is_user_line(c)}
+    lines = {c for c in saved_totals if is_user_line(c)}
     replaces = {key: stored.get(key, ()) for key in lines}
-    asked_once = dict(request.once)
+    asked_once, answers = dict(request.once), dict(request.amount_is)
     once: List[Tuple[str, bool]] = []
+    amount_is: List[Tuple[str, str]] = []
 
     removed: List[str] = []
     for name in request.remove:
         key = budget_lines.key_for(name, known)
-        if key not in lines:
+        if (
+            key not in lines
+            and key
+            not in described.own_lines(db, ctx, said, lines, year, month).waiting
+        ):
             raise ValidationError(
                 f"{label(key)} is not one of the user's budget lines in "
-                f"{month_label}'s plan.",
+                f"{year:04d}-{month:02d}'s plan.",
                 details={"reason": "unknown_budget_line"},
             )
-        lines.pop(key)
+        lines.discard(key)
         replaces.pop(key, None)
         removed.append(key)
 
@@ -723,7 +878,7 @@ def _user_lines(
             )
         named.add(key.casefold())
         known.add(key)
-        lines[key] = amount
+        lines.add(key)
         if replaced is not None:
             replaces[key] = tuple(sorted(set(replaced)))
         else:
@@ -731,10 +886,17 @@ def _user_lines(
         resolved.append((key, amount, replaced))
         if name in asked_once:
             once.append((key, asked_once[name]))
+        if name in answers:
+            amount_is.append((key, answers[name]))
     return (
-        lines,
+        frozenset(lines),
         replaces,
-        DraftRequest(tuple(resolved), tuple(removed), once=tuple(once)),
+        DraftRequest(
+            tuple(resolved),
+            tuple(removed),
+            once=tuple(once),
+            amount_is=tuple(amount_is),
+        ),
     )
 
 
@@ -743,16 +905,18 @@ def _carried_over(
     ctx: UserContext,
     template: Tuple[int, int],
     patterns: Mapping[str, SpendingPattern],
-) -> Tuple[Dict[str, Decimal], CarriedOver]:
+) -> Tuple[Dict[str, Decimal], Mapping[str, AmountMark], CarriedOver]:
     """The user's own lines of an earlier month, as a month without a plan
-    continues them: ``({line: amount}, what to show about them)``.
+    continues them: ``({line: amount there}, what that plan says its amounts
+    are, what to show about them)``.
 
-    Amounts are carried exactly, never scaled. A line said to be for that
-    month only stays there. An amount from a plan first saved after the
-    month's first week may have been meant for the rest of that month, and a
-    day of the month may have been a single occasion: MITA cannot tell and
-    says so — unless the month before that plan already had the line, which
-    makes it the user's monthly one."""
+    Amounts are never scaled: they are carried exactly, and a line that
+    counts its purchases counts this month's (``CarriedLine.with_amount``). A
+    line said to be for that month only stays there. An amount from a plan
+    first saved after the month's first week may have been meant for the rest
+    of that month, and a day of the month may have been a single occasion:
+    MITA cannot tell and says so — unless the month before that plan already
+    had the line, which makes it the user's monthly one."""
     view = plan_queries.month_plan(db, ctx, *template)
     totals = {
         line: amount
@@ -788,20 +952,79 @@ def _carried_over(
             return CarriedLine(line, amount, READING_UNCLEAR, WHY_DATED)
         return CarriedLine(line, amount, READING_MONTHLY)
 
-    return totals, CarriedOver(
-        *template,
-        began=late,
-        lines=tuple(
-            read(line, amount)
-            for line, amount in sorted(totals.items(), key=lambda x: (-x[1], x[0]))
+    return (
+        totals,
+        view.amounts,
+        CarriedOver(
+            *template,
+            began=late,
+            lines=tuple(
+                read(line, amount)
+                for line, amount in sorted(totals.items(), key=lambda x: (-x[1], x[0]))
+            ),
+            left_out=left_out,
         ),
-        left_out=left_out,
     )
 
 
-def _same_name_notes(allocation: ProfileAllocation) -> List[str]:
-    """A user line named like one of MITA's lines still in the plan."""
+def _counts_here_notes(
+    asked: Sequence[RequestLine],
+    replaces: Mapping[str, Sequence[str]],
+    stored: Mapping[str, Sequence[str]],
+) -> List[str]:
+    """What the preview changes about which recorded expenses count on one of
+    the user's lines, where the line's name does not say it: they agree to it
+    together with the budget. ``replaces``: after the request."""
+    takes, leaves = [], []
+    for line, _amount, codes in asked:
+        if codes is None:
+            continue  # the earlier choice stays
+        now, before = set(replaces.get(line, ())), set(stored.get(line, ()))
+        new = same_spending.of_another_name(line, sorted(now - before))
+        gone = same_spending.of_another_name(line, sorted(before - now))
+        if new:
+            takes.append(same_spending.takes_words(line, new))
+        if gone:
+            leaves.append(same_spending.takes_words(line, gone))
     notes = []
+    if takes:
+        notes.append(
+            "Everything recorded in the category in brackets will count on that "
+            f"budget: {'; '.join(takes)}. Tell the user in one sentence. If a "
+            "budget is for an occasion, or holds only some of that spending, it "
+            "is not the same spending: preview again with replaces [] for it."
+        )
+    if leaves:
+        notes.append(
+            "Expenses recorded in the category in brackets no longer count on "
+            f"that budget once this is saved, this month's included: "
+            f"{'; '.join(leaves)}. Without a budget of its own, that spending "
+            "is in none, and the other budgets have that much less."
+        )
+    return notes
+
+
+def _same_name_notes(
+    allocation: ProfileAllocation, patterns: Mapping[str, SpendingPattern]
+) -> List[str]:
+    """A user line named like one of MITA's lines still in the plan, or like
+    one the user described that the plan has no money for."""
+    notes = []
+    for key in sorted(allocation.manual):
+        for bucket, pattern in sorted(patterns.items()):
+            if (
+                bucket in ENGINE_BUCKETS
+                and bucket not in allocation.discretionary
+                and pattern.kind != KIND_NOT_APPLICABLE
+                and PLAN_LABELS[bucket].casefold() == label(key).casefold()
+            ):
+                notes.append(
+                    f"The user described MITA's '{PLAN_LABELS[bucket]}' line "
+                    f"({bucket}) and has a line of their own called "
+                    f"'{label(key)}'. If they are the same spending, preview "
+                    f"again with replaces ['{bucket}'] for the user's line: what "
+                    "they said about it then counts for their line."
+                )
     for key in sorted(allocation.manual):
         folded = label(key).casefold()
         for bucket in sorted(allocation.discretionary):
@@ -835,21 +1058,6 @@ def build_draft(
         )
     income = ctx.stated_monthly_income
     savings = setup_queries.known_monthly_savings(ctx) or ZERO
-    if savings > ZERO and savings >= income:
-        # Never a stated target silently turned into zero (owner brief
-        # 2026-12-20, §2; the rollover's clamp did that here): a target the
-        # income cannot leave room beside is the user's choice to change.
-        raise ValidationError(
-            SAVINGS_NOT_BELOW_INCOME.format(
-                savings=format(savings, "f"), income=format(income, "f")
-            ),
-            details={
-                "reason": "savings_not_below_income",
-                "currency": ctx.currency,
-                "monthly_savings_target": format(savings, "f"),
-                "monthly_net_income": format(income, "f"),
-            },
-        )
     obligations = obligations_for_month(db, ctx, year, month)
     starts_later = payments_starting_after(db, ctx, year, month)
     fixed: Dict[str, Decimal] = {}
@@ -861,30 +1069,48 @@ def build_draft(
     saved_totals = view.base_by_line()
     statements = stored_statements(db, ctx.user_id)
     notes: List[str] = []
-    line_totals = saved_totals
+    # the plan the user's own lines are in now, and its month
+    line_totals: Mapping[str, Decimal] = saved_totals
+    marks, plan_month = view.amounts, (year, month)
     carried: Optional[CarriedOver] = None
     if not saved:
         # No plan for the month yet: the user's own lines continue from their
         # latest month, as MITA's rollover carries a month forward.
         template = latest_plan_month_before(db, ctx.user_id, year, month)
         if template is not None:
-            line_totals, carried = _carried_over(
+            line_totals, marks, carried = _carried_over(
                 db, ctx, template, {k: said.pattern for k, said in statements.items()}
             )
+            plan_month = template
     lines, replaces, resolved = _user_lines(
-        db, ctx, f"{year:04d}-{month:02d}", line_totals, request
+        db, ctx, year, month, line_totals, request, statements
     )
-    if carried is not None:
-        # what this request sets again or takes out is the user's answer
-        settled = {key for key, _amount, _replaces in resolved.lines}
-        carried = replace(
-            carried,
-            lines=tuple(
-                x for x in carried.lines if x.line in lines and x.line not in settled
-            ),
+    # One spending is budgeted once (``same_spending``): never beside the
+    # saved payment of the same name, nor beside MITA's own line of it.
+    payments = same_spending.saved_payments(db, ctx, year, month)
+    same_spending.refuse_reserved_twice(
+        [key for key, *_ in resolved.lines], payments, savings, ctx.currency
+    )
+    joined = same_spending.joined_by_name(lines, replaces)
+    replaces.update({line: (code,) for line, code in joined.items()})
+    counts = assignment.resolve(
+        db,
+        ctx,
+        date(year, month, 1),
+        lines,
+        request,
+        replaces,
+        notes,
+        view.lines.claims,
+    )
+    if not enabled("MONTH_RULES", ctx) and any(
+        codes is not None for _line, _amount, codes in resolved.lines
+    ):
+        notes.extend(
+            _counts_here_notes(
+                resolved.lines, replaces, budget_lines.stored_lines(db, ctx)
+            )
         )
-        if not (carried.lines or carried.left_out):
-            carried = None
     # How the user buys for each line: one rule for every surface
     # (``spending_patterns.line_patterns``), overridden by what this preview
     # asks for (saved with the plan). A line for this month only has its own.
@@ -919,6 +1145,13 @@ def build_draft(
         **said_for.said,
         **{line: statements[line].pattern for line in once if line in statements},
     }
+    # what the amounts of the user's own lines have been until now
+    known = own_amounts.known_lines(
+        {line: a for line, a in line_totals.items() if is_user_line(line)},
+        marks,
+        patterns,
+        *plan_month,
+    )
     patterns.update(asked)
     notes.extend(_pattern_notes(said_for, set(asked) | set(once), statements))
     for line, pattern in sorted(asked.items()):
@@ -941,28 +1174,80 @@ def build_draft(
                 question,
                 details={"reason": "purchases_exceed_days", "line": line},
             )
+    given = {key: a for key, a, _replaces in resolved.lines if a is not None}
+    amounts = own_amounts.settle(
+        lines,
+        given,
+        dict(resolved.amount_is),
+        known,
+        patterns,
+        once,
+        year,
+        month,
+        ctx.currency,
+    )
+    _refuse_over_income(
+        ctx,
+        PlanConflict(
+            income=income,
+            bills=sum(fixed.values(), ZERO),
+            savings=savings,
+            user_set=sum((own.amount for own in amounts.values()), ZERO),
+            goals=view.goals,
+        ),
+        amounts,
+    )
+    if carried is not None:
+        # an amount this request sets, or what it says of one, is the user's
+        # answer: nothing is continued there
+        answered = {*given, *(key for key, _said in resolved.amount_is)}
+        carried = replace(
+            carried,
+            lines=tuple(
+                x.with_amount(amounts[x.line])
+                for x in carried.lines
+                if x.line in amounts and x.line not in answered
+            ),
+        )
+        if not (carried.lines or carried.left_out):
+            carried = None
+    # a line it continues is asked about there, with the others
+    continued = {x.line for x in carried.lines} if carried is not None else set()
+    which = own_amounts.question(
+        [
+            (line, own)
+            for line, own in amounts.items()
+            if own.meaning == IS_NOT_SAID and line not in continued
+        ],
+        year,
+        month,
+        ctx.currency,
+    )
+    if which is not None:
+        notes.append(which)
     excluded = tuple(sorted(not_applicable(patterns)))
+    confirmed = {line for line, p in patterns.items() if p.kind != KIND_NOT_APPLICABLE}
     replaced_by_user = {code for codes in replaces.values() for code in codes}
+    # MITA's own guess at spending the user saved as a payment
+    as_payment = same_spending.suggested_as_payment(
+        ENGINE_BUCKETS - confirmed - set(excluded) - replaced_by_user, payments
+    )
+    elsewhere = replaced_by_user | set(as_payment)
     answers = setup_queries.setup_answers(db, ctx.user_id)
     unknown: Tuple[str, ...] = ()
     if setup_queries.personalized_spending(answers):
-        confirmed = {
-            line for line, p in patterns.items() if p.kind != KIND_NOT_APPLICABLE
-        }
-        unknown = tuple(
-            sorted(ENGINE_BUCKETS - confirmed - set(excluded) - replaced_by_user)
-        )
+        unknown = tuple(sorted(ENGINE_BUCKETS - confirmed - set(excluded) - elsewhere))
     # 2.11 economic personalization: the household's class from official
     # statistics, and each of MITA's remaining lines' evidence — what the
     # user said, their history, statistics for their income fifth — read
     # inside this transaction, so the save under the ledger lock rebuilds the
     # same draft (the digest covers the amounts they produce).
-    # Every MITA line the user's own lines do not replace — the draft's and
+    # Every MITA line whose money is nowhere else in the plan — the draft's and
     # those it leaves out (not_applicable, never confirmed): the comparison
     # runs keep the latter, so freed_money and not_included.would_suggest show
     # what MITA would really give them (independent review 2026-12-02, F3).
     # The draft run removes them before the fit: its amounts are unchanged.
-    mita_lines = ENGINE_BUCKETS - replaced_by_user
+    mita_lines = ENGINE_BUCKETS - elsewhere
     first_recorded = ledger.first_expense_day(db, ctx)  # one read, two uses
     found = personalization.evidence(
         db,
@@ -976,36 +1261,23 @@ def build_draft(
         bill_categories={item.category for item in obligations},
         # the ledger's rule over this draft's lines: fuel recorded as ``gas``
         # is the user's own Fuel line's history when it replaces MITA's
-        line_map=line_map(mita_lines | set(lines), replaces),
+        line_map=line_map(mita_lines | set(lines), replaces, counts),
     )
     engine_inputs = dict(
         monthly_income=income,
         savings_goal=savings,
         region=ctx.region,
         fixed_expenses=fixed,
-        manual_allocations=lines,
+        manual_allocations={line: own.amount for line, own in amounts.items()},
         income_tier=personalization.engine_tier(found.position),
         line_amounts=found.line_amounts,
         line_ranks=found.line_ranks,
+        reserved_for_goals=view.goals,
     )
-    try:
-        allocation = allocations_from_profile(
-            **engine_inputs,
-            replaced_buckets=replaced_by_user | set(excluded) | set(unknown),
-        )
-    except PlanDoesNotFit as error:
-        details = {"reason": "plan_exceeds_income", "currency": ctx.currency}
-        details.update(error.conflict.details())
-        raise ValidationError(
-            PLAN_DOES_NOT_FIT.format(excess=format(error.conflict.excess, "f")),
-            details=details,
-        ) from None
-    except ValueError:
-        raise ValidationError(
-            "The user's saved repeating obligations add up to more than their "
-            "stated monthly net income, so MITA cannot build a budget. Check both "
-            "with the user."
-        ) from None
+    allocation = allocations_from_profile(
+        **engine_inputs,
+        replaced_buckets=elsewhere | set(excluded) | set(unknown),
+    )
     # Each comparison is the draft against the same engine run with exactly
     # one set of lines kept, so each conserves to the cent and names only
     # lines of this draft: not_applicable lines (as in 2.7.0 when nothing is
@@ -1013,12 +1285,12 @@ def build_draft(
     freed = _freed_money(
         allocation,
         excluded,
-        dict(engine_inputs, replaced_buckets=replaced_by_user | set(unknown)),
+        dict(engine_inputs, replaced_buckets=elsewhere | set(unknown)),
     )
     unconfirmed = (
         _compare(
             allocations_from_profile(
-                **engine_inputs, replaced_buckets=replaced_by_user | set(excluded)
+                **engine_inputs, replaced_buckets=elsewhere | set(excluded)
             ),
             allocation,
             unknown,
@@ -1040,16 +1312,32 @@ def build_draft(
     calendar_map, kinds = behavioral_month_calendar(
         year, month, allocation.allocations, dated_bills(obligations), patterns
     )
+    theirs = described.own_lines(
+        db, ctx, statements, {*lines, *resolved.remove}, year, month
+    )
+    not_held = described.not_budgeted(
+        {
+            **{c: p for c, p in patterns.items() if c in ENGINE_BUCKETS},
+            **theirs.waiting,
+        },
+        set(allocation.allocations)
+        | {c for c, amount in allocation.requested.items() if amount > ZERO},
+        year,
+        month,
+    )
     shown = {
         line: p
         for line, p in patterns.items()
         if line in allocation.allocations or line in excluded
     }
     for line, pattern in sorted(shown.items()):
+        own = amounts.get(line)
         if (
             pattern.typical_amount is not None
             and kinds.get(line) == "planned"
             and line in allocation.allocations
+            # else the question about its amount has said both figures
+            and (own is None or own.meaning != IS_NOT_SAID)
         ):
             dates = purchase_dates(pattern, year, month)
             each = (allocation.allocations[line] / len(dates)).quantize(
@@ -1060,7 +1348,34 @@ def build_draft(
                     f"{label(line)}: {len(dates)} purchases this month of about "
                     f"{format(each, 'f')} each from its monthly amount; the user "
                     f"said a purchase is usually {format(pattern.typical_amount, 'f')}."
+                    + (own_amounts.COUNT_INSTEAD if own and not own.meaning else "")
                 )
+    if not enabled("MONTH_RULES", ctx):
+        notes.extend(
+            same_spending.joined_words(line, code)
+            for line, code in sorted(joined.items())
+        )
+    notes.extend(
+        same_spending.questions(
+            allocation.manual,
+            replaces,
+            allocation.discretionary,
+            confirmed,
+            payments,
+            allocation.savings,
+            ctx.currency,
+        )
+    )
+    notes.extend(_same_name_notes(allocation, patterns))
+    assumed = [
+        same_spending.left_out_words(line, found_payments)
+        for line, found_payments in as_payment.items()
+    ]
+    apart = same_spending.assumed_apart(
+        allocation.manual, replaces, allocation.discretionary
+    )
+    if apart:
+        assumed.append(apart)
     compared, rekeyed = comparable_saved_totals(saved_totals, obligations)
     schedule_changes = _schedule_changes(
         view,
@@ -1107,7 +1422,21 @@ def build_draft(
     if spending_state == setup_queries.STATE_UNKNOWN and (statements or lines):
         # what the user says in this very preview (their lines, patterns)
         spending_state = setup_queries.STATE_PARTIAL
+    moves = assignment.changes(
+        db, ctx, year, month, view, allocation, replaces, counts, notes
+    )
+
+    def digest_with_rules(original):
+        if not enabled("MONTH_RULES", ctx):
+            return original
+        # Include the target routing and affected amounts in the preview.
+        return hashlib.sha256(
+            original + json.dumps([counts, moves], sort_keys=True).encode()
+        ).digest()
+
     return BudgetDraft(
+        counts=counts,
+        moves=moves,
         year=year,
         month=month,
         income=income,
@@ -1115,8 +1444,22 @@ def build_draft(
         obligations=obligations,
         allocation=allocation,
         calendar_map=calendar_map,
-        digest=_digest(
-            year, month, allocation, calendar_map, replaces, kinds, asked, once
+        digest=digest_with_rules(
+            _digest(
+                year,
+                month,
+                allocation,
+                calendar_map,
+                replaces,
+                kinds,
+                asked,
+                once,
+                {
+                    line: own.mark
+                    for line, own in amounts.items()
+                    if own.mark is not None
+                },
+            )
         ),
         existing_plan=bool(saved),
         history=history_before(
@@ -1127,10 +1470,13 @@ def build_draft(
             resolved.remove,
             tuple(sorted(asked.items())),
             resolved.once,
+            resolved.amount_is,
+            request.counts,
+            request.apply_existing,
         ),
         replaces={key: replaces.get(key, ()) for key in allocation.manual},
         changes=changes,
-        notes=tuple(notes + _same_name_notes(allocation)),
+        notes=tuple(notes),
         line_kinds=kinds,
         patterns=shown,
         pattern_sources={line: sources[line] for line in shown},
@@ -1152,6 +1498,11 @@ def build_draft(
         once=once,
         schedule_since=schedule_since,
         past_dates=past_dates,
+        described=not_held,
+        as_payments=theirs.payments,
+        own_amounts=amounts,
+        assumed=tuple(assumed),
+        goals=view.goals,
     )
 
 

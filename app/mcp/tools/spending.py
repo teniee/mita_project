@@ -5,12 +5,14 @@ asks short questions — by voice or text — and MITA stores the answers as
 validated patterns (``spending_patterns``), so a later conversation never
 asks again. Saving a pattern never changes a saved plan: like a new income,
 it applies when the user previews a month and saves it (``plans_to_review``
-names the months that still use the earlier way).
+names the months that still use the earlier way, or have no budget for a line
+described here). What MITA cannot budget without one more answer is asked
+right away (2.13.2, ``queries/described``).
 """
 
 from __future__ import annotations
 
-from typing import Annotated, List
+from typing import Annotated, Dict, List
 
 from mcp.server.mcpserver import Context, MCPServer
 from mcp_types import CallToolResult
@@ -20,11 +22,13 @@ from app.mcp import analytics
 from app.mcp.auth.scopes import FINANCE_WRITE
 from app.mcp.categories import label as category_label
 from app.mcp.errors import ValidationError
+from app.mcp.queries import described, personalization
 from app.mcp.queries.budget_draft import own_line_of
 from app.mcp.queries.spending import (
     count_question,
     day_question,
     next_purchases,
+    not_in_plan,
     own_lines_replace,
     resolve_pattern_line,
 )
@@ -43,9 +47,18 @@ from app.services.core.engine.spending_schedule import (
     one_of_several_days,
     only_this_month_of,
 )
-from app.services.core.engine.user_budget_lines import ENGINE_BUCKETS, is_user_line
-from app.services.monthly_plan_service import _month_rows
-from app.services.spending_patterns import save_pattern, stored_patterns
+from app.services.core.engine.user_budget_lines import (
+    ENGINE_BUCKETS,
+    LINES_WITHOUT_SHARE,
+    is_user_line,
+)
+from app.services.expense_lines import line_map, stored_replacements
+from app.services.monthly_plan_service import _month_rows, budget_rows
+from app.services.spending_patterns import (
+    save_pattern,
+    stored_patterns,
+    stored_statements,
+)
 
 MAX_PATTERNS = 40
 
@@ -69,12 +82,80 @@ DESCRIPTION = (
     "both days); a purchase on each day is weekdays. Send only what the user "
     "said; if the days are "
     "unclear, ask — never guess. MITA keeps it for every future month and "
-    "conversation; get_setup_status shows what is known. Overwrites that line's "
+    "conversation; get_setup_status shows what is known. So a purchase made once "
+    "('money for a colleague on the 28th') never goes here: give it in "
+    "preview_monthly_budget with its amount, only_this_month and its day. "
+    "Overwrites that line's "
     "earlier pattern. It does not change a saved monthly plan: to apply it, "
     "preview the month (preview_monthly_budget) and save it after the user "
     "confirms. Amounts are not set here: the user's own monthly amounts go in "
-    "preview_monthly_budget budget_lines. " + NO_MONEY_MOVEMENT
+    "preview_monthly_budget budget_lines. A price with the days makes MITA count "
+    "each month's own purchases for one of its lines; a line of the user's own "
+    "counts them only when they want that (budget_lines amount_is purchases). "
+    + NO_MONEY_MOVEMENT
 )
+
+
+def missing_lines(s, user_ctx, resolved, plans) -> Dict[tuple, List[str]]:
+    """``{(year, month): lines}``: what was described here and a saved plan of
+    this or next month has no budget for."""
+    statements = stored_statements(s, user_ctx.user_id)
+    own = {line: statements[line] for line, _p in resolved if is_user_line(line)}
+    mita = {line: p for line, p in resolved if line in ENGINE_BUCKETS}
+    replacements = stored_replacements(s, user_ctx.user_id)
+    found = {}
+    for ym, rows in plans.items():
+        held = {row.category for row in budget_rows(rows)}
+        if not held:
+            continue  # no plan saved: a preview says it
+        taken = {
+            code
+            for codes in line_map(held, replacements).replaces.values()
+            for code in codes
+        }
+        lines = not_in_plan(
+            s,
+            user_ctx,
+            own,
+            {line: p for line, p in mita.items() if line not in taken},
+            held,
+            *ym,
+        )
+        if lines:
+            found[ym] = list(lines)
+    return found
+
+
+def amount_questions(s, user_ctx, resolved, held) -> List[str]:
+    """What MITA must know before it can budget a line described here: a
+    line's own monthly amount, or a price for a line MITA has no figure of
+    its own for — unless the user's records give one. And which of them are
+    saved payments, whose money this does not change. ``held``: the lines of
+    the current month's saved plan."""
+    year, month = user_ctx.today.year, user_ctx.today.month
+    statements = stored_statements(s, user_ctx.user_id)
+    said = {line: statements[line] for line, _p in resolved if is_user_line(line)}
+    own = described.own_lines(s, user_ctx, said, held, year, month)
+    asking = dict(own.waiting)
+    unpriced = {
+        line: p
+        for line, p in resolved
+        if line in LINES_WITHOUT_SHARE
+        and (p.kind != KIND_PLANNED or p.typical_amount is None)
+    }
+    if unpriced:
+        history = personalization.line_history(s, user_ctx, ENGINE_BUCKETS, year, month)
+        asking.update(
+            {line: p for line, p in unpriced.items() if history.average(line) is None}
+        )
+    questions = [
+        item.question(user_ctx.currency)
+        for item in described.not_budgeted(asking, held, year, month)
+        if item.reason != described.NO_PURCHASE_THIS_MONTH
+    ]
+    if own.payments:
+        questions.append(described.say_payments(own.payments))
+    return questions
 
 
 def register(server: MCPServer, runtime: McpRuntime) -> None:
@@ -185,10 +266,9 @@ def register(server: MCPServer, runtime: McpRuntime) -> None:
                 stored = stored_patterns(s, user_ctx.user_id)
 
                 # Saved plans of this and next month laid out another way.
-                review = []
-                for (y, m), budget in plans.items():
-                    if not budget:
-                        continue
+                laid_out = []
+                for (y, m), rows in plans.items():
+                    budget = budget_rows(rows)  # not spending without a budget
                     kinds = line_kinds_of(budget)
                     lines = {r.category for r in budget}
                     # Any change to a line the plan holds, except a line that
@@ -200,20 +280,43 @@ def register(server: MCPServer, runtime: McpRuntime) -> None:
                         )
                         for line, pattern in resolved
                     ):
-                        review.append(f"{y:04d}-{m:02d}")
+                        laid_out.append(f"{y:04d}-{m:02d}")
+                # ... and those with no budget at all for a line described here
+                missing = {
+                    f"{y:04d}-{m:02d}": lines
+                    for (y, m), lines in missing_lines(
+                        s, user_ctx, resolved, plans
+                    ).items()
+                }
+                review = sorted({*laid_out, *missing})
+                asks = amount_questions(
+                    s,
+                    user_ctx,
+                    resolved,
+                    {r.category for r in budget_rows(plans[(year, month)])},
+                )
                 s.commit()
                 if changed:
                     analytics.emit("spending_patterns_saved", item_count=len(changed))
 
                 notes: List[str] = []
-                if review:
+                if laid_out:
                     notes.append(
                         "The saved plan for "
-                        + " and ".join(review)
+                        + " and ".join(laid_out)
                         + " still uses the earlier way of spending. Preview that "
                         "month (preview_monthly_budget) to show the user the new "
                         "plan and save it if they confirm."
                     )
+                notes.extend(
+                    f"The saved plan for {when} has no budget for "
+                    + ", ".join(category_label(line) for line in lines)
+                    + ": this changes nothing there. Preview that month "
+                    "(preview_monthly_budget) to show the user the new plan and "
+                    "save it if they confirm."
+                    for when, lines in sorted(missing.items())
+                )
+                notes.extend(asks)
                 notes.extend(
                     f"{category_label(code)} is what the user's own line "
                     f"{category_label(line)} is for, so this is kept on "
@@ -239,7 +342,9 @@ def register(server: MCPServer, runtime: McpRuntime) -> None:
                 if any(is_user_line(line) for line, _p in resolved):
                     notes.append(
                         "A line of the user's own gets its monthly amount from "
-                        "preview_monthly_budget budget_lines."
+                        "preview_monthly_budget budget_lines: the amount they set, "
+                        "or amount_is purchases for what each month's purchases "
+                        "cost."
                     )
                 return SpendingPatternsOut(
                     status="saved" if changed else "unchanged",

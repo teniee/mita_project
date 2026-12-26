@@ -9,9 +9,11 @@ canonical code paths — the same ones the mobile app uses.
         --email review+chatgpt@<your-domain> --password '<strong password>'
 
 This script is an automated writer, so it goes through scripts/_target_guard.py
-and REFUSES production hosts, with no override (see that module for why). The
-production OpenAI review account is created by the owner by hand in the app
-with the same data — docs/chatgpt-app/review/review-account.md lists it.
+and REFUSES production hosts, with no override (see that module for why).
+
+It is NOT OpenAI's review account. That one is entered by the owner by hand, in
+ChatGPT, with other data: docs/chatgpt-app/review/review-account.md, played by
+tests_mcp/test_review_account.py.
 
 Credentials are taken from arguments and never printed or written to disk.
 """
@@ -29,7 +31,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from _target_guard import ProductionTargetError, assert_writable_target  # noqa: E402
 
-# The review dataset. Keep in sync with docs/chatgpt-app/review/review-account.md.
+# A demo of the app's own API; the review account has its own data (see above).
 # One goal only: a second active goal currently fails with HTTP 500
 # (goal_budget_sync writes one "goal_savings" row per goal per day, which
 # collides with uq_daily_plan_user_date_category) — see security/data findings.
@@ -173,8 +175,8 @@ def main() -> int:
         if status == 402:
             # Creating goals is a Premium feature (app/api/goals/routes.py).
             print(
-                f"SKIP goal {goal['title']}: the account is not Premium. Grant Premium "
-                "(review-account.md) and rerun with --existing."
+                f"SKIP goal {goal['title']}: the account is not Premium. Grant "
+                "Premium and rerun with --existing."
             )
             continue
         step(f"goal {goal['title']}", status in (200, 201), status)
@@ -199,7 +201,7 @@ def main() -> int:
         status, _ = http("POST", f"{base}/api/scheduled-expenses/", payload, token)
         step(f"scheduled {payload['category']}", status in (200, 201), status)
 
-    print("review account ready")
+    print("demo account ready")
     return 0
 
 

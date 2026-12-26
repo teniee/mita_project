@@ -12,6 +12,7 @@ Provides comprehensive dashboard data including:
 
 import logging
 from datetime import datetime, timedelta, timezone
+from decimal import Decimal
 
 from fastapi import APIRouter, Depends
 from sqlalchemy import func, select
@@ -24,6 +25,7 @@ from app.core.date_utils import day_to_range
 from app.db.models import ChallengeParticipation, DailyPlan, Goal, Transaction
 from app.db.models.user import User
 from app.services.core.engine.expense_tracker import local_day_of, local_day_utc_window
+from app.services.month_forecast import app_month
 from app.services.monthly_plan_service import ensure_months_span_async, months_covering
 from app.utils.response_wrapper import success_response
 
@@ -164,9 +166,24 @@ async def get_dashboard(
         }
 
         if today_plans:
+            # In a month the income does not cover, no target offers more than
+            # the month has left (owner decision 2026-12-23).
+            month = await db.run_sync(
+                lambda s: app_month(s, user_id, today.year, today.month, today)
+            )
             for plan in today_plans:
                 category = plan.category or "other"
-                planned_amount = float(plan.planned_amount or 0.0)
+                planned_amount = float(
+                    month.day_budget(
+                        [
+                            (
+                                plan.category,
+                                plan.planned_amount or Decimal("0"),
+                                plan.spent_amount or Decimal("0"),
+                            )
+                        ]
+                    )
+                )
                 spent_amount = today_spending_by_category.get(category, 0.0)
 
                 daily_targets.append(

@@ -20,6 +20,7 @@ from sqlalchemy import Date, and_, cast, func, or_
 from sqlalchemy.orm import Session
 
 from app.db.models import ObligationPayment, Transaction
+from app.mcp.queries.budget_lines import AskedCategory, shown_on_own_line
 from app.mcp.queries.periods import UserContext, utc_window
 from app.services.core.engine.expense_tracker import _safe_zone, local_day_of
 from app.services.expense_lines import LineMap
@@ -38,6 +39,8 @@ class LedgerEntry:
     # For opaque references and keyset paging only; never serialized as-is.
     transaction_id: Optional[UUID] = None
     spent_at: Optional[datetime] = None
+    one_off: Optional[bool] = None
+    included_in_balance: Optional[bool] = None
 
 
 @dataclass(frozen=True)
@@ -69,7 +72,7 @@ def list_entries(
     start: date,
     end: date,
     *,
-    category: Optional[str] = None,
+    category: Optional[AskedCategory] = None,
     merchant: Optional[str] = None,
     limit: int = 50,
     after: Optional[Tuple[datetime, UUID]] = None,
@@ -78,8 +81,8 @@ def list_entries(
     ``after`` (the last row of the previous page) never skips or repeats a
     row. Count and total always cover ALL matching rows, not the page."""
     query = _base_query(db, ctx, start, end)
-    if category:
-        query = query.filter(func.lower(Transaction.category) == category.lower())
+    if category is not None:
+        query = query.filter(category.condition())
     if merchant:
         query = query.filter(
             Transaction.merchant.ilike(f"%{_escape_like(merchant)}%", escape="\\")
@@ -106,6 +109,8 @@ def list_entries(
             Transaction.category,
             Transaction.merchant,
             Transaction.id,
+            Transaction.one_off,
+            Transaction.included_in_balance,
         )
         .order_by(Transaction.spent_at.desc(), Transaction.id.desc())
         .limit(limit + 1)
@@ -120,8 +125,10 @@ def list_entries(
             merchant=(merchant_name or "").strip() or None,
             transaction_id=txn_id,
             spent_at=spent_at,
+            one_off=one_off,
+            included_in_balance=included,
         )
-        for spent_at, amount, currency, category_name, merchant_name, txn_id in rows[
+        for spent_at, amount, currency, category_name, merchant_name, txn_id, one_off, included in rows[
             :limit
         ]
     ]
@@ -174,6 +181,22 @@ def totals_by_category(
         for c, t, n in rows
     ]
     return sorted(totals, key=lambda item: (-item.total, item.category))
+
+
+def on_one_line(
+    db: Session, ctx: UserContext, totals: List[CategoryTotal]
+) -> List[CategoryTotal]:
+    """The totals as a person reads them: MITA's category and the user's own
+    line that takes its place are one row (``budget_lines.shown_on_own_line``)."""
+    own_line = shown_on_own_line(db, ctx, {t.category for t in totals})
+    if not own_line:
+        return totals
+    rows: Dict[str, CategoryTotal] = {}
+    for t in totals:
+        name = own_line.get(t.category, t.category)
+        so_far = rows.get(name, CategoryTotal(name, ZERO, 0))
+        rows[name] = CategoryTotal(name, so_far.total + t.total, so_far.count + t.count)
+    return sorted(rows.values(), key=lambda item: (-item.total, item.category))
 
 
 class SpendByLine(dict):

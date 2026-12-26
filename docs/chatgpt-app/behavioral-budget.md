@@ -53,7 +53,9 @@ of them, stamped on its rows (`plan_json["_mita_line_kind_v1"]`):
 
 A month without the marker is a **legacy** layout (saved before 2.7.0, or by
 the mobile onboarding): it keeps its layout and per-date rebalancing until the
-user saves it again — no silent rewrite.
+user saves it again — no silent rewrite. Since 2.13.2 `legacy` is said only of
+such a month's own lines: spending the budget has no line for is `unplanned`
+(`release-2.13.2/README.md`).
 
 ### 3.1 Payment identity (`app/services/obligation_lines.py`)
 
@@ -104,6 +106,21 @@ mita_default`) and one MITA merely suggested (`source: calculated_by_mita`)
 stay distinct in every result; a disabled line is never restored by a later
 preview. A user line that replaces exactly one MITA line keeps that line's
 pattern.
+
+**A new month counts its own purchases (2.13.2).** A price and days cost what the
+month's own dates cost, in the reviewed budget and in the month the app opens by
+itself: $5 every working day is $115.00 in December 2026, $105.00 in January and
+$100.00 in February. A limit stays a limit. Which of the two the user meant, and
+what MITA does when nobody said: `user-budget-lines.md`, "What the amount is".
+The rule is `app/services/core/engine/counted_purchases.py`.
+
+**A month the income does not cover (2.13.2).** A budget is held against the
+income also after it was saved. What is left to spend is never more than the
+income leaves; MITA lowers only its own suggestions, and only in a month it
+opens by itself; what is missing after that is said to the cent
+(`income_shortfall`). Examples and every place it shows:
+`release-2.13.2/README.md`, section 5. The rule is
+`app/services/core/engine/income_fit.py`.
 
 ### 3.3 Source semantics
 
@@ -190,7 +207,8 @@ once, as a convenience.
   `categories_at_risk`): `pace_per_day` (spent ÷ days elapsed) against
   `planned_per_day` (the recommended pace), `pace_status` (not_started /
   on_pace / faster_than_pace at ≥ 1.2× — within the limit but running out
-  early / over_limit), `days_until_exhausted`, and the revised safe pace
+  early / over_limit; null in a plan's first two days since 2.14.0, when one
+  purchase says nothing yet), `days_until_exhausted`, and the revised safe pace
   `left_per_day` / `left_per_week`. Spending fast is not overspending; the
   monthly limit is. The summary carries `flexible_left`, `flexible_per_day`
   (+ rounded); the model's text names lines spending faster than their pace.

@@ -1,0 +1,6 @@
+# The daily backup job (docs/release/backups.md): its own small set, apart from
+# the service's. deploy/backup/Dockerfile installs the .lock file, which also
+# names what these three need.
+boto3==1.44.23
+psycopg2-binary==2.9.13
+pyrage==1.4.0

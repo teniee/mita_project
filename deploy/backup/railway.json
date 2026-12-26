@@ -1,0 +1,18 @@
+{
+  "$schema": "https://railway.com/railway.schema.json",
+  "build": {
+    "builder": "DOCKERFILE",
+    "dockerfilePath": "deploy/backup/Dockerfile",
+    "watchPatterns": [
+      "scripts/backup/**",
+      "scripts/release/compare_databases.py",
+      "requirements-backup.lock",
+      "deploy/backup/**"
+    ]
+  },
+  "deploy": {
+    "startCommand": "python scripts/backup/run_backup.py",
+    "cronSchedule": "10 7 * * *",
+    "restartPolicyType": "NEVER"
+  }
+}

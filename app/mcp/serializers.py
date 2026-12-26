@@ -13,19 +13,25 @@ from typing import List, Mapping, Optional, Sequence
 from app.mcp.categories import goal_label
 from app.mcp.categories import label as category_label
 from app.mcp.crypto import DataKeys
+from app.mcp.queries.budget_lines import AskedCategory
 from app.mcp.queries.calendar import REMINDER_DAYS, CalendarMonth
 from app.mcp.queries.goals import GoalView
 from app.mcp.queries.ledger import CategoryTotal, LedgerPage
+from app.mcp.queries.outlook import ahead, highlights, paydays_in
 from app.mcp.queries.periods import UserContext, days_elapsed, month_days
 from app.mcp.queries.plan import BudgetStatus, MonthForecast
 from app.mcp.queries.recurring import RecurringView
 from app.mcp.schemas import (
+    AheadEventOut,
+    AheadOut,
+    AheadWeekOut,
     BudgetStatusOut,
     CadenceOut,
     CalendarBillOut,
     CalendarDayOut,
     CalendarLineOut,
     CalendarMonthOut,
+    CalendarPaymentOut,
     CalendarPurchaseOut,
     CalendarSuggestionsOut,
     CalendarSummaryOut,
@@ -41,7 +47,12 @@ from app.mcp.schemas import (
     GoalOut,
     GoalProjectionOut,
     GoalsOut,
+    HighlightOut,
+    IncomeShortfallOut,
+    LessToSpendLineOut,
+    LessToSpendOut,
     MarkedRecurringOut,
+    PaidHereOut,
     ProfileOut,
     RecurringOut,
     ScheduledExpenseOut,
@@ -54,9 +65,20 @@ from app.mcp.schemas import (
     WindowLineOut,
     WindowOut,
 )
-from app.mcp.today_words import today_sentences
+from app.mcp.today_words import (
+    income_sentence,
+    is_rest_of_month,
+    reason_sentence,
+    say_day,
+    say_money,
+    say_month,
+    shortfall_question,
+    shortfall_sentence,
+    today_sentences,
+)
 from app.services.core.engine import spending_rhythm as rhythm_engine
-from app.services.obligation_lines import is_bill_key
+from app.services.core.engine.available_money import LineMoney, MonthMoney
+from app.services.core.engine.budget_forecast_engine import ForecastResult
 
 CENT = Decimal("0.01")
 TENTH = Decimal("0.1")
@@ -117,6 +139,84 @@ def _plan_notes(ctx: UserContext, plan_generated: bool) -> List[str]:
     return [NOTE_PLAN_NOT_GENERATED if ctx.has_onboarded else NOTE_NOT_ONBOARDED]
 
 
+def income_shortfall_out(
+    ctx: UserContext, forecast: Optional[ForecastResult], year: int, month: int
+) -> Optional[IncomeShortfallOut]:
+    """What the month lacks, the same in every answer that says what is left."""
+    found = forecast.income_shortfall if forecast is not None else None
+    if found is None:
+        return None
+    return IncomeShortfallOut(
+        monthly_income=money(found.income),
+        budget_asks_for=money(found.asked),
+        missing=money(found.missing),
+        bills=money(found.bills),
+        savings=money(found.savings),
+        user_budgets=money(found.own),
+        mita_suggestions=money(found.suggested),
+        covered_by_new_budget=money(found.covered_by_new_plan),
+        for_user_to_decide=money(found.for_user_to_decide),
+        say=shortfall_sentence(found, year, month, ctx.currency),
+        question=shortfall_question(found, year, month),
+    )
+
+
+def less_to_spend(ctx: UserContext, found: Optional[MonthMoney]) -> dict:
+    """Why the budgets have less to spend than their own amounts, the same in
+    every answer that lists them: the figures, reason by reason, and the one
+    sentence (``today_words.reason_sentence``)."""
+    if found is None:
+        return {}
+    return dict(
+        used_elsewhere=money(found.used_elsewhere),
+        used_elsewhere_because=[
+            LessToSpendOut(
+                code=cause.code,  # type: ignore[arg-type]
+                amount=money(cause.amount),
+                lines=[
+                    LessToSpendLineOut(
+                        category=line,
+                        category_label=category_label(line, found.names),
+                        amount=money(amount),
+                    )
+                    for line, amount in cause.lines
+                ],
+            )
+            for cause in found.causes
+        ],
+        used_elsewhere_say=reason_sentence(found, ctx.currency),
+    )
+
+
+def line_money(limit: Decimal, found: Optional[LineMoney]) -> dict:
+    """A budget's own amount and what can still be spent on it."""
+    return dict(
+        limit=money(limit),
+        available=optional_money(found.available if found is not None else None),
+        adjustment=optional_money(found.adjustment if found is not None else None),
+    )
+
+
+def _lowered_notes(ctx: UserContext, month) -> List[str]:
+    """What MITA lowered of its own when it opened the month (``income_fit``):
+    said for as long as the month has it. ``month``: any view of one."""
+    if not month.lowered:
+        return []
+    changed = ", ".join(
+        f"{category_label(line)} {say_money(x.before, ctx.currency)} → "
+        f"{say_money(x.after, ctx.currency)}"
+        for line, x in sorted(
+            month.lowered.items(), key=lambda item: category_label(item[0])
+        )
+    )
+    return [
+        f"MITA opened {say_month(month.year, month.month)} from the month before, "
+        "whose budget the income did not cover, and lowered only what it had "
+        f"suggested itself: {changed}. No payment, savings target or limit of the "
+        "user's was changed."
+    ]
+
+
 def profile_out(ctx: UserContext) -> ProfileOut:
     return ProfileOut(
         id=profile_id(ctx.user_id),
@@ -142,6 +242,32 @@ def transaction_ref(keys: DataKeys, ctx: UserContext, transaction_id) -> str:
     return keys.transaction_ref(ctx.user_id, transaction_id)
 
 
+def _named(names: Sequence[str]) -> str:
+    return " and ".join([", ".join(names[:-1]), names[-1]] if names[1:] else names)
+
+
+def asked_category_notes(asked: Optional[AskedCategory]) -> List[str]:
+    """Which of the user's own lines a question by category counted, and
+    which it could not."""
+    if asked is None:
+        return []
+    notes = []
+    if asked.own:
+        lines = "lines" if asked.own[1:] else "line"
+        notes.append(
+            "Counts expenses recorded on the user's own budget "
+            f"{lines} {_named([category_label(key) for key in asked.own])} as well."
+        )
+    for key, replaces in asked.wider:
+        others = [category_label(code) for code in replaces if code not in asked.codes]
+        notes.append(
+            f"Expenses recorded on the user's own line {category_label(key)} are "
+            f"not in these figures: it also covers {_named(others)}, and MITA "
+            "cannot tell them apart. Without a category that line is listed by itself."
+        )
+    return notes
+
+
 def transactions_out(
     ctx: UserContext,
     start,
@@ -151,8 +277,10 @@ def transactions_out(
     keys: DataKeys,
     next_cursor: Optional[str] = None,
     merchant_filter: Optional[str] = None,
+    category_filter: Optional[AskedCategory] = None,
 ) -> TransactionsOut:
     notes = _currency_notes(ctx, page.other_currencies)
+    notes += asked_category_notes(category_filter)
     if page.matching_count == 0:
         notes.append("No expenses are recorded in MITA for this range and filter.")
     if merchant_filter:
@@ -170,6 +298,8 @@ def transactions_out(
                 category=e.category,
                 category_label=category_label(e.category),
                 merchant=e.merchant,
+                one_off=e.one_off,
+                included_in_balance=e.included_in_balance,
             )
             for e in page.entries
         ],
@@ -234,6 +364,10 @@ def financial_summary_out(
         remaining_total=optional_money(
             planned - spent if planned is not None else None
         ),
+        left_to_spend=_left(status.forecast),
+        income_shortfall=income_shortfall_out(
+            ctx, status.forecast, status.year, status.month
+        ),
         transaction_count=sum(t.count for t in totals),
         top_categories=_category_spend(list(totals)[:3], spent),
         days_in_month=last.day,
@@ -243,10 +377,27 @@ def financial_summary_out(
     )
 
 
-def _category_state(planned: Decimal, spent: Decimal) -> str:
-    if planned > 0:
+def _everyday_today(status: BudgetStatus) -> Decimal:
+    """What today's rows leave for everyday spending, never more than the
+    month has."""
+    left = status.today.everyday_planned - status.today.everyday_spent
+    if status.forecast is None:
+        return left
+    return min(left, max(Decimal("0.00"), status.forecast.left_to_spend))
+
+
+def _left(forecast: Optional[ForecastResult]) -> Optional[str]:
+    return money(forecast.left_to_spend) if forecast is not None else None
+
+
+def _category_state(planned: Decimal, spent: Decimal, budgeted: bool = True) -> str:
+    if planned > 0 and budgeted:
         return "over_budget" if spent > planned else "within_budget"
     return "unplanned_spending" if spent > 0 else "not_started"
+
+
+def _money_of(month, line: str) -> Optional[LineMoney]:
+    return month.money.lines.get(line) if month.money is not None else None
 
 
 def budget_status_out(ctx: UserContext, status: BudgetStatus) -> BudgetStatusOut:
@@ -267,9 +418,7 @@ def budget_status_out(ctx: UserContext, status: BudgetStatus) -> BudgetStatusOut
             remaining=planned_money(status.today.planned - status.today.spent),
             everyday_planned=planned_money(status.today.everyday_planned),
             everyday_spent=money(status.today.everyday_spent),
-            everyday_remaining=planned_money(
-                status.today.everyday_planned - status.today.everyday_spent
-            ),
+            everyday_remaining=planned_money(_everyday_today(status)),
         )
     return BudgetStatusOut(
         year=status.year,
@@ -280,6 +429,11 @@ def budget_status_out(ctx: UserContext, status: BudgetStatus) -> BudgetStatusOut
         total_planned=planned_money(status.total_planned),
         total_spent=money(status.total_spent),
         total_remaining=planned_money(status.total_planned - status.total_spent),
+        left_to_spend=_left(status.forecast),
+        income_shortfall=income_shortfall_out(
+            ctx, status.forecast, status.year, status.month
+        ),
+        **less_to_spend(ctx, status.money),
         categories=[
             CategoryBudgetOut(
                 category=c.category,
@@ -288,14 +442,26 @@ def budget_status_out(ctx: UserContext, status: BudgetStatus) -> BudgetStatusOut
                 planned=planned_money(c.planned),
                 spent=money(c.spent),
                 remaining=planned_money(c.remaining),
-                percent_used=percent(c.spent, c.planned) if c.planned > 0 else None,
-                state=_category_state(c.planned, c.spent),  # type: ignore[arg-type]
+                **(
+                    line_money(c.limit, _money_of(status, c.category))
+                    if has_plan
+                    else {}
+                ),
+                percent_used=(
+                    percent(c.spent, c.planned)
+                    if c.planned > 0 and c.budgeted
+                    else None
+                ),
+                state=_category_state(  # type: ignore[arg-type]
+                    c.planned, c.spent, c.budgeted
+                ),
                 source=c.source,  # type: ignore[arg-type]
             )
             for c in status.categories
         ],
         today=today,
         notes=_plan_notes(ctx, status.plan_generated)
+        + _lowered_notes(ctx, status)
         + _currency_notes(ctx, status.other_currencies)
         + (
             [REDISTRIBUTION_NOTE.format(moved=money(status.redistributed))]
@@ -308,15 +474,45 @@ def budget_status_out(ctx: UserContext, status: BudgetStatus) -> BudgetStatusOut
 FORECAST_METHOD = (
     "Linear projection from MITA's forecast engine: spent so far divided by days "
     "elapsed (in the user's timezone), extended over the rest of the month, compared "
-    "with the month's plan. The safe daily limit never counts as spendable the money "
+    "with the month's plan. Two figures a day come from what is left to spend and are "
+    "never mixed: average_from_today spreads it over today and the days after it; "
+    "safe_daily_limit is what each day AFTER today may cost if nothing more is spent "
+    "today. Neither counts as spendable the money "
     "the plan sets aside for savings, goals or investments (savings_set_aside) or the "
     "money the month's bills still need (commitments_reserved: each commitment line's "
     "reviewed plan, or its saved regular payments due this month when more, minus what "
     "the expenses linked to that saved payment paid). A saved payment is paid only by "
     "an expense linked to it (obligation_ref): spending in the same category never "
     "pays it. A rent, mortgage or utilities line with no saved payment behind it is "
-    "settled by what is recorded on it."
+    "settled by what is recorded on it. Nothing the plan holds beyond the monthly "
+    "income on file (not_covered_by_income) counts as money to spend, and a plan "
+    "that asks for more than the income (income_shortfall) is never on_track."
 )
+
+
+def _projection_notes(ctx, forecast):
+    result = forecast.result
+    p = result.projection
+    if not p:
+        return _bills_in_pace_notes(ctx, forecast) + _begun_notes(ctx, forecast)
+    notes = [
+        f"{p.observed_days} calendar days observed, including today so far. Bills already paid and one-off expenses are counted once. Remaining dated purchases cost {say_money(p.scheduled,ctx.currency)}."
+    ]
+    if "short_observation" in p.causes:
+        notes.append(
+            "The plan has at most three days of history. Wait before judging its pace."
+        )
+    if "confirm_repeat" in p.causes:
+        notes.append(
+            f"Should any of the {say_money(p.uncertain,ctx.currency)} in unclassified purchases repeat? If they all repeat at this pace the closing budget would be {say_money(p.scenario_balance,ctx.currency)}."
+        )
+    elif "no_routine_history" in p.causes:
+        notes.append("No confirmed recurring spending history yet.")
+    if p.insufficient:
+        notes.append(
+            "This is a scenario based on known costs. A known funding gap still applies."
+        )
+    return notes
 
 
 def forecast_out(
@@ -329,7 +525,11 @@ def forecast_out(
         month=forecast.month,
         month_position=forecast.position,
         currency=ctx.currency,
-        method=FORECAST_METHOD,
+        method=(
+            "Confirmed daily pace since plan start plus remaining scheduled costs. The closing balance protects bills and savings."
+            if result and result.projection
+            else FORECAST_METHOD
+        ),
         days_in_month=last.day,
     )
     if result is None:
@@ -350,6 +550,9 @@ def forecast_out(
         **common,
         plan_status="generated",
         status=result.status,
+        income_shortfall=income_shortfall_out(
+            ctx, result, forecast.year, forecast.month
+        ),
         days_elapsed=result.days_elapsed,
         days_remaining=result.days_remaining,
         total_planned=money(result.total_planned),
@@ -359,6 +562,9 @@ def forecast_out(
         commitments_reserved=money(result.commitments_reserved),
         current_daily_pace=money(result.current_daily_pace),
         safe_daily_limit=optional_money(result.safe_daily_limit),
+        days_left=result.days_left,
+        average_from_today=optional_money(result.average_from_today),
+        not_covered_by_income=money(result.not_covered),
         left_to_spend=money(result.left_to_spend),
         projected_month_end_spend=money(result.projected_month_end_spend),
         projected_month_end_balance=money(result.projected_month_end_balance),
@@ -373,12 +579,65 @@ def forecast_out(
                 pace_ratio=money(c.overspend_ratio),
                 days_until_exhausted=c.days_until_exhausted,
             )
-            for c in result.categories_at_risk
-            # a bill paid on its due date is not spending fast
-            if not is_bill_key(c.category)
+            for c in forecast.at_risk
         ],
-        notes=_currency_notes(ctx, others),
+        notes=_projection_notes(ctx, forecast)
+        + _lowered_notes(ctx, forecast)
+        + _currency_notes(ctx, others),
     )
+
+
+def _bills_in_pace_notes(ctx: UserContext, forecast: MonthForecast) -> List[str]:
+    """A warning that comes from bills already paid (``plan.EverydayPace``):
+    what is true instead. A month the income does not cover has a reason of its
+    own to warn."""
+    result, pace = forecast.result, forecast.everyday
+    if (
+        pace is None
+        or pace.bills <= 0
+        or result.status not in ("warning", "danger")
+        or result.income_shortfall is not None
+    ):
+        return []
+    said = (
+        "status, current_daily_pace and the projection count the "
+        f"{say_money(pace.bills, ctx.currency)} of bills paid so far as if they were "
+        "paid again on every day ahead: do not quote them. "
+    )
+    if result.left_to_spend <= 0:
+        return [said + "What counts is that nothing is left to spend this month."]
+    left = say_money(result.left_to_spend, ctx.currency)
+    until = (
+        "to the end of the month"
+        if pace.lasts_through is None
+        else f"through {say_day(pace.lasts_through)}"
+    )
+    if pace.a_day <= 0:
+        return [
+            f"{said}Nothing but bills is recorded so far, and {left} is left to spend "
+            "to the end of the month: tell the user that."
+        ]
+    return [
+        f"{said}Everyday spending is {say_money(pace.a_day, ctx.currency)} a day so "
+        f"far, and at that pace the {left} left to spend lasts {until}: tell the "
+        "user that."
+    ]
+
+
+def _begun_notes(ctx: UserContext, forecast: MonthForecast) -> List[str]:
+    """A plan begun mid-month with nothing recorded before it: the projection
+    counts the days before it as days without spending. Nothing to say before
+    anything is recorded."""
+    if forecast.begun is None or not forecast.pace_since_begun:
+        return []
+    began = say_day(forecast.begun)
+    return [
+        f"This plan began on {began} and MITA knows no spending before it, while "
+        "current_daily_pace and the projection count the days from the 1st, so they "
+        f"read low. Since {began} the spending is "
+        f"{say_money(forecast.pace_since_begun, ctx.currency)} a day: use that when "
+        "the user asks how fast they spend."
+    ]
 
 
 def _goal_projection(goal: GoalView) -> Optional[GoalProjectionOut]:
@@ -529,13 +788,19 @@ CALENDAR_METHOD = (
     "compares everyday spending with what is scheduled on that date; spending "
     "from a flexible budget inside its monthly limit is never over. Future dates "
     "show what is scheduled, never a forecast. left_to_spend leaves out money set "
-    "aside and what bills not yet recorded still need (commitments_reserved). "
-    "average_per_day is the forecast engine's safe daily figure: an average for "
-    "each remaining day, not a budget for a particular date."
+    "aside, what bills not yet recorded still need (commitments_reserved) and what "
+    "the monthly income does not cover (not_covered_by_income). A budget has ONE "
+    "amount to spend, available: limit minus spent plus adjustment, where the "
+    "adjustment is what other spending, the bills or the income took from it (or "
+    "other budgets cover for it); the reason is said once, used_elsewhere_say. "
+    "Two averages are never mixed: average_from_today spreads what is left over "
+    "today and the days after it; average_per_day is the forecast engine's figure "
+    "for each day after today if nothing more is spent today. Neither is a budget "
+    "for a particular date."
 )
 NOTE_COMMITMENTS_RESERVED = (
     "{amount} {currency} is held for bills not paid in MITA yet; it is not part of "
-    "left_to_spend or average_per_day. Only an expense recorded as paying a bill "
+    "left_to_spend or of any average a day. Only an expense recorded as paying a bill "
     "(obligation_ref) releases it — other spending in the same category does not."
 )
 NOTE_BILLS_OUTSIDE_PLAN = (
@@ -555,10 +820,11 @@ WIDGET_PAYLOAD_VERSION = 3
 
 
 def calendar_summary_out(
-    cal: CalendarMonth, averages: bool = False
+    ctx: UserContext, cal: CalendarMonth, averages: bool = False
 ) -> CalendarSummaryOut:
     """The month's summary. ``averages``: the averages a day
-    (``average_per_day``, ``flexible_per_day``) only when the user asked for
+    (``average_from_today``, ``average_per_day``, ``flexible_per_day``) only when
+    the user asked for
     an average, or for the component (its "Daily average" switch, off by
     default); otherwise null — never a budget divided by days by default
     (owner brief 2026-12-20, §1)."""
@@ -566,14 +832,7 @@ def calendar_summary_out(
     flexible_day = cal.flexible_per_day if planned and averages else None
     forecast = cal.forecast
     month_open = cal.position != "past"
-    left = (
-        cal.total_planned
-        - cal.total_spent
-        - forecast.savings_set_aside
-        - forecast.commitments_reserved
-        if planned and forecast is not None
-        else None
-    )
+    own = cal.money.lines if cal.money is not None else None
     return CalendarSummaryOut(
         stated_monthly_income=optional_money(cal.stated_income),
         total_planned=money(cal.total_planned) if planned else None,
@@ -589,14 +848,31 @@ def calendar_summary_out(
         savings_set_aside=(
             money(forecast.savings_set_aside) if forecast is not None else None
         ),
-        left_to_spend=optional_money(left),
+        not_covered_by_income=(
+            money(forecast.not_covered) if forecast is not None else None
+        ),
+        left_to_spend=_left(forecast),
         average_per_day=(
             optional_money(forecast.safe_daily_limit)
             if forecast is not None and month_open and averages
             else None
         ),
+        average_from_today=(
+            optional_money(forecast.average_from_today)
+            if forecast is not None and month_open and averages
+            else None
+        ),
         days_elapsed=sum(1 for d in cal.days if d.kind != "future"),
         days_remaining=sum(1 for d in cal.days if d.kind == "future"),
+        days_left=cal.days_left,
+        budgets_own_left=(
+            money(sum((max(ZERO, x.limit - x.spent) for x in own.values()), ZERO))
+            if own is not None
+            else None
+        ),
+        **less_to_spend(ctx, cal.money),
+        income_not_in_plan=optional_money(cal.income_not_in_plan),
+        income_say=income_sentence(cal, ctx.currency),
         commitments_reserved=(
             money(forecast.commitments_reserved)
             if planned and forecast is not None
@@ -639,6 +915,7 @@ def _calendar_notes(ctx: UserContext, cal: CalendarMonth) -> List[str]:
             notes.append(NOTE_BILLS_OUTSIDE_PLAN.format(count=outside))
     if cal.plan_generated and cal.position == "past":
         notes.append(NOTE_MONTH_ENDED)
+    notes.extend(_lowered_notes(ctx, cal))
     return notes + _currency_notes(ctx, cal.other_currencies)
 
 
@@ -648,11 +925,16 @@ def _purchase_out(p) -> CalendarPurchaseOut:
         date=p.day,
         planned=money(p.planned),
         spent=money(p.spent),
+        paid=money(p.paid),
+        paid_on=[
+            CalendarPaymentOut(date=day, amount=money(amount))
+            for day, amount in p.paid_on
+        ],
         proposed=p.proposed,
     )
 
 
-def _day_out(day) -> CalendarDayOut:
+def _day_out(cal: CalendarMonth, day) -> CalendarDayOut:
     begun = day.kind != "future"
     return CalendarDayOut(
         date=day.day,
@@ -665,13 +947,25 @@ def _day_out(day) -> CalendarDayOut:
         spent_everyday=money(day.spent_everyday) if begun else None,
         everyday_left=optional_money(day.everyday_left),
         planned_scheduled=money(day.planned_scheduled),
+        still_to_come=optional_money(cal.still_to_come(day)),
         planned_scheduled_everyday=money(day.scheduled_everyday),
         planned_flexible=money(day.planned_flexible),
+        moved_by_payments=money(day.moved_by_payments),
         purchases=[_purchase_out(p) for p in day.purchases],
+        paid_here=[
+            PaidHereOut(
+                category=x.purchase.line,
+                category_label=category_label(x.purchase.line),
+                planned_for=x.purchase.day,
+                planned=money(x.purchase.planned),
+                amount=money(x.amount),
+            )
+            for x in day.paid_here
+        ],
     )
 
 
-def _line_out(line, averages: bool = False) -> CalendarLineOut:
+def _line_out(cal: CalendarMonth, line, averages: bool = False) -> CalendarLineOut:
     per_day, per_week = line.guidance() if averages else (None, None)
     flexible = line.spending_type == "flexible"
     analytics = flexible and averages
@@ -683,8 +977,10 @@ def _line_out(line, averages: bool = False) -> CalendarLineOut:
         planned=money(line.planned),
         spent=money(line.spent),
         remaining=money(line.remaining),
+        **(line_money(line.limit, line.money) if cal.plan_generated else {}),
         source=line.source,  # type: ignore[arg-type]
         replaces=list(line.replaces),
+        also_counts=list(line.also_counts),
         spending_type=line.spending_type,  # type: ignore[arg-type]
         pattern=line.pattern,
         purchases=[_purchase_out(p) for p in line.purchases],
@@ -881,6 +1177,7 @@ def suggestions_out(cal: CalendarMonth) -> Optional[CalendarSuggestionsOut]:
                 per_occasion=optional_money(line.per_occasion),
                 suggested=money(sum((o.amount for o in line.opportunities), ZERO)),
                 held=money(line.held),
+                held_not_used=money(line.not_used),
                 held_reason=line.held_reason,  # type: ignore[arg-type]
                 began_on=(
                     cal.line_started(line.line)
@@ -900,8 +1197,10 @@ WINDOWS_NOTE = (
     "amount, a purchase or a payment. 'MITA suggests' for source "
     "mita_proposal: a design choice by the kind of spending, which the user "
     "can accept, change (number of periods, dates, amounts), keep as a limit "
-    "with no dates, or reject — set_spending_windows. Money left from a "
-    "period that ended is held, not assumed still on hand."
+    "with no dates, or reject — set_spending_windows. A single period to the "
+    "month's end is no split and needs no answer: it is what is left of the "
+    "budget. Money left from a period that ended is held, not assumed still on "
+    "hand."
 )
 
 WINDOW_QUESTIONS = {
@@ -1038,6 +1337,11 @@ def windows_out(ctx: UserContext, cal: CalendarMonth) -> Optional[CalendarWindow
             f"{us_day(w.start)}–{us_day(w.end)} {money(w.original_allocation)}"
             for w in line.windows
         )
+        open_windows = [w for w in line.windows if w.status != "closed"]
+        nothing_to_ask = not line.stale_decision and (
+            line.available <= ZERO
+            or any(is_rest_of_month(w, line) for w in open_windows)
+        )
         lines.append(
             WindowLineOut(
                 line=line.line,
@@ -1047,6 +1351,7 @@ def windows_out(ctx: UserContext, cal: CalendarMonth) -> Optional[CalendarWindow
                 remaining=money(line.remaining),
                 available_in_windows=money(line.available),
                 held=money(line.held),
+                from_ended_periods=money(line.carried),
                 withheld=money(line.withheld),
                 over_by=money(line.over_by),
                 spent_before_start=money(line.spent_before),
@@ -1059,12 +1364,16 @@ def windows_out(ctx: UserContext, cal: CalendarMonth) -> Optional[CalendarWindow
                 ),
                 stale_decision=line.stale_decision,
                 rationale_code=line.rationale_code,  # type: ignore[arg-type]
-                question=_stale_prefix(line, label)
-                + WINDOW_QUESTIONS[line.rationale_code].format(
-                    label=label,
-                    count=len(line.windows),
-                    amounts=amounts + f" {ctx.currency}",
-                    end=(us_day(line.windows[-1].end) if line.windows else ""),
+                question=(
+                    ""
+                    if nothing_to_ask
+                    else _stale_prefix(line, label)
+                    + WINDOW_QUESTIONS[line.rationale_code].format(
+                        label=label,
+                        count=len(line.windows),
+                        amounts=amounts + f" {ctx.currency}",
+                        end=(us_day(line.windows[-1].end) if line.windows else ""),
+                    )
                 ),
             )
         )
@@ -1082,6 +1391,63 @@ def windows_out(ctx: UserContext, cal: CalendarMonth) -> Optional[CalendarWindow
     )
 
 
+def highlights_out(ctx: UserContext, cal: CalendarMonth) -> List[HighlightOut]:
+    labels = {line.key: line.label for line in cal.lines}
+    return [
+        HighlightOut(
+            kind=h.kind,  # type: ignore[arg-type]
+            category=h.line,
+            category_label=labels.get(h.line, h.line),
+            amount=money(h.amount),
+            when=h.when,
+            limit=money(h.limit),
+            spent=money(h.spent),
+            over=money(h.over),
+            date=h.day,
+            until=h.until,
+            detail=h.detail,
+            pace=h.pace,
+            question=h.question,
+        )
+        for h in highlights(cal, ctx.currency)
+    ]
+
+
+def ahead_out(cal: CalendarMonth, averages: bool = False) -> Optional[AheadOut]:
+    found = ahead(cal)
+    if found is None:
+        return None
+
+    def events(items) -> List[AheadEventOut]:
+        return [
+            AheadEventOut(
+                date=e.day,
+                kind=e.kind,  # type: ignore[arg-type]
+                name=e.name,
+                amount=optional_money(e.amount),
+                category=e.line,
+                state=e.state,
+                more=e.more,
+            )
+            for e in items
+        ]
+
+    return AheadOut(
+        today=events(found.today),
+        tomorrow=events(found.tomorrow),
+        later=events(found.later),
+        week=AheadWeekOut(
+            to_date=found.week_ends,
+            days=found.week_days,
+            bills=money(found.week_bills),
+            purchases=money(found.week_purchases),
+            even_share=optional_money(found.week_even_share if averages else None),
+        ),
+        spent_today=money(found.spent_today),
+        left_before_today=optional_money(found.left_before_today),
+    )
+
+
 def calendar_month_out(
     ctx: UserContext,
     cal: CalendarMonth,
@@ -1091,6 +1457,7 @@ def calendar_month_out(
 ) -> CalendarMonthOut:
     summary = today_sentences(cal, ctx.currency)
     return CalendarMonthOut(
+        cash=cal.cash,
         year=cal.year,
         month=cal.month,
         month_position=cal.position,  # type: ignore[arg-type]
@@ -1099,16 +1466,20 @@ def calendar_month_out(
         today=cal.today,
         plan_status="generated" if cal.plan_generated else "not_generated",
         method=CALENDAR_METHOD,
-        summary=calendar_summary_out(cal, averages),
+        paydays=paydays_in(cal),
+        summary=calendar_summary_out(ctx, cal, averages),
+        highlights=highlights_out(ctx, cal),
+        ahead=ahead_out(cal, averages),
         averages="included" if averages else "omitted",
         today_summary=(
             summary if cal.plan_generated and cal.position == "current" else None
         ),
-        categories=[_line_out(line, averages) for line in cal.lines],
-        days=[_day_out(day) for day in cal.days],
+        categories=[_line_out(cal, line, averages) for line in cal.lines],
+        days=[_day_out(cal, day) for day in cal.days],
         bills=[_bill_out(bill, refs) for bill in cal.bills],
         reminders=[_bill_out(bill, refs) for bill in cal.reminders],
         reminder_days=REMINDER_DAYS,
+        income_shortfall=income_shortfall_out(ctx, cal.forecast, cal.year, cal.month),
         notes=_calendar_notes(ctx, cal),
         suggestions=suggestions_out(cal),
         windows=windows_out(ctx, cal),
@@ -1164,6 +1535,7 @@ def calendar_view_out(
     refs: Optional[Mapping] = None,
 ) -> CalendarViewOut:
     return CalendarViewOut(
+        cash=cal.cash,
         year=cal.year,
         month=cal.month,
         month_position=cal.position,  # type: ignore[arg-type]
@@ -1171,7 +1543,8 @@ def calendar_view_out(
         plan_status="generated" if cal.plan_generated else "not_generated",
         focus_date=focus_date,
         category=category,
-        summary=calendar_summary_out(cal),
+        summary=calendar_summary_out(ctx, cal),
+        income_shortfall=income_shortfall_out(ctx, cal.forecast, cal.year, cal.month),
         today_summary=(
             today_sentences(cal, ctx.currency)
             if cal.plan_generated and cal.position == "current"

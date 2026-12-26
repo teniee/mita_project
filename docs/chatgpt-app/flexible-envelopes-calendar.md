@@ -1,5 +1,11 @@
 # A budget is not a schedule: flexible budgets in the calendar — 2026-11-11
 
+> **2.14.0 (2026-12-25, `release-2.14/`).** The rule holds. An empty date shows
+> its number and nothing else; what the money without dates is for, and how much
+> of it is left, stands above the dates and in the day's own words. A date ahead
+> also has `still_to_come`: what its bills and its planned purchases still ask
+> for. A flexible budget is never part of it.
+
 > **2.11.0 (2026-11-13, `calendar-guidance-layer.md`).** Everything below
 > about a date's **amount** still holds. The owner's acceptance of 2.10.0
 > failed because the calendar was left almost empty for flexible spending:

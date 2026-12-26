@@ -111,11 +111,13 @@ async def test_the_daily_guide_is_mitas_figure_for_the_money_with_no_dates(mcp, 
     for code in FLEXIBLE:
         line = seen.line(code)
         assert D(line["left_per_day"]) == per_day(max(ZERO, D(line["remaining"])), 19)
-    # all categories: ONE aggregate — their sum, under the safe average
+    # all categories: ONE aggregate — the budgets' money over the same 19 days
     assert summary["flexible_left"] == "680.00"
     assert summary["flexible_per_day"] == "35.79"
     assert summary["flexible_per_day_rounded"] == "36"
-    assert summary["average_per_day"] == "40.11"  # 722.00 / 18 days after today
+    # two figures for the month's 722.00, each with its own days (2026-12-25)
+    assert summary["average_per_day"] == "40.11"  # the 18 days after today
+    assert summary["average_from_today"] == "38.00"  # those and today: 19
     assert summary["flexible_per_day_capped"] is False
     assert sum(D(g) for g in guides_of(seen).values()) == D("35.79")
     # a planned purchase and a bill have their money on their dates: no guide
@@ -162,9 +164,9 @@ async def test_the_daily_guide_is_mitas_figure_for_the_money_with_no_dates(mcp, 
     assert no_average_a_day(seen.text) and "35.79" not in seen.text
 
 
-async def test_capped_says_when_the_guide_is_the_safe_average(mcp, seed):
+async def test_capped_says_when_the_budgets_hold_more_than_the_month(mcp, seed):
     """2 Nov, no pattern stated: every line is a flexible budget — 29 days
-    left, today included; the safe average divides by the 28 after today."""
+    left, today included; the forecast divides by the 28 after today."""
     _user, token, _draft = await november(mcp, seed)
     m2 = mcp.at(noon(2))
     seen = await see(m2, token)
@@ -175,12 +177,17 @@ async def test_capped_says_when_the_guide_is_the_safe_average(mcp, seed):
         RESTAURANTS: "3.45",
         COFFEE: "1.55",  # 45 / 29: no pattern, so a flexible budget
     }
-    assert seen.summary["flexible_per_day"] == "26.38"  # their sum
+    assert seen.summary["flexible_per_day"] == "26.38"  # 765.00 / 29
+    assert seen.summary["average_from_today"] == "26.38"
     assert seen.summary["average_per_day"] == "27.32"  # 765.00 / 28
     assert seen.summary["flexible_per_day_capped"] is False
 
-    # €300 of shopping nobody planned: the budgets still show 765.00, the
-    # month as a whole has 465.00 after bills and savings — 16.61 a day.
+    # €300 of shopping nobody planned: the budgets' own limits still add up
+    # to 765.00, the month as a whole has 465.00 after bills and savings —
+    # 16.03 a day with today. What is said to be left is what the month has
+    # (product decision 2026-12-23; before, 765.00 was shown as left), on every
+    # budget (2026-12-25: until then the groceries still said 11.03 a day, and
+    # the whole was held to the forecast's 16.61, a day too few).
     await call(
         m2,
         token,
@@ -188,12 +195,29 @@ async def test_capped_says_when_the_guide_is_the_safe_average(mcp, seed):
         {"amount": "300.00", "category": "shopping", "idempotency_key": key()},
     )
     seen = await see(m2, token)
-    assert seen.summary["flexible_left"] == "765.00"
-    assert sum(D(g) for g in guides_of(seen).values()) == D("26.38")  # unchanged
-    assert seen.summary["average_per_day"] == "16.61"
-    assert seen.summary["flexible_per_day"] == "16.61"
+    assert seen.summary["flexible_left"] == "465.00"
+    assert seen.summary["left_to_spend"] == "465.00"
+    assert [seen.line(x)["available"] for x in (*FLEXIBLE, COFFEE)] == [
+        "194.51",  # 465.00 in proportion to 320, 200, 100, 100 and 45
+        "121.57",
+        "60.79",
+        "60.78",
+        "27.35",
+    ]
+    assert guides_of(seen) == {
+        GROCERIES: "6.71",
+        CAR: "4.19",
+        FUN: "2.10",
+        RESTAURANTS: "2.10",
+        COFFEE: "0.94",
+    }
+    assert seen.summary["average_per_day"] == "16.61"  # 465.00 / 28
+    assert seen.summary["flexible_per_day"] == "16.03"  # 465.00 / 29
+    assert seen.summary["average_from_today"] == "16.03"
     assert seen.summary["flexible_per_day_capped"] is True
-    assert no_average_a_day(seen.text) and "16.61" not in seen.text
+    assert "Shopping (€300.00) was in no budget" in seen.text
+    assert no_average_a_day(seen.text)
+    assert "16.03" not in seen.text and "16.61" not in seen.text
 
     # €1,500 more: nothing is safe to spend; the guide is 0, never negative.
     await call(
@@ -207,8 +231,11 @@ async def test_capped_says_when_the_guide_is_the_safe_average(mcp, seed):
     assert seen.summary["flexible_per_day"] == "0.00"
     assert seen.summary["flexible_per_day_rounded"] == "0"
     assert seen.summary["flexible_per_day_capped"] is True
-    # each budget keeps its own guide: the user's lines are never donors
-    assert guides_of(seen)[GROCERIES] == "11.03"
+    # no budget is given an average the month has no money for (before, the
+    # groceries still said 11.03 a day); its own limit stays what the user set
+    assert set(guides_of(seen).values()) == {"0.00"}
+    groceries = [c for c in seen.data["categories"] if c["category"] == GROCERIES]
+    assert [c["planned"] for c in groceries] == ["320.00"]
     # and still nothing of it is scheduled
     assert seen.summary["scheduled_after_today"] == "340.00"
 
@@ -259,8 +286,8 @@ async def test_a_month_ahead_gets_its_whole_budget_as_guidance_never_as_dates(
 
 
 def test_the_published_words_name_the_guide_as_a_layer_apart():
-    assert MCP_SERVER_VERSION == "2.13.1"
-    assert CALENDAR_URI == "ui://mita/financial-calendar-v9.html"
+    assert MCP_SERVER_VERSION == "2.15.0"
+    assert CALENDAR_URI == "ui://mita/financial-calendar-v11.html"
     # en-US (owner override 2026-12-19): "labeled", was "labelled"
     assert "separate, labeled layer" in CALENDAR_METHOD
     assert (
@@ -453,7 +480,8 @@ async def test_the_reference_profile_keeps_its_five_kinds_of_money_apart(mcp, se
     assert s["left_to_spend"] == "1065.00"
     assert s["average_per_day"] == "59.17"
     assert s["flexible_per_day"] == "56.05" and s["flexible_per_day_capped"] is False
-    assert D(s["flexible_per_day"]) * 19 <= D(s["flexible_left"]) + D("0.19")
+    assert s["average_from_today"] == "56.05"
+    assert D(s["flexible_per_day"]) == per_day(D(s["flexible_left"]), 19)
     # never double counted: what is scheduled ahead holds no average, and
     # reading the month changes nothing recorded
     assert D(s["scheduled_after_today"]) == sum(

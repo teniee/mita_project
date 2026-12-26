@@ -82,23 +82,29 @@ when the budget is saved. The rent of €700 is closed
 
 ## 5. Staging
 
-2.13.1 has been on staging since 2026-12-22 11:10 UTC (`3ba8ffe3`, deployment
-`2daaf446`), after CI was green on that commit. No migration. All accounts
-were fictional and are deleted.
+Two builds of 2.13.1 have run there. Both went out after CI was green on the
+exact commit, without a migration, and were checked over public HTTPS with
+fictional accounts, which are deleted.
 
-| Check over public HTTPS | Result |
-|---|---|
-| The build is the reviewed one: nine fields, 30 tools | all the same |
-| Two accounts made on 2.13.0, read by 2.13.1, then "forget my state" on them | 98 of 98 |
-| A connection made before the update | 24 of 24 |
-| The release smoke: setup, budget, one-time cost, state, refusals | 215 of 215 |
-| The calendar in Chromium and WebKit, 320 to 1280 px, with the accessibility check | 90 of 90 |
-| Every tool, two people, a new connection | 86 of 86 |
-| Wrong and hostile requests, the limits per address | 25 of 25 |
-| The log of the new build | 733 records, no error, nothing personal |
-| The other 23 accounts | every row the same as before |
+| Check | `3ba8ffe3`, 2026-12-22 11:10 UTC (`2daaf446`) | **`21a5a7eb`, 2026-12-23 08:03 UTC (`82558f64`), what will be released** |
+|---|---|---|
+| The build is the reviewed one: nine fields, 30 tools | all the same | all the same |
+| Accounts made on the build before, read by the new one | 98 of 98, "forget my state" included | 72 of 72 |
+| The correction about categories, on an account that had shown the defect | – | 82 of 82: 70.00 everywhere, where two answers had said 4.00 |
+| A connection made before the update | 24 of 24 | 24 of 24 |
+| The release smoke: setup, budget, one-time cost, state, refusals | 215 of 215 | 215 of 215 |
+| The calendar in Chromium and WebKit, 320 to 1280 px, with the accessibility check | 90 of 90 | 90 of 90 |
+| Every tool, two people, a new connection | 86 of 86 | 86 of 86 |
+| Wrong and hostile requests, the limits per address | 25 of 25 | 25 of 25 |
+| Requests by mail: a copy of one's data, a new password, the deletion | the deletion only | all three |
+| A new account on a deleted one's address: nothing of the old one, nothing invented | – | 57 of 57 |
+| The log of the new build | 733 records, no error, nothing personal | 939 records, no error, nothing personal |
+| The other 23 accounts | every row the same as before | every row the same as before |
 
-The whole record: `../staging.md`, "MCP 2.13.1".
+The whole record: `../staging.md`, "The release candidate `21a5a7eb`" and
+"MCP 2.13.1". Staging has the ChatGPT service only. The app's own server, with
+the updated libraries, was proven by CI and by the rehearsal
+(`../../release/README.md`).
 
 ## 6. Tests and CI
 

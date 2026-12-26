@@ -11,6 +11,7 @@ from app.mcp.tools import (
     feedback,
     goals,
     history,
+    money,
     profile,
     recurring,
     regional,
@@ -21,6 +22,7 @@ from app.mcp.tools import (
 )
 
 READ_TOOLS = (
+    "get_money_history",
     "get_profile",
     "get_setup_status",
     "get_financial_summary",
@@ -41,6 +43,10 @@ READ_TOOLS = (
 )
 
 WRITE_TOOLS = (
+    "set_money_on_hand",
+    "record_income",
+    "correct_income",
+    "cancel_balance_check",
     "update_financial_profile",
     "save_spending_patterns",
     "add_transaction",
@@ -60,6 +66,7 @@ PUBLISHED_TOOLS = READ_TOOLS + WRITE_TOOLS
 
 
 def register_tools(server: MCPServer, runtime: McpRuntime) -> None:
+    money.register(server, runtime)
     profile.register(server, runtime)
     setup.register(server, runtime)
     spending.register(server, runtime)

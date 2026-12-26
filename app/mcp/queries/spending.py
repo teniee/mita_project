@@ -11,14 +11,14 @@ from __future__ import annotations
 from dataclasses import dataclass
 from datetime import date
 from decimal import Decimal
-from typing import Dict, List, Optional, Set, Tuple
+from typing import Collection, Dict, List, Mapping, Optional, Set, Tuple
 
 from sqlalchemy.orm import Session
 
 from app.core.category_priority import is_set_aside
 from app.mcp.categories import PLAN_LABELS, label
 from app.mcp.errors import ValidationError
-from app.mcp.queries import budget_lines
+from app.mcp.queries import budget_lines, described
 from app.mcp.queries import plan as plan_queries
 from app.mcp.queries.periods import UserContext
 from app.services.core.engine.spending_schedule import (
@@ -41,6 +41,7 @@ from app.services.expense_lines import line_map, stored_replacements
 from app.services.monthly_plan_service import latest_plan_month_before, month_base_plan
 from app.services.obligation_lines import is_bill_key
 from app.services.spending_patterns import (
+    Statement,
     line_patterns,
     period_answers,
     stored_patterns,
@@ -68,6 +69,8 @@ class SpendingProfile:
     lines: List[SpendingLine]
     not_applicable: Tuple[str, ...]
     patterns: Dict[str, SpendingPattern]
+    # described, but the month's saved plan has no budget for it (2.13.2)
+    not_in_plan: Tuple[str, ...] = ()
 
     @property
     def missing(self) -> List[str]:
@@ -94,8 +97,9 @@ def spending_profile(db: Session, ctx: UserContext) -> SpendingProfile:
         for line, amount in totals.items()
         if amount > ZERO and not is_bill_key(line) and not is_set_aside(line)
     }
+    statements = stored_statements(db, ctx.user_id)
     found = line_patterns(
-        stored_statements(db, ctx.user_id),
+        statements,
         own_lines_replace(db, ctx, set(totals)),
         period_answers(db, ctx.user_id),
     )
@@ -130,6 +134,34 @@ def spending_profile(db: Session, ctx: UserContext) -> SpendingProfile:
             sorted(k for k, p in patterns.items() if p.kind == KIND_NOT_APPLICABLE)
         ),
         patterns=patterns,
+        not_in_plan=(
+            not_in_plan(db, ctx, statements, found.patterns, totals, year, month)
+            if totals
+            else ()
+        ),
+    )
+
+
+def not_in_plan(
+    db: Session,
+    ctx: UserContext,
+    statements: Mapping[str, Statement],
+    patterns: Mapping[str, SpendingPattern],
+    held: Collection[str],
+    year: int,
+    month: int,
+) -> Tuple[str, ...]:
+    """The lines the user described that a saved month (``held``: the lines
+    its budget holds) has nothing for — a new preview budgets them or asks
+    (``queries/described``). A line with no purchase in the month is not
+    missing from it. ``patterns``: MITA's lines, by the one rule
+    (``line_patterns``)."""
+    own = described.own_lines(db, ctx, statements, held, year, month).waiting
+    mita = {line: p for line, p in patterns.items() if line in ENGINE_BUCKETS}
+    return tuple(
+        item.line
+        for item in described.not_budgeted({**mita, **own}, held, year, month)
+        if item.reason != described.NO_PURCHASE_THIS_MONTH
     )
 
 

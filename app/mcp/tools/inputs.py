@@ -185,8 +185,10 @@ class SpendingPatternIn(BaseModel):
     typical_amount: Optional[
         money(
             "What one purchase usually costs, if the user said. On one of MITA's "
-            "lines it sets the month's amount: the month's purchases × this "
-            "(fitted to the money left); a line the user set keeps their amount."
+            "lines it sets each month's amount: that month's purchases × this "
+            "(fitted to the money left). A line the user set keeps their amount, "
+            "or counts its purchases the same way when they want that "
+            "(budget_lines amount_is purchases)."
         )
     ] = None
 

@@ -46,6 +46,10 @@ class Transaction(Base):
     # Tags for categorization and filtering
     tags = Column(ARRAY(String), nullable=True)  # Array of tags
 
+    one_off = Column(Boolean)
+    balance_boundary_id = Column(UUID(as_uuid=True))
+    included_in_balance = Column(Boolean)
+
     # Recurring transaction tracking
     is_recurring = Column(Boolean, default=False, nullable=False)
 

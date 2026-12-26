@@ -34,6 +34,9 @@ SCRIPT = Path(__file__).resolve().parents[2] / "scripts/mcp/delete_account.py"
 # What a check constraint or a short column asks for; anything else is filled
 # by its type.
 SPECIAL = {
+    ("mcp_month_rules", "month"): date(2026, 12, 1),
+    ("mcp_month_rules", "replaces"): [],
+    ("mcp_income_receipts", "kind"): "pay",
     ("mcp_obligation_reviews", "action"): "confirmed",
     ("mcp_obligation_reviews", "source"): "user",
     ("mcp_setup_answers", "topic"): "regular_payments",

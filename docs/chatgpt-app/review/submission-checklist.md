@@ -81,7 +81,7 @@ deploy). Corrections to the 2026-10-26 table below:
 | Production DB public TCP proxy | **OWNER REQUIRED** (decision) | `mita-production-db` exposes `shinkansen.proxy.rlwy.net:12880` → 5432 | step 1 (O-4b) |
 | Website / support / privacy / terms over HTTPS | **OWNER REQUIRED** | `https://mitafinance.com` TLS handshake fails; `www` has no DNS record; every path serves the same landing page | steps 2–4 |
 | Usage statistics and feedback: legal basis, retention | **OWNER REQUIRED** (legal) | data-inventory.md **[OWNER]** cells; policy-redline.md §C | O-17 |
-| Age policy (13–17 suitability) | **OWNER REQUIRED** (legal) | ToS §2.1 = 18+; OpenAI: "suitable for … users aged 13–17" | step 5 |
+| Age policy (13–17 suitability) | **Decided 2026-12-24: 13+** (`../../release/age-13-plus.md`); counsel open | ToS §2.1 = 18+; OpenAI: "suitable for … users aged 13–17" | step 5 |
 | Production API healthcheck (safe migration rollout) | **OWNER REQUIRED** | `mita-production` has no Railway healthcheck | step 7a |
 | Migrations 0037–0039 on production | **PRODUCTION NOT DONE** | production at `0036`; staging at `0039`; each rehearsed up → down → up | step 7 (merge) |
 | Production MCP service, domain | **PRODUCTION NOT DONE** | only `mita-production` and `mita-production-db` exist in the production project | step 6 (after 7) |

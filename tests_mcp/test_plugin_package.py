@@ -111,6 +111,11 @@ def test_release_notes_describe_the_package_version():
     plugin, _ = _docs()
     notes = plugin["extensions"]["com.openai"]["publication"]["release_notes"]
     assert notes.startswith(plugin["version"] + " ")
+    # A summary, not a manual: 692 words had grown there by 2.13.1.
+    assert len(notes.split()) <= 250
+    page = ROOT / "docs/chatgpt-app/review/release-notes.md"
+    quoted = "\n".join(("> " + line).rstrip() for line in notes.split("\n"))
+    assert quoted in page.read_text(), "copy the text into release-notes.md"
 
 
 def test_test_cases_reference_only_published_tools():
@@ -189,6 +194,26 @@ def test_test_cases_reference_only_published_tools():
                 onboardingSkill="./skills/missing/SKILL.md"
             ),
             "onboardingSkill",
+        ),
+        # The fields outside the listing (developers.openai.com, 2026-12-22).
+        (lambda p, m: p.update(keywords=["budget"] * 26), "at most 25 keywords"),
+        (lambda p, m: p["author"].update(name="n" * 121), "author.name"),
+        (lambda p, m: p["author"].update(email=""), "author.email"),
+        (
+            lambda p, m: p.update(homepage="https://u:p@www.example.invalid"),
+            "homepage",
+        ),
+        (
+            lambda p, m: p["extensions"]["com.openai"]["interface"].update(
+                supportURL="https://u:p@www.example.invalid/support"
+            ),
+            "supportURL",
+        ),
+        (
+            lambda p, m: p["extensions"]["com.openai"]["publication"].update(
+                release_notes="2.13.1 \u200b hidden"
+            ),
+            "does not support",
         ),
         # Current submission rules (developers.openai.com, 2026-10-27).
         (lambda p, m: p.update(description="d" * 1025), "1..1024"),
@@ -373,6 +398,8 @@ def test_skill_names_only_published_tools():
         "spending_type",  # a field of a preview line
         "per_day",  # a field of a preview line
         "per_day_rounded",  # a field of a preview line
+        "income_shortfall",  # a field of every answer that says what is left
+        "left_to_spend",  # the figure of money left in those answers
         "obligation_ref",  # an argument of add_transaction / update_transaction
         "us_state",  # an argument of update_financial_profile (2.12)
         # 2.8 personalized onboarding
@@ -388,6 +415,8 @@ def test_skill_names_only_published_tools():
         "personalized",  # a personalization level
         "preliminary",  # a personalization level
         "not_included",  # a field of preview_monthly_budget's result
+        "described_not_budgeted",  # a field of preview_monthly_budget's result (2.13.2)
+        "notes",  # a field of save_spending_patterns' result (2.13.2)
         "variable_income",  # a field of preview_monthly_budget's result
         "calculated_by_mita",  # a source value
         "mita_suggested",  # a line_status value
@@ -420,6 +449,12 @@ def test_skill_names_only_published_tools():
         "carried_over",  # a field of preview_monthly_budget's result
         "question",  # a field of the preview's carried_over
         "remove_lines",  # an argument of the preview and the save
+        # design review 2026-12-25 (2.14.0)
+        "available",  # a budget's one amount, in every answer that has budgets
+        "remaining",  # the plan minus the spending of a budget, not the above
+        "used_elsewhere_say",  # why the budgets have less, once
+        "average_from_today",  # what is left ÷ the days left, today included
+        "counts_on_label",  # a field of a recorded expense
     }
     assert named and named <= set(PUBLISHED_TOOLS), named - set(PUBLISHED_TOOLS)
 

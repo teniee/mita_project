@@ -58,6 +58,12 @@ from tests_mcp.conftest import (
 )
 
 NOW = datetime(2026, 10, 19, 12, 0, tzinfo=timezone.utc)
+INCOME_SAY = (
+    "This plan uses €1,655.00 of the €3,200.00 a month you told MITA: €325.00 for "
+    "everyday spending, €1,030.00 for bills and €300.00 for savings. The other "
+    "€1,545.00 is in no budget: MITA never splits it by itself and can't see "
+    "whether it is still in your account."
+)
 TODAY = date(2026, 10, 19)
 SAVINGS = SAVINGS_GOAL_CATEGORY
 D = Decimal
@@ -154,11 +160,38 @@ async def test_the_month_summary_is_exact_and_adds_up_to_the_plan(mcp, seed):
         "left_to_spend": "175.00",  # 685.00 - 300.00 - 210.00
         # an average a day only when asked (owner brief 2026-12-20, §1)
         "average_per_day": None,
+        "average_from_today": None,
         "days_elapsed": 19,
         "days_remaining": 12,
+        "days_left": 13,  # today and the 12 after it
+        # what the everyday budgets still hold together, and what of it goes to
+        # something else: the internet bill has no line in the plan (2.14.0)
+        "budgets_own_left": "205.00",  # 325.00 - 120.00
+        "used_elsewhere": "30.00",
+        "used_elsewhere_because": [
+            {
+                "code": "bills",
+                "amount": "30.00",
+                "lines": [
+                    {
+                        "category": "subscriptions",
+                        "category_label": "Subscriptions",
+                        "amount": "30.00",
+                    }
+                ],
+            }
+        ],
+        "used_elsewhere_say": (
+            "Subscriptions needs €30.00 more than planned, so your budgets have "
+            "€30.00 less to spend."
+        ),
+        # 3,200.00 stated, 1,655.00 planned: MITA spreads nothing by itself
+        "income_not_in_plan": "1545.00",
+        "income_say": INCOME_SAY,
         # utilities 120 + insurance 60 (planned, not recorded) + internet 30
         # (saved, due on the 27th, no plan line): bills come first
         "commitments_reserved": "210.00",
+        "not_covered_by_income": "0.00",  # the plan is within the income
         # 20 Oct 30.00 + 23 Oct 45.00 + 31 Oct 85.00 (the Savings slices excluded)
         "planned_after_today": "160.00",
         # a legacy layout has no flexible budget: every row is scheduled
@@ -176,6 +209,7 @@ async def test_the_month_summary_is_exact_and_adds_up_to_the_plan(mcp, seed):
         )
     )
     assert asked["summary"]["average_per_day"] == "14.58"  # 175.00 / 12
+    assert asked["summary"]["average_from_today"] == "13.46"  # 175.00 / 13
     s = out["summary"]
     assert D(s["commitments_planned"]) + D(s["set_aside_planned"]) + D(
         s["everyday_planned"]
@@ -519,8 +553,10 @@ async def test_show_returns_a_short_view_for_the_model_and_the_month_for_the_com
     # the component also gets the averages, for its Daily average switch
     # (off by default); otherwise the model's summary
     assert month["summary"]["average_per_day"] == "14.58"
-    assert {k: v for k, v in month["summary"].items() if "per_day" not in k} == {
-        k: v for k, v in view["summary"].items() if "per_day" not in k
+    assert month["summary"]["average_from_today"] == "13.46"
+    averages = {k for k in month["summary"] if "per_day" in k or "average" in k}
+    assert {k: v for k, v in month["summary"].items() if k not in averages} == {
+        k: v for k, v in view["summary"].items() if k not in averages
     }
     assert len(month["days"]) == 31
     assert payload["day_lines"]["2026-10-01"] == [
@@ -606,7 +642,7 @@ async def test_earlier_component_addresses_serve_the_current_component(
     make_service, seed
 ):
     """A host that has not refreshed MITA's tool definitions still asks for
-    the template an earlier release named (v8 since 2026-12-21, v7, v5 before):
+    the template an earlier release named (v9 on staging, v8, v7, v5 before):
     it gets the current component, which reads the payload every tool call
     returns now. No tool points at an earlier address (owner brief
     2026-12-19, §4; OpenAI: keep each published UI resource URI working)."""
@@ -626,6 +662,8 @@ async def test_earlier_component_addresses_serve_the_current_component(
                 assert old.meta == current.meta
             tools = (await client.list_tools()).tools
     assert set(LEGACY_CALENDAR_URIS) == {
+        "ui://mita/financial-calendar-v10.html",
+        "ui://mita/financial-calendar-v9.html",
         "ui://mita/financial-calendar-v8.html",
         "ui://mita/financial-calendar-v7.html",
         "ui://mita/financial-calendar-v5.html",

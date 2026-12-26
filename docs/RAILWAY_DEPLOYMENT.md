@@ -59,7 +59,7 @@ Generate secrets with `openssl rand -hex 32` (or `-base64 32`).
 
 | Variable | Format | Where you get it | Required? |
 |----------|--------|------------------|-----------|
-| `JWT_PREVIOUS_SECRET` | the *old* `JWT_SECRET` value during a rotation window | your own records | Optional. Only set while rotating `JWT_SECRET` so tokens signed with the old secret keep validating until they expire. For a brand-new service with no existing users, **leave unset**. |
+| `JWT_PREVIOUS_SECRET` | the *old* `SECRET_KEY` value during a planned change | your own records | Optional, normally **unset**. The API signs with `SECRET_KEY` and also accepts tokens signed with this one. **Never put a value here that was ever exposed**: it would go on opening accounts (`release/credential-rotation-checklist.md`, row 3). |
 | `ACCESS_TOKEN_EXPIRE_MINUTES` | positive int (default `120`) | you choose | Optional |
 
 ### 2.4 Firebase / push notifications (backend side)

@@ -1,7 +1,7 @@
 """Spending windows: when a flexible budget's money could be spent, as
 periods MITA proposes and the user can accept, change, reject or turn into a
 limit with no dates (owner brief 2026-12-18, §7; rules in
-docs/chatgpt-app/release-2.12/windows.md).
+docs/chatgpt-app/release-2.12/spending-periods.md).
 
 A window is an interval of local dates holding a share of ONE line's money
 — never a second amount: one line, one remainder. Windows only cut the
@@ -28,12 +28,19 @@ Accounting, in integer cents (``split_amount_exactly`` /
 * a window that has ended keeps what was not spent in it as ``held`` — never
   assumed still on hand (a user who starts on the 18th may have spent it
   without recording it) and never pushed into the next window by itself;
+* the month's last window is the exception (2.14.0): no later one is left to
+  keep money for, so what the ended ones left is part of it (``carried``, asked
+  about once). Until then a budget had two amounts for the same days: "86.30
+  through Dec 31" in its window and 220.50 left through Dec 31 in the budget;
 * spending beyond a window's share comes first out of that held money, then
   out of the open windows in proportion to their money; what is beyond the
   whole line is ``over_by``, shown apart;
-* when bills and savings leave less to spend than the lines hold
-  (``money``: the line's money after ``spending_rhythm.cap``), the open
-  windows give way the same way and the difference is ``withheld``.
+* when the month has less to spend than the lines hold (``money``: the
+  line's money after ``spending_rhythm.cap``), the open windows give way the
+  same way and the difference is ``withheld``. ``because`` names what took it:
+  another budget overspent, spending in no budget, the bills and savings, or
+  an income that covers less. Until 2.13.2 it was called bills and savings
+  whatever it was.
 
 Per line: sum of ``available`` over open windows + ``held`` + ``withheld`` =
 max(0, planned - spent). Pure and deterministic: no clock, no randomness, no
@@ -106,10 +113,17 @@ RATIONALES = (
 LIMIT_SHARE = "line_share"  # its share of the line's month
 LIMIT_SPENT = "spent_in_window"  # spending in it
 LIMIT_EARLIER_OVERSPEND = "overspend_in_another_window"
-LIMIT_SAFE = "bills_and_savings_first"  # the safe-to-spend cap
+# the month has less than the budgets hold (the safe-to-spend cap), because of
+LIMIT_SAFE = "bills_and_savings_first"  # bills or savings that need more
+LIMIT_SPENDING = "spending_elsewhere"  # a budget overspent, or no budget at all
+LIMIT_INCOME = "income_does_not_cover"  # an income that covers less
 
 # Occasional lines that are a single larger purchase, not an outing.
 ONE_PERIOD_LINES = frozenset({"clothing"})
+
+# A period of fewer days than this is nothing to plan by: it belongs to the
+# one beside it.
+MIN_PERIOD_DAYS = 4
 
 
 @dataclass(frozen=True)
@@ -155,7 +169,10 @@ class LineWindows:
     windows: Tuple[Window, ...] = ()
     # money of windows that ended, not spent in them (never assumed on hand)
     held: Decimal = ZERO
-    # what bills and savings need first (the safe-to-spend cap)
+    # the same money in the month's last window, where it is part of what is
+    # left: no later window to keep it for (``held`` is 0.00 then)
+    carried: Decimal = ZERO
+    # what the month does not have for it (the safe-to-spend cap)
     withheld: Decimal = ZERO
     # spending beyond the whole line
     over_by: Decimal = ZERO
@@ -209,6 +226,10 @@ class MonthWindows:
     def held(self) -> Decimal:
         return sum((line.held for line in self.lines), ZERO)
 
+    @property
+    def carried(self) -> Decimal:
+        return sum((line.carried for line in self.lines), ZERO)
+
     def on(self, day: date) -> List[Window]:
         return [w for w in self.items if w.contains(day)]
 
@@ -225,6 +246,8 @@ class LineWindowInput:
     # the line's money after the safe-to-spend cap (spending_rhythm.cap):
     # its held money there; None = no cap applies
     money: Optional[Decimal] = None
+    # what took the difference (LIMIT_SAFE | LIMIT_SPENDING | LIMIT_INCOME)
+    because: str = LIMIT_SAFE
     decision: Optional[str] = None
     # the user's own windows (decision 'changed'), or the periods exactly as
     # the user accepted them (decision 'accepted': dates and amounts)
@@ -259,13 +282,26 @@ def rationale_for(line: str, rhythm: str) -> Optional[str]:
 def pay_split(
     year: int, month: int, begin: date, pay_days: Sequence[int]
 ) -> List[date]:
-    """The paydays after ``begin`` in the month (31 = the month's last day):
-    where a period that must last until the next paycheck ends."""
+    """The paydays after ``begin`` in the month (31 = the month's last day)
+    that start a period: where one that must last until the next paycheck ends.
+    A payday that would leave fewer than ``MIN_PERIOD_DAYS`` days before it or
+    after it starts none. The commonest pay in the US is the 15th and the last
+    day: until 2.13.2 December was cut into the 1st-14th, 15th-30th and the
+    31st alone, so a third of the money was set aside for one day."""
     end = last_day(year, month)
     found = sorted(
         {date(year, month, min(day, end.day)) for day in pay_days if 1 <= day <= 31}
     )
-    return [day for day in found if begin < day <= end]
+    starts: List[date] = []
+    since = begin
+    for day in found:
+        if (day - since).days < MIN_PERIOD_DAYS:
+            continue
+        if (end - day).days + 1 < MIN_PERIOD_DAYS:
+            continue
+        starts.append(day)
+        since = day
+    return starts
 
 
 def rationale_with_paydays(
@@ -305,7 +341,8 @@ def proposed_specs(
             stop = min(end, day + timedelta(days=6))
             specs.append(WindowSpec(day, stop))
             day = stop + timedelta(days=1)
-        if len(specs) > 1 and (specs[-1].end - specs[-1].start).days + 1 < 4:
+        last_days = (specs[-1].end - specs[-1].start).days + 1
+        if len(specs) > 1 and last_days < MIN_PERIOD_DAYS:
             last = specs.pop()
             specs[-1] = WindowSpec(specs[-1].start, last.end)
         return specs
@@ -402,8 +439,12 @@ def line_windows(
             return None
         first = date(year, month, 1)
         begin = start if start is not None and start > first else first
-        rationale = rationale_with_paydays(rationale, year, month, begin, item.pay_days)
-        specs = proposed_specs(rationale, year, month, start, item.pay_days)
+        # A paycheck says when money for outings runs short. About a budget of
+        # the user's own that MITA cannot place (car maintenance, home) it says
+        # nothing: its limit stays one amount for the month.
+        pay_days = item.pay_days if item.rhythm == OCCASIONAL else ()
+        rationale = rationale_with_paydays(rationale, year, month, begin, pay_days)
+        specs = proposed_specs(rationale, year, month, start, pay_days)
     if item.planned <= ZERO:
         return None
     shares = _shares(specs, item.planned)
@@ -441,7 +482,7 @@ def line_windows(
         if now < was:
             factors[i] = LIMIT_EARLIER_OVERSPEND
 
-    # bills and savings first: the line's money after the cap
+    # what the month does not have: the line's money after the cap
     withheld = ZERO
     if item.money is not None:
         have = held + sum(open_left, ZERO)
@@ -453,8 +494,16 @@ def line_windows(
             open_left, _rest = _take(open_left, cut - from_held)
             for i, was, now in zip(open_idx, before, open_left):
                 if now < was:
-                    factors[i] = LIMIT_SAFE
+                    factors[i] = item.because
             withheld = cut
+
+    # the month's last window: nothing is kept apart any more
+    carried = ZERO
+    if held > ZERO and len(open_idx) == 1:
+        last = specs[open_idx[0]]
+        if last.start <= today and last.end == end:
+            carried, held = held, ZERO
+            open_left = [open_left[0] + carried]
 
     source = USER_CHANGED if rationale == USER_WINDOWS else MITA_PROPOSAL
     if rationale == USER_WINDOWS:
@@ -500,6 +549,7 @@ def line_windows(
         rationale_code=rationale,
         windows=windows,
         held=held,
+        carried=carried,
         withheld=withheld,
         over_by=over_by,
         stale_decision=stale,

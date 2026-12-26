@@ -73,6 +73,24 @@ The Mac with a delay added to every trip shows the same dependence:
 | 2 ms | 12.7 s | 0.48 s | 0.11 s |
 | 3 ms | 15.2 s | 0.60 s | 0.14 s |
 
+### 2026-12-23: slow without a new build
+
+From the service's own log. The 23 expenses are one call, the rest are medians:
+of 2 to 7 calls on the first deployment, of 13 to 41 on the second. Other
+checks were running in both.
+
+| Deployment | 23 expenses | Save a budget | The calendar | List of expenses |
+|---|---|---|---|---|
+| `d2cd4ff4`: the 2.13.1 of 11:10 above, moved by Railway itself at 21:42 | not measured | 5.4 s | 1.7 s | 0.56 s |
+| `82558f64`: the release candidate `21a5a7eb`, just deployed | 7.1 s | 0.34 s | 0.09 s | 0.03 s |
+
+* **A service can become slow without anybody changing it.** The first line is
+  the same image that needed 0.37 s, 0.09 s and 0.03 s before Railway moved it.
+  Every call was 5 to 30 times slower, the shortest ones too, so it is the
+  machine or its way to the database. Railway does not say which.
+* A new deployment ended it. For production: look at the times in the log after
+  the deployment and in the days after, and deploy again if they are slow.
+
 ## Is it safe while it is slow?
 
 Checked on a local server slowed down to 26 s for the list:

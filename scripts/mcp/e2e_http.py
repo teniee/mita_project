@@ -46,6 +46,7 @@ REDIRECT = "https://chatgpt.com/connector_platform_oauth_redirect"
 # Read tools called with a read-only grant; every one must answer.
 TOOLS = [
     ("get_profile", {}),
+    ("get_money_history", {}),  # must refuse this non-pilot identity
     ("get_setup_status", {}),
     ("get_financial_summary", {}),
     ("list_transactions", {}),
@@ -110,6 +111,18 @@ async def call_tools(base: str, token: str) -> dict:
             for name, args in TOOLS:
                 arguments = args(results) if callable(args) else args
                 result = await client.call_tool(name, arguments)
+                if name == "get_money_history":
+                    payload = result.structured_content or {}
+                    error = payload.get("error", {})
+                    check(
+                        "ordinary account cannot read pilot history",
+                        result.is_error
+                        and error.get("category") == "validation"
+                        and "synthetic pilot" in error.get("message", "")
+                        and "entries" not in payload
+                        and "cash" not in payload,
+                    )
+                    continue
                 check(
                     f"tool {name}",
                     not result.is_error,
@@ -385,7 +398,9 @@ async def second_phase(args, base: str) -> None:
                 not leaked,
                 f"leaked items: {leaked}",
             )
-            check("logs contain no amounts", "42.17" not in logs)
+            # The time 20:01:42.178 is not the amount 42.17
+            said = re.sub(r"\d\d:\d\d:\d\d\.\d+", "", logs)
+            check("logs contain no amounts", "42.17" not in said)
             # app.core.logging_config prints two plain-text lines at import,
             # before configure_logging() takes over; nothing else may.
             stray = [

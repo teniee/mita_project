@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""MITA 2.12 / 2.13 smoke test against a RUNNING MCP service, over real HTTP.
+"""MITA 2.12 to 2.14 smoke test against a RUNNING MCP service, over real HTTP.
 
     python scripts/mcp/smoke_release_212.py --base-url https://<staging-host> \\
         [--expect-commit <40-hex sha>] [--database-url postgresql://...]
@@ -8,13 +8,14 @@ Owner brief 2026-12-19 (§3–§6): with TWO new fictional US accounts and real
 OAuth sign-ups (no account is ever looked up or touched by another path),
 through the public endpoints:
 
-* the build: ``/health`` ok, version 2.13.1, schema revision 0047, the
-  component URI v9 and its SHA-256 equal to this checkout's, the tool list's
+* the build: ``/health`` ok, version 2.15.0, schema revision 0050, the
+  component URI v11 and its SHA-256 equal to this checkout's, the tool list's
   digest equal to this checkout's AND to the digest of the list a client
-  receives, ``initialize.serverInfo`` 2.13.1, the four new tools with their
+  receives, ``initialize.serverInfo`` 2.15.0, the four new tools with their
   annotations, the arguments ``only_this_month`` and ``forget_us_state`` as a
-  client is offered them, the v9 component plus the earlier v8 / v7 / v5 addresses (serving
-  the same component), ``show_financial_calendar`` bound to v9 only;
+  client is offered them, the v11 component plus the earlier v10 / v9 / v8 / v7 / v5
+  addresses (serving the same component), ``show_financial_calendar`` bound to
+  v11 only;
 * onboarding: a preliminary plan is never saved without the user's
   choice; one saved bill does not complete the setup;
 * US amounts: California, one person, $78,000 before tax — groceries
@@ -44,7 +45,28 @@ through the public endpoints:
 * 2.13.1: the US state is forgotten alone, on request, and stays forgotten:
   the rest of the profile and the saved month are the same, a second request
   changes nothing, a state and its deletion together are refused, the next
-  preview names no state and rests on MITA's own shares.
+  preview names no state and rests on MITA's own shares;
+* 2.13.2: a $5 coffee on every working day is in the budget with its days, a
+  coffee without a price is asked about, one is recorded on the Coffee line;
+  60.00 of Transport in a budget without such a line is spending with no
+  budget line, never "laid out before MITA asked", and deleting both brings
+  the month back to the last field;
+* 2.13.2: next month's budget counts its own working days for that coffee and
+  for a line of the user's own that counts its purchases, while a limit stays;
+  "Fuel" is one line, never MITA's beside it; a line called like a saved
+  payment is refused;
+* 2.13.2: an income that falls below the saved budget is answered with what is
+  missing, to the cent, by the write itself and by every answer that says what
+  is left; all of them leave exactly what the income leaves after the payment
+  and the savings, the saved budget keeps every amount, and it is not called on
+  track; the same with an income of 0; the old income brings the month back to
+  the last field;
+* 2.14: every budget has one amount, and the budgets add up to what is left in
+  the month in every answer; an average counts today and is given only when
+  asked for; 60.00 spent in no budget is said once, as the reason the budgets
+  have less, and is gone with the expense; an expense recorded as Gas names the
+  Fuel budget it came out of; a gift on one day ahead is asked for its price,
+  stands on its day unspent, and is in no other month.
 
 Valid on any run date (owner brief 2026-12-20, §6): every figure that
 depends on the date — which bills fall in this month, when the rent starts,
@@ -90,10 +112,12 @@ from e2e_v2 import PASSED, Session, check, cleanup, connect  # noqa: E402
 
 from app.mcp.build_info import tools_digest  # noqa: E402
 
-VERSION = "2.13.1"
-SCHEMA = "0047"
-COMPONENT = "ui://mita/financial-calendar-v9.html"
+VERSION = "2.15.0"
+SCHEMA = "0050"
+COMPONENT = "ui://mita/financial-calendar-v11.html"
 LEGACY = (
+    "ui://mita/financial-calendar-v10.html",
+    "ui://mita/financial-calendar-v9.html",
     "ui://mita/financial-calendar-v8.html",
     "ui://mita/financial-calendar-v7.html",
     "ui://mita/financial-calendar-v5.html",
@@ -110,6 +134,7 @@ FUEL = {"label": "Fuel", "amount": "200.00", "replaces": ["transport gas"]}
 FUEL_LINE = "my:Fuel"
 TIRES = {"label": "Winter tires", "amount": "120.00", "only_this_month": True}
 TIRES_LINE = "my:Winter tires"
+GIFT = "Gift for a colleague"
 
 
 class PacedSession(Session):
@@ -157,6 +182,14 @@ CURRENT, PROVISIONAL, REFUSED = "current", "provisional", "refused"
 PROVISIONAL_FLAG = "provisional_survey_year_dollars"
 US_LINES = ("groceries", "dining out", "clothing")
 US_AMOUNTS = ("331.00", "204.00", "85.00")
+
+
+def working_days(day: date) -> int:
+    """Mondays to Fridays in the month of ``day``."""
+    first = day.replace(day=1)
+    return sum(
+        (first + timedelta(days=n)).weekday() < 5 for n in range(month_end(day).day)
+    )
 
 
 def price_use(day: date) -> str:
@@ -319,19 +352,19 @@ async def contract(s: Session, remote: dict) -> None:
         if ((t.meta or {}).get("ui") or {}).get("resourceUri")
     }
     check(
-        "only show_financial_calendar is bound to a component, the v9 one",
+        "only show_financial_calendar is bound to a component, the v11 one",
         bound == {"show_financial_calendar": COMPONENT},
         str(bound),
     )
     listed = {str(r.uri) for r in (await s._client.list_resources()).resources}
     check(
-        "resources/list: v9 and the earlier v8 / v7 / v5 addresses",
+        "resources/list: v11 and the earlier v10 / v9 / v8 / v7 / v5 addresses",
         {COMPONENT, *LEGACY} <= listed,
         str(sorted(listed)),
     )
     current = (await s._client.read_resource(COMPONENT)).contents[0].text
     check(
-        "the v9 component served = /health component_sha256",
+        "the v11 component served = /health component_sha256",
         sha(current) == remote.get("component_sha256"),
     )
     for uri in LEGACY:
@@ -728,6 +761,171 @@ async def expense_lifecycle(s: Session, x: Expect) -> None:
         )
 
 
+def adds_up(categories: List[dict], left: str) -> bool:
+    """Each budget's own sum holds, and all of them make up what is left."""
+    budgets = [c for c in categories if c["available"] is not None]
+    return sum((D(c["available"]) for c in budgets), D(0)) == max(
+        D(left), D(0)
+    ) and all(
+        D(c["available"])
+        == max(D(c["limit"] or 0) - D(c["spent"]), D(0)) + D(c["adjustment"])
+        for c in budgets
+        if D(c["limit"] or 0) >= D(c["spent"])
+    )
+
+
+async def one_amount_per_budget(s: Session, x: Expect) -> None:
+    """2.14: one amount for each budget, the same everywhere and adding up to
+    what is left; the reason they have less said once; an average with today in
+    it; the budget an expense came out of, by its name."""
+    asked = {"include_averages": True}
+    before = await s.call("get_calendar_month", asked)
+    status, forecast, _summary, _month, now, _fuel = await surfaces(s)
+    left = before["summary"]["left_to_spend"]
+    amounts = {
+        c["category"]: c["available"]
+        for c in before["categories"]
+        if c["available"] is not None
+    }
+    check(
+        f"the budgets add up to the {left} left in the month",
+        adds_up(before["categories"], left) and amounts.get(FUEL_LINE) == "200.00",
+        str(amounts)[:300],
+    )
+    check(
+        "the status answers the same amounts",
+        {
+            c["category"]: c["available"]
+            for c in status["categories"]
+            if c["available"] is not None
+        }
+        == amounts,
+        str([(c["category"], c["available"]) for c in status["categories"]])[:300],
+    )
+    days = month_end(x.today).day - x.today.day + 1
+    even = cents(D(left) / days) if days > 1 else None  # no average for one day
+    check(
+        f"an average asked for counts today: {left} over {days} days",
+        before["summary"]["days_left"] == forecast["days_left"] == days
+        and before["summary"]["average_from_today"]
+        == forecast["average_from_today"]
+        == even
+        and now["average_from_today"] is None,
+        str((before["summary"]["average_from_today"], even)),
+    )
+
+    async def add(**expense) -> dict:
+        out = await s.call(
+            "add_transaction",
+            {**expense, "date": x.today.isoformat(), "idempotency_key": key()},
+        )
+        return out["transactions"][0]
+
+    tire = await add(amount="60.00", category="transportation", merchant="Tire shop")
+    after = await s.call("get_calendar_month", asked)
+    now = await s.call("get_spending_now")
+    said = after["summary"]["used_elsewhere_say"] or ""
+    check(
+        "60.00 in no budget: the budgets have 60.00 less, said once",
+        D(left) - D(after["summary"]["left_to_spend"]) == D("60.00")
+        and adds_up(after["categories"], after["summary"]["left_to_spend"])
+        and after["summary"]["used_elsewhere"] == "60.00"
+        and [
+            (b["code"], b["amount"]) for b in after["summary"]["used_elsewhere_because"]
+        ]
+        == [("no_budget", "60.00")]
+        and "was in no budget" in said
+        and "$60.00" in said
+        and str(now["say"]).count(said) == 1,
+        said,
+    )
+    await s.call("delete_transaction", {"ref": tire["ref"]})
+    check(
+        "deleting it gives every budget its amount back",
+        await s.call("get_calendar_month", asked) == before,
+    )
+    gas = await add(amount="12.00", category="gas")
+    line = next(
+        c
+        for c in (await s.call("get_calendar_month"))["categories"]
+        if c["category"] == FUEL_LINE
+    )
+    check(
+        "an expense recorded as Gas says it came out of Fuel",
+        (gas["category"], gas["counts_on"], gas["counts_on_label"])
+        == ("gas", FUEL_LINE, "Fuel")
+        and (line["spent"], line["available"]) == ("12.00", "188.00")
+        and line["also_counts"] == [],  # the name "Fuel" says it itself
+        str((gas["counts_on_label"], line["spent"], line["also_counts"])),
+    )
+    await s.call("delete_transaction", {"ref": gas["ref"]})
+
+
+async def a_gift_on_one_day(s: Session, x: Expect) -> None:
+    """2.14: money for one day ahead, once. Its price is asked for, it stands on
+    its day and is not spent, and no other month has it. It is taken out again
+    before the next part."""
+    day = min(x.today + timedelta(days=3), month_end(x.today))
+    when = {
+        "line": GIFT,
+        "kind": "planned",
+        "frequency": "dates",
+        "days_of_month": [day.day],
+    }
+    once = {"label": GIFT, "only_this_month": True}
+    await refused(
+        s,
+        "preview_monthly_budget",
+        {"budget_lines": [once], "spending_patterns": [when]},
+        "Ask the user how much it is",
+        "a gift without a price is asked about, never made up",
+    )
+    before = await s.call("get_calendar_month")
+    draft = await s.call(
+        "preview_monthly_budget",
+        {"budget_lines": [dict(once, amount="50.00")], "spending_patterns": [when]},
+    )
+    await s.call(
+        "save_monthly_budget",
+        {"draft_token": draft["draft_token"], "preliminary_confirmed": True},
+    )
+    month = await s.call("get_calendar_month")
+    line = next(c for c in month["categories"] if c["category"] == f"my:{GIFT}")
+    check(
+        f"the gift stands on {day.isoformat()}, 50.00 and not spent",
+        [(p["date"], p["planned"], p["paid"]) for p in line["purchases"]]
+        == [(day.isoformat(), "50.00", "0.00")]
+        and (line["spent"], line["available"]) == ("0.00", "50.00")
+        and month["summary"]["total_spent"] == before["summary"]["total_spent"]
+        and D(month["summary"]["left_to_spend"]) - D(before["summary"]["left_to_spend"])
+        == D("50.00"),
+        str(line["purchases"])[:300],
+    )
+    ahead = x.next_month
+    draft = await s.call(
+        "preview_monthly_budget", {"month": f"{ahead.year}-{ahead.month:02d}"}
+    )
+    check(
+        "next month's preview leaves the gift out, and says so",
+        f"my:{GIFT}" in {c["category"] for c in draft["carried_over"]["left_out"]}
+        and f"my:{GIFT}" not in {a["category"] for a in draft["category_allocations"]},
+        str(draft["carried_over"])[:300],
+    )
+    draft = await s.call("preview_monthly_budget", {"remove_lines": [GIFT]})
+    await s.call(
+        "save_monthly_budget",
+        {"draft_token": draft["draft_token"], "preliminary_confirmed": True},
+    )
+    back = await s.call("get_calendar_month")
+    check(
+        "taken out again, the month has the amounts of before",
+        {c["category"]: (c["planned"], c["available"]) for c in back["categories"]}
+        == {c["category"]: (c["planned"], c["available"]) for c in before["categories"]}
+        and back["summary"]["left_to_spend"] == before["summary"]["left_to_spend"],
+        str(back["summary"]["left_to_spend"]),
+    )
+
+
 async def a_one_time_cost(s: Session, x: Expect) -> None:
     """2.13: a cost the user says is for this month alone is planned in this
     month and carried into no other (``next_month_periods`` then saves the
@@ -1122,6 +1320,9 @@ async def isolation(s: Session, refs: Dict[str, str], review_token: str) -> None
         sorted(t["amount"] for t in mine["transactions"]) == ["160.00", "200.00"],
     )
     await a_goal_is_never_lowered(s, today)
+    await nothing_described_is_lost(s, today)
+    await a_new_month_counts_its_own_days(s, today)
+    await an_income_that_falls_is_never_hidden(s, today)
 
 
 async def a_goal_is_never_lowered(s: Session, today: date) -> None:
@@ -1161,6 +1362,201 @@ async def a_goal_is_never_lowered(s: Session, today: date) -> None:
     )
 
 
+COFFEE = {
+    "line": "coffee",
+    "kind": "planned",
+    "frequency": "weekdays",
+    "weekdays": ["monday", "tuesday", "wednesday", "thursday", "friday"],
+}
+
+
+async def nothing_described_is_lost(s: Session, today: date) -> None:
+    """2.13.2: what the user described is budgeted or asked about, and spending
+    the budget has no line for is said to be that, not an old budget."""
+    await s.call(
+        "update_financial_profile",
+        {
+            "monthly_net_income": "9000.00",
+            "setup_answers": [
+                {"topic": "regular_payments", "answer": "described"},
+                {"topic": "everyday_spending", "answer": "described"},
+            ],
+        },
+    )
+    draft = await s.call("preview_monthly_budget", {"spending_patterns": [COFFEE]})
+    asked = {d["category"]: d["reason"] for d in draft["described_not_budgeted"]}
+    check(
+        "a coffee without a price is asked about, never dropped",
+        asked == {"coffee": "no_amount"}
+        and draft["described_not_budgeted"][0]["question"] in str(draft["warnings"]),
+        str(asked),
+    )
+    days = working_days(today)
+    draft = await s.call(
+        "preview_monthly_budget",
+        {"spending_patterns": [dict(COFFEE, typical_amount="5.00")]},
+    )
+    lines = {a["category"]: a for a in draft["category_allocations"]}
+    found = lines.get("coffee", {})
+    check(
+        f"a $5 coffee on {days} working days is budgeted with its days",
+        found.get("amount") == cents(D("5") * days)
+        and len(found.get("purchases") or []) == days
+        and draft["described_not_budgeted"] == [],
+        str(found)[:300],
+    )
+    await s.call(
+        "save_monthly_budget",
+        {"draft_token": draft["draft_token"], "preliminary_confirmed": True},
+    )
+    before = await s.call("get_calendar_month")
+    refs = []
+    for expense in (
+        {"amount": "60.00", "category": "transportation", "merchant": "Tire shop"},
+        {"amount": "5.00", "budget_line": "Coffee"},
+    ):
+        out = await s.call(
+            "add_transaction",
+            {**expense, "date": today.isoformat(), "idempotency_key": key()},
+        )
+        refs.append(out["transactions"][0]["ref"])
+    after = await s.call("get_calendar_month")
+    now = await s.call("get_spending_now")
+    status = await s.call("get_budget_status")
+    line = {c["category"]: c for c in after["categories"]}
+    state = {c["category"]: c for c in status["categories"]}
+    check(
+        "a flat tire is spending with no budget line, never an old budget",
+        (line["transportation"]["spending_type"], line["transportation"]["source"])
+        == ("unplanned", None)
+        and state["transportation"]["state"] == "unplanned_spending"
+        and "laid out before" not in str((after, now, status)),
+        str(line["transportation"])[:300],
+    )
+    check(
+        "a coffee is recorded on the Coffee line",
+        (line["coffee"]["spent"], line["coffee"]["spending_type"])
+        == ("5.00", "planned"),
+        str(line["coffee"])[:300],
+    )
+    was, now_is = before["summary"], after["summary"]
+    check(
+        "the plan's total is the same and 65.00 less is left, to the cent",
+        now_is["total_planned"] == was["total_planned"] == status["total_planned"]
+        and D(was["left_to_spend"]) - D(now_is["left_to_spend"]) == D("65.00")
+        and D(now_is["total_spent"]) - D(was["total_spent"]) == D("65.00"),
+        str((was["left_to_spend"], now_is["left_to_spend"])),
+    )
+    for ref in refs:
+        await s.call("delete_transaction", {"ref": ref})
+    check(
+        "deleting both brings the month back to the last field",
+        await s.call("get_calendar_month") == before,
+    )
+
+
+async def a_new_month_counts_its_own_days(s: Session, today: date) -> None:
+    """2.13.2: a price and days cost what each month's own days cost, a limit
+    stays, and one spending is budgeted once. This month is saved, the next
+    one only shown."""
+    ahead = next_month(today)
+    here, there = (cents(D("5") * working_days(day)) for day in (today, ahead))
+    each = dict(COFFEE, typical_amount="5.00")
+    lines = [
+        {"label": "Matcha", "amount_is": "purchases"},
+        {"label": "Tea", "amount": here, "amount_is": "monthly_limit"},
+        {"label": "Fuel", "amount": "200.00"},
+    ]
+    patterns = [dict(each, line="Matcha"), dict(each, line="Tea")]
+    named = ("coffee", "my:Matcha", "my:Tea", "my:Fuel", "transport gas")
+
+    def amounts(draft: dict) -> list:
+        found = {a["category"]: a["amount"] for a in draft["category_allocations"]}
+        return [found.get(line) for line in named]
+
+    draft = await s.call(
+        "preview_monthly_budget", {"budget_lines": lines, "spending_patterns": patterns}
+    )
+    check(
+        "a price and days, a limit and Fuel are in this month's budget, Fuel once",
+        amounts(draft) == [here, here, here, "200.00", None],
+        str(amounts(draft)),
+    )
+    await s.call(
+        "save_monthly_budget",
+        {"draft_token": draft["draft_token"], "preliminary_confirmed": True},
+    )
+    later = await s.call("preview_monthly_budget", {"month": f"{ahead:%Y-%m}"})
+    check(
+        f"next month counts its own {working_days(ahead)} working days, a limit stays",
+        amounts(later) == [there, there, here, "200.00", None],
+        str(amounts(later)),
+    )
+    await refused(
+        s,
+        "preview_monthly_budget",
+        {"budget_lines": [{"label": "Mortgage", "amount": "5000.00"}]},
+        "already budgeted as a saved payment",
+        "a line called like a saved payment is refused, not budgeted twice",
+    )
+
+
+async def an_income_that_falls_is_never_hidden(s: Session, today: date) -> None:
+    """2.13.2, the owner's decision: never more to spend than the income leaves,
+    no amount of the user's lowered, what is missing said to the cent. The month
+    saved before holds 5,000.00 for a payment, 500.00 of savings, 200.00 for
+    Fuel and three lines of $5 on every working day, one of them MITA's own."""
+    each = D("5") * working_days(today)
+    asks = D("5700") + 3 * each
+    before = await s.call("get_calendar_month")
+    spent = D(before["summary"]["total_spent"])
+    for income in ("5600.00", "0"):
+        left = cents(D(income) - 5500 - spent)
+        said = await s.call("update_financial_profile", {"monthly_net_income": income})
+        lacks = said["income_shortfall"]
+        check(
+            f"an income of {income} is saved, and what the budget lacks is said",
+            (lacks["budget_asks_for"], lacks["missing"], lacks["mita_suggestions"])
+            == (cents(asks), cents(asks - D(income)), cents(each))
+            and said["suggested_next_step"] == "review_budget",
+            str(lacks)[:300],
+        )
+        answers = {
+            tool: await s.call(tool)
+            for tool in (
+                "get_calendar_month",
+                "get_budget_forecast",
+                "get_budget_status",
+                "get_financial_summary",
+                "get_spending_now",
+            )
+        }
+        shown = {
+            tool: a.get("left_to_spend_this_month")
+            or (a.get("summary") or a)["left_to_spend"]
+            for tool, a in answers.items()
+        }
+        check(
+            f"every answer leaves {left} and names the same missing amount",
+            set(shown.values()) == {left}
+            and all(a["income_shortfall"] == lacks for a in answers.values()),
+            str(shown),
+        )
+        month = answers["get_calendar_month"]
+        check(
+            "the saved budget keeps every amount and is not called on track",
+            [(c["category"], c["planned"]) for c in month["categories"]]
+            == [(c["category"], c["planned"]) for c in before["categories"]]
+            and answers["get_budget_forecast"]["status"] in ("warning", "danger"),
+            answers["get_budget_forecast"]["status"],
+        )
+    await s.call("update_financial_profile", {"monthly_net_income": "9000.00"})
+    check(
+        "the income of before brings the month back to the last field",
+        await s.call("get_calendar_month") == before,
+    )
+
+
 async def run(base: str, expect_commit: Optional[str], database_url: Optional[str]):
     email_a = f"s212a-{uuid.uuid4().hex[:10]}@example.test"
     email_b = f"s212b-{uuid.uuid4().hex[:10]}@example.test"
@@ -1185,6 +1581,8 @@ async def run(base: str, expect_commit: Optional[str], database_url: Optional[st
             await a_schedule_alone_is_named(s)
             await current_periods(s, x)
             await expense_lifecycle(s, x)
+            await one_amount_per_budget(s, x)
+            await a_gift_on_one_day(s, x)
             await a_one_time_cost(s, x)
             await next_month_periods(s, x)
             token_info = await reviews(s, refs, x)

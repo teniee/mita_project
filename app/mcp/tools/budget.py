@@ -17,7 +17,15 @@ from app.mcp.categories import source_of
 from app.mcp.countries import country_name
 from app.mcp.crypto import MAX_DRAFT_TOKEN_CHARS
 from app.mcp.errors import ValidationError
-from app.mcp.queries import budget_draft, ledger, personalization, plan, regional
+from app.mcp.queries import (
+    budget_draft,
+    described,
+    ledger,
+    own_amounts,
+    personalization,
+    plan,
+    regional,
+)
 from app.mcp.queries import setup as setup_queries
 from app.mcp.queries.periods import load_user_context, month_days, resolve_month
 from app.mcp.runtime import McpRuntime
@@ -30,6 +38,7 @@ from app.mcp.schemas import (
     CarriedLineOut,
     CarriedOverOut,
     DataSourceOut,
+    DescribedLineOut,
     ExcludedLineOut,
     FinancialSummaryOut,
     ForecastOut,
@@ -65,6 +74,7 @@ from app.mcp.tools import regional as regional_tools
 from app.mcp.tools.common import (
     NO_MONEY_MOVEMENT,
     READ_ONLY_DISCLAIMER,
+    SHORTFALL_FIRST,
     read_only_annotations,
     tool_meta,
     write_annotations,
@@ -76,6 +86,7 @@ from app.regional import catalog
 from app.regional import income_position as position_engine
 from app.regional import reference as reference_engine
 from app.regional import us_spending
+from app.services.core.engine.counted_purchases import IS_PURCHASES
 from app.services.core.engine.spending_rhythm import RESERVE, rhythm_of
 from app.services.core.engine.spending_schedule import (
     dates_are_stated,
@@ -114,7 +125,9 @@ SUMMARY_DESCRIPTION = (
     "largest spending categories. top_categories is not a full breakdown: spending "
     "outside those three is in other MITA categories, which get_spending_breakdown "
     "lists by name — do not report that remainder as a category of its own. Months "
-    "follow the user's timezone; default is the current month. "
+    "follow the user's timezone; default is the current month. What is free to "
+    "spend is left_to_spend, never remaining_total. "
+    + SHORTFALL_FIRST
     + PLAN_NOTE
     + " "
     + READ_ONLY_DISCLAIMER
@@ -132,6 +145,7 @@ STATUS_DESCRIPTION = (
     "Each line has category_label, MITA's display name, and category_codes: expenses "
     "are shown on the line of the plan category they spend from (expenses recorded as "
     "'gas' with the 'transport gas' plan, as 'Fuel'). "
+    + SHORTFALL_FIRST
     + PLAN_NOTE
     + " "
     + READ_ONLY_DISCLAIMER
@@ -144,8 +158,11 @@ FORECAST_DESCRIPTION = (
     "danger / no_data) and the categories spending 1.2× faster than planned. The safe "
     "daily amount never counts as spendable the money the plan sets aside for "
     "savings, goals or investments (savings_set_aside) or the money the month's bills "
-    "still need (commitments_reserved). It is a linear projection, not a prediction "
-    "of specific purchases. " + PLAN_NOTE + " " + READ_ONLY_DISCLAIMER
+    "still need (commitments_reserved), and never more than the monthly income "
+    "leaves (not_covered_by_income). Use method and notes to distinguish the "
+    "legacy all-spending trend from the pilot projection of confirmed routine "
+    "expenses, unpaid obligations and dated purchases. Never treat an uncertain "
+    "scenario as a verdict. " + SHORTFALL_FIRST + PLAN_NOTE + " " + READ_ONLY_DISCLAIMER
 )
 
 
@@ -165,17 +182,28 @@ PREVIEW_DESCRIPTION = (
     "exactly as a line of the user's (source set_by_you, category 'my:<label>') "
     "and allocates only the money left to its own lines. If it is the same "
     "spending as one of MITA's own lines (the user's 'Fuel' and MITA's "
-    "'transport gas', also shown as Fuel), list that line in replaces so it is "
-    "not budgeted twice; leave replaces out when MITA has no such line. If one "
+    "'transport gas', also shown as Fuel), list that line in replaces: it is not "
+    "budgeted twice. Read counts in the preview to see what the line actually "
+    "collects. In the pilot ask before setting counts, including for occasions. Leave "
+    "replaces out when MITA has no such line, and for an occasion ('Art fair', "
+    "'Vacation'), so other evenings out can keep their own budget. If one "
     "amount covers several things, ask whether it is one line. A saved plan's "
     "own lines are kept; to change one, send it again with the new amount; "
     "remove_lines takes lines out (MITA's lines they replaced come back). "
+    "'$5 every working day' and '$115 a month' are two different things: for a "
+    "price and days send amount_is purchases without an amount (MITA counts "
+    "each month's own purchases: 23 in one month, 20 in another), for a monthly "
+    "amount send amount, with amount_is monthly_limit when they also gave a "
+    "price. Never work the total out yourself, and never choose for them. "
     "Against a saved plan, changes lists the lines whose money differs and "
     "schedule_changes the lines whose dates do, even when no amount changes: "
     "tell the user each summary and give no other reason. In a month without a "
     "plan, carried_over lists the user's own lines continued from an earlier "
-    "month with the same amounts: show them as one short list and ask only its "
-    "question. A cost for one month alone gets only_this_month. If bills, "
+    "month, with the same amounts or this month's own purchases: show them as "
+    "one short list and ask only its "
+    "question. A cost for one month alone gets only_this_month (a purchase on one "
+    "date also its day in spending_patterns; without an amount, ask how much). "
+    "If bills, "
     "savings and the "
     "user's lines exceed the income, MITA refuses and names each part: ask the "
     "user what to change. It returns fixed obligations, savings, category "
@@ -185,6 +213,8 @@ PREVIEW_DESCRIPTION = (
     "mita_suggested — say so and ask which apply) or personalized (only lines "
     "the user confirmed; not_included lists MITA's lines they never mentioned "
     "with what MITA would suggest — ask, never add them yourself); "
+    "described_not_budgeted lists what the user described that still has no "
+    "amount: ask each question before they confirm, never leave one out; "
     "variable_income, for income that varies, shows a month at the stated "
     "minimum. Each line carries amount_basis (what its amount rests on; "
     "scaled_to_fit when the money left did not cover every line — MITA's own "
@@ -217,11 +247,16 @@ CENT = Decimal("0.01")
 ZERO_MONEY = Decimal("0.00")
 
 REPLACES_HELP = (
-    "MITA's own lines this line takes the place of, so the same spending is not "
-    "budgeted twice: "
+    "MITA's own lines that are the SAME spending under the user's name ('Petrol' "
+    "for 'transport gas'). This removes the duplicate budget line. Check counts "
+    "in the preview to see which expenses go here. Never for an occasion or a "
+    "purpose that holds only some of that spending ('Art fair', 'Vacation', "
+    "'Kids'): "
     + ", ".join(f"'{code}' ({PLAN_LABELS[code]})" for code in sorted(ENGINE_BUCKETS))
     + ". Leave it out when MITA has no line for it (cigarettes, cat food); for a "
-    "line the user already has, leaving it out keeps the earlier choice."
+    "line the user already has, leaving it out keeps the earlier choice. A line "
+    "with exactly the name of one of these is that line. When the user's word "
+    "covers several of them ('Food'), or you are not sure, ask."
 )
 
 
@@ -243,10 +278,35 @@ class BudgetLineIn(BaseModel):
             ),
         ),
     ]
-    amount: money_input(
-        "The monthly amount the user set for this line, in their MITA currency, "
-        "exactly as they said it (at most two decimal places)."
-    )
+    amount: Optional[
+        money_input(
+            "The monthly amount the user set for this line, in their MITA "
+            "currency, exactly as they said it (at most two decimal places). "
+            "Leave it out when they gave a price and days instead (amount_is "
+            "purchases), or for a line of the plan whose amount stays."
+        )
+    ] = None
+    amount_is: Annotated[
+        Optional[Literal[own_amounts.ANSWERS]],
+        Field(
+            description=(
+                "What the user said the line's amount is. purchases: what they buy "
+                "costs, a price and days ('$5 every working day'): MITA counts "
+                "every month's own purchases, so the amount differs from month to "
+                "month; needs the days and typical_amount in spending_patterns or "
+                "saved earlier. monthly_limit: one amount for every month, however "
+                "many days it has. Omit it when they said neither: MITA keeps the "
+                "amount and says when to ask. Never choose for them."
+            )
+        ),
+    ] = None
+    counts: Annotated[
+        Optional[List[EngineLine]],
+        Field(
+            max_length=len(ENGINE_BUCKETS),
+            description="Only after confirmation: types of purchases to assign automatically in this month. [] means explicit purchases only. Separate from replaces, which hides a duplicate plan line.",
+        ),
+    ] = None
     replaces: Annotated[
         Optional[List[EngineLine]],
         Field(max_length=len(ENGINE_BUCKETS), description=REPLACES_HELP),
@@ -256,7 +316,8 @@ class BudgetLineIn(BaseModel):
         Field(
             description=(
                 "true only when the user said this is for this month alone — a "
-                "one-time purchase, a holiday, a last instalment they track as a "
+                "one-time purchase ('money for a colleague on the 28th'), a holiday, "
+                "a last instalment they track as a "
                 "line: MITA does not continue it next month, and its days "
                 "(spending_patterns with days_of_month) are this month's. false: "
                 "every month again. Omit it otherwise; never guess it from the "
@@ -340,14 +401,19 @@ def variable_income_out(ctx, draft: budget_draft.BudgetDraft):
     minimum — exact arithmetic on stated figures, no other basis chosen."""
     if ctx.income_regularity != "variable":
         return None
-    committed = draft.fixed_total + draft.allocation.savings + draft.user_set_total
+    committed = (
+        draft.fixed_total
+        + draft.allocation.savings
+        + draft.goals
+        + draft.user_set_total
+    )
     minimum = ctx.minimum_monthly_income
     return VariableIncomeOut(
         planned_on=money(draft.income),
         minimum_monthly_income=optional_money(minimum),
         committed=money(committed),
         shortfall_at_minimum=(
-            money(max(ZERO_MONEY, draft.plan_total - minimum))
+            money(max(ZERO_MONEY, draft.plan_total + draft.goals - minimum))
             if minimum is not None
             else None
         ),
@@ -419,10 +485,12 @@ def line_recommendation(
     replaces,
     references: Optional[regional.SpendingReferences],
     evidence: Optional[personalization.LineEvidence] = None,
+    counted: bool = False,
 ) -> LineRecommendationOut:
     """The evidence the line's amount rests on, by PRECEDENCE (2.11: the one
-    the draft applied to a MITA line; the user's amount for theirs); the
-    regional reference is shown whatever wins."""
+    the draft applied to a MITA line; for theirs the user's amount, or the
+    purchases they had MITA count); the regional reference is shown whatever
+    wins."""
     regional_on = references is not None and references.status in (
         regional.STATUS_AVAILABLE,
         regional.STATUS_UNAVAILABLE,
@@ -431,7 +499,7 @@ def line_recommendation(
     ref = references.references.get(ref_key) if regional_on and ref_key else None
     low = high = None
     if source == SET_BY_YOU:
-        basis, value = "user_amount", amount
+        basis, value = "planned_pattern" if counted else "user_amount", amount
     elif evidence is not None and evidence.amount is not None:
         basis, value = evidence.basis, evidence.amount
         if evidence.reference is not None:
@@ -586,25 +654,34 @@ def carried_over_out(
     )
     part = [x for x in found.unclear if x.why == budget_draft.WHY_PART_MONTH]
     dated = [x for x in found.unclear if x.why == budget_draft.WHY_DATED]
+    either = [x.line for x in found.unclear if x.why == budget_draft.WHY_NOT_SAID]
 
     def named(lines) -> str:
         return ", ".join(
             f"{category_label(x.line)} {say_money(x.amount, currency)}" for x in lines
         )
 
-    question = None
+    questions = []
     if part and found.began is not None:
-        question = (
+        questions.append(
             f"{name}'s plan began on {say_day(found.began)}, so MITA does not know "
             f"what these amounts were for: {named(part)}. Ask once, in one "
             "message: is each a limit for a whole month, an amount a week, only "
             f"for {say_day(found.began)}–{say_day(last)}, or one-time?"
         )
-    elif dated:
-        question = (
+    if dated:
+        questions.append(
             f"{named(dated)}: dated in {name} by its day of the month. Ask once: "
             f"every month on that day, or only in {name}?"
         )
+    which = own_amounts.question(
+        [(line, draft.own_amounts[line]) for line in either],
+        draft.year,
+        draft.month,
+        currency,
+    )
+    if which is not None:
+        questions.append(which)
     return CarriedOverOut(
         from_month=label,
         plan_began=found.began,
@@ -613,6 +690,7 @@ def carried_over_out(
                 category=x.line,
                 category_label=category_label(x.line),
                 amount=money(x.amount),
+                amount_before=optional_money(x.before),
                 how=describe(draft.patterns.get(x.line)),
                 reading=x.reading,  # type: ignore[arg-type]
             )
@@ -624,7 +702,7 @@ def carried_over_out(
             )
             for line, amount in found.left_out
         ],
-        question=question,
+        question=" ".join(questions) or None,
     )
 
 
@@ -637,10 +715,23 @@ def carried_over_words(found: CarriedOverOut, currency: str) -> str:
 
     text = []
     if found.lines:
+        again = [x for x in found.lines if x.amount_before not in (None, x.amount)]
+        same = [x for x in found.lines if x not in again]
+        parts = []
+        if same:
+            parts.append(f"with the same amounts: {named(same)}")
+        if again:
+            parts.append(
+                "with what this month's own purchases cost: "
+                + ", ".join(
+                    f"{named([x])} (it was "
+                    f"{say_money(Decimal(x.amount_before), currency)})"
+                    for x in again
+                )
+            )
         text.append(
             f"The user's own budget lines from {found.from_month} continue in this "
-            f"month with the same amounts: {named(found.lines)}. Show them as one "
-            "short list."
+            f"month {'; '.join(parts)}. Show them as one short list."
         )
     if found.left_out:
         text.append(
@@ -654,6 +745,19 @@ def carried_over_words(found: CarriedOverOut, currency: str) -> str:
             "with remove_lines; MITA changes no amount by itself."
         )
     return " ".join(text)
+
+
+def described_out(item: described.DescribedLine, currency: str) -> DescribedLineOut:
+    return DescribedLineOut(
+        category=item.line,
+        category_label=category_label(item.line),
+        pattern=describe(item.pattern),
+        purchases=item.purchases,
+        typical_amount=optional_money(item.pattern.typical_amount),
+        proposed_amount=optional_money(item.proposed_amount),
+        reason=item.reason,  # type: ignore[arg-type]
+        question=item.question(currency),
+    )
 
 
 def preview_out(
@@ -847,7 +951,7 @@ def preview_out(
     # The user's own recorded spending per line, by the ledger's rule
     # (``expense_lines``: fuel recorded as ``gas`` on the Fuel line — MITA's
     # or the user's own line replacing it): a fact to compare.
-    lines_rule = line_map(set(alloc.allocations), draft.replaces)
+    lines_rule = line_map(set(alloc.allocations), draft.replaces, draft.counts)
     recorded: dict = {}
     for code, average in history.category_averages.items():
         key = lines_rule.line_of(code)
@@ -881,6 +985,11 @@ def preview_out(
             + ", ".join(category_label(code) for code in unfunded)
             + " (unfunded_lines). Ask the user what matters to them."
         )
+    assumptions.extend(draft.assumed)
+    not_budgeted = [described_out(item, ctx.currency) for item in draft.described]
+    warnings.extend(item.question for item in not_budgeted)
+    if draft.as_payments:
+        assumptions.append(described.say_payments(draft.as_payments))
     if not setup_queries.savings_set(ctx):
         warnings.append("No monthly savings target is set, so nothing is set aside.")
     schedule_changes = [
@@ -962,12 +1071,26 @@ def preview_out(
             if not planned and averages
             else None
         )
+        own = draft.own_amounts.get(key)
+        cost = own.purchases if own is not None else None
+        evidence = line_evidence.get(key)
         return AllocationOut(
             category=key,
             category_label=category_label(key),
             amount=money(amount),
+            amount_is=(
+                own.meaning
+                if own is not None
+                else (
+                    IS_PURCHASES
+                    if evidence is not None
+                    and evidence.basis == personalization.BASIS_PATTERN
+                    else None
+                )
+            ),
             source=source,
             replaces=list(replaces),
+            counts=list(lines_rule.counted_here.get(key, ())),
             spending_type="planned" if planned else "flexible",
             pattern=(
                 describe_once(
@@ -1022,13 +1145,15 @@ def preview_out(
                 source=source,
                 replaces=replaces,
                 references=references,
-                evidence=line_evidence.get(key),
+                evidence=evidence,
+                counted=cost is not None,
             ),
             amount_basis=personalization_tools.amount_basis_out(
                 line=key,
                 amount=amount,
                 user_set=source == SET_BY_YOU,
-                evidence=line_evidence.get(key),
+                counted=cost,
+                evidence=evidence,
                 position=position,
                 requested=alloc.requested.get(key),
             ),
@@ -1116,6 +1241,7 @@ def preview_out(
         ],
         fixed_obligations_total=money(draft.fixed_total),
         savings_allocation=money(alloc.savings),
+        goal_reservations=money(draft.goals) if draft.goals > ZERO_MONEY else None,
         category_allocations=categories,
         not_applicable_lines=[
             ExcludedLineOut(
@@ -1162,6 +1288,7 @@ def preview_out(
             )
             if asked > 0 and code not in alloc.discretionary
         ],
+        described_not_budgeted=not_budgeted,
         not_included=[
             NotIncludedLineOut(
                 category=code,
@@ -1270,7 +1397,11 @@ def register(server: MCPServer, runtime: McpRuntime) -> None:
                 session, user_ctx, y, m, with_redistribution=False
             )
             first, last = month_days(y, m)
-            totals = ledger.totals_by_category(session, user_ctx, first, last)
+            totals = ledger.on_one_line(
+                session,
+                user_ctx,
+                ledger.totals_by_category(session, user_ctx, first, last),
+            )
             return financial_summary_out(user_ctx, status, totals)
 
         return await runtime.execute(
@@ -1340,14 +1471,20 @@ def register(server: MCPServer, runtime: McpRuntime) -> None:
                 description="YYYY-MM: the current month (default) or the next one.",
             ),
         ] = None,
+        apply_existing: Annotated[
+            bool,
+            Field(
+                description="Only true after the user confirms the previewed reassignment of existing purchases."
+            ),
+        ] = False,
         budget_lines: Annotated[
             Optional[List[BudgetLineIn]],
             Field(
                 max_length=MAX_BUDGET_LINES,
                 description=(
                     "Budget lines the user named and set, each with its monthly "
-                    "amount exactly as they said it. MITA keeps them and allocates "
-                    "only what is left."
+                    "amount exactly as they said it, or amount_is purchases. MITA "
+                    "keeps them and allocates only what is left."
                 ),
             ),
         ] = None,
@@ -1407,6 +1544,17 @@ def register(server: MCPServer, runtime: McpRuntime) -> None:
                     for line in budget_lines or []
                     if line.only_this_month is not None
                 ),
+                tuple(
+                    (line.label, line.amount_is)
+                    for line in budget_lines or []
+                    if line.amount_is is not None
+                ),
+                tuple(
+                    (line.label, tuple(line.counts))
+                    for line in budget_lines or []
+                    if line.counts is not None
+                ),
+                apply_existing,
             )
             draft = budget_draft.build_draft(session, user_ctx, y, m, request)
             # Comparison only, from MITA's own table; read after the draft, so
@@ -1518,6 +1666,11 @@ def register(server: MCPServer, runtime: McpRuntime) -> None:
                         "redistribution, as in the app; never into or out of the "
                         "user's own lines). The saved base plan is the one reviewed."
                     )
+                # what the user described and the saved plan has no money for
+                # is said once more: never lost without a word (2.13.2)
+                notes.extend(
+                    item.question(user_ctx.currency) for item in draft.described
+                )
                 undated = undated_lines(draft)
                 if undated:
                     notes.append(UNDATED_NOTE.format(lines=", ".join(undated)))

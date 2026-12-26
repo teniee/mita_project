@@ -381,7 +381,9 @@ async def test_coffee_without_a_stated_pattern_has_no_daily_purchases(mcp, seed)
     # ...and it is still a budget: 45.00 left, about 1.55 a day on average
     # (45.00 over the 29 days from the 2nd).
     assert (coffee["remaining"], coffee["left_per_day"]) == ("45.00", "1.55")
-    assert coffee["planned_per_day"] == "1.50"  # an analytical pace, on no date
+    # an analytical pace, on no date: the plan was saved on the 2nd, so it
+    # covers 29 days (1.50 until 2.14.0, over days no plan covered)
+    assert coffee["planned_per_day"] == "1.55"
 
 
 # --- G: a weekly purchase ---------------------------------------------------------------
@@ -447,12 +449,13 @@ async def test_a_real_restaurant_expense_stays_on_its_date_and_invents_nothing(
         "2.86",
         "3",
     )
-    # 40.00 in ten days is 4.00 a day against an even 3.33: faster than its
-    # pace (1.2×), still inside the limit — analysis, not an overspend
+    # 40.00 in the plan's first nine days (it was saved on the 2nd) is 4.44 a
+    # day against an even 3.45 over its 29: faster than its pace (1.29×), still
+    # inside the limit — analysis, not an overspend
     assert restaurants["pace_status"] == "faster_than_pace"
     assert (restaurants["pace_per_day"], restaurants["planned_per_day"]) == (
-        "4.00",
-        "3.33",
+        "4.44",
+        "3.45",
     )
 
     # the 10th: the expense, exactly once
@@ -681,8 +684,10 @@ async def test_the_contract_keeps_the_four_kinds_apart(mcp, seed, connection):
 
     for d in seen.data["days"]:
         day = int(d["date"][-2:])
-        # what the plan rows hold = what is scheduled + the flexible share
+        # what the plan rows hold = what is scheduled + the flexible share + what
+        # moved with a payment made on another date than planned (none here)
         assert D(d["planned"]) == D(d["planned_scheduled"]) + D(d["planned_flexible"])
+        assert d["moved_by_payments"] == "0.00" and d["paid_here"] == []
         # what is scheduled = the planned purchases + the bills due, nothing else
         purchases = sum((D(p["planned"]) for p in d["purchases"]), ZERO)
         assert D(d["planned_scheduled"]) == purchases + bills_due.get(day, ZERO)
@@ -720,7 +725,8 @@ async def test_the_contract_keeps_the_four_kinds_apart(mcp, seed, connection):
     )
     for c in flexible:
         assert D(c["left_per_day"]) == (D(c["remaining"]) / 21).quantize(D("0.01"))
-        assert D(c["planned_per_day"]) == (D(c["planned"]) / 30).quantize(D("0.01"))
+        # the plan was saved on the 2nd: 29 days
+        assert D(c["planned_per_day"]) == (D(c["planned"]) / 29).quantize(D("0.01"))
 
     # The component's payload: version 2, a date's lines carry what is
     # scheduled — a flexible budget only where something was spent from it.
@@ -785,7 +791,7 @@ async def test_the_published_schema_says_what_each_amount_is(mcp, seed):
     # the render tool is bound to the corrected component
     show = tools["show_financial_calendar"].meta
     assert show["ui"]["resourceUri"] == CALENDAR_URI
-    assert CALENDAR_URI == "ui://mita/financial-calendar-v9.html"
+    assert CALENDAR_URI == "ui://mita/financial-calendar-v11.html"
 
 
 # --- M: every month length, to the cent -------------------------------------------------------
@@ -1062,35 +1068,38 @@ def test_the_component_cannot_draw_a_flexible_budget_on_a_date():
     figures, apart from the amount and said to be an average — never from a
     stored share, never called a recommendation."""
     html = calendar_html()
-    assert "ui://mita/financial-calendar-v9.html" in html
+    assert "ui://mita/financial-calendar-v11.html" in html
     assert "var PAYLOAD_VERSION = 3;" in html
     assert "payload.version === PAYLOAD_VERSION" in html
     # day_lines are [line, scheduled, spent]; the stored plan row is gone
     assert "{ key: l[0], scheduled: l[1], spent: l[2] }" in html
     assert not re.search(r"\bl\.planned\b", html) and "match.planned" not in html
-    # a date's amount is planned_scheduled everywhere, the image included
-    assert "planned: day.planned_scheduled," in html
-    assert "cellAmount(day.planned_scheduled)" in html
+    # a date's amount: what was planned there once it began, what is still to
+    # come on it before (2.14.0) — the image included, never the stored row
+    assert "planned: begun ? day.planned_scheduled : toCome(day)," in html
+    assert "cellAmount(toCome(day))" in html
     assert "cellAmount(day.planned)" not in html
+    assert not re.search(r"\bday\.(planned|planned_everyday)\b(?!_)", html)
     # the flexible share is used only to choose words, never shown as money
     for use in html.split("day.planned_flexible")[1:]:
         assert use.lstrip().startswith(") > 0")
     assert "day.planned_everyday, cur" not in html
     # the average left per day: MITA's two figures and nothing else …
     assert "value: line.left_per_day, rounded: line.left_per_day_rounded" in html
-    assert "s.flexible_per_day === null" in html
+    assert "given(s.flexible_per_day) ? s.flexible_per_day : null" in html
     # … in a pill of its own, never carrying a date's amount
     assert '"data-guide": guide.value' in html
     assert re.search(r'el\("span", \{ class: "guide num"', html)
     assert '"data-amount": guide' not in html and 'data-amount": g' not in html
-    assert "[head, amountNode, guideNode, meter, marks]" in html
+    assert "[head, amountNode, guide ? guidePill(guide) : null, marks]" in html
     # an amount below 100 keeps its cents: only fitText rounds, from 100 up
     assert "c >= 10000 && c % 100 !== 0" in html
     assert "wholeAmount" not in html and "Whole euros" not in html
     # the user can hide it; an average is said to be one, never advice
     assert 'role: "switch"' in html and 'id: "guide-toggle"' in html
     assert "guide: state.guide" in html
-    assert "an average, not a recommendation or a daily limit" in html
+    assert "An average, not a recommendation or a daily limit" in html
+    assert "an average, not a recommendation" in html
     assert "as guidance" not in html and "Daily guide" not in html
     assert not re.search(r"\brecommended\b", html)
     assert "Flexible budgets are monthly limits with no purchase dates" in html

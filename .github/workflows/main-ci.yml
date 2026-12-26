@@ -275,14 +275,15 @@ jobs:
 
       # The rendered stale-cache check feeds today's data to the calendar
       # templates a ChatGPT cache may still hold: component v7 as released in
-      # 38a3e6f and v8 in e17c252 (tests_mcp/test_calendar_rendering.py,
-      # EARLIER_COMMITS). The shallow clone above lacks those commits; without
-      # them the check fails.
-      - name: Fetch the earlier calendar templates (38a3e6f, e17c252)
+      # 38a3e6f, v8 in e17c252 and v9 in 8e9b00c (tests_mcp/
+      # test_calendar_rendering.py, EARLIER_COMMITS). The shallow clone above
+      # lacks those commits; without them the check fails.
+      - name: Fetch the earlier calendar templates (38a3e6f, e17c252, 8e9b00c)
         run: |
           git fetch --no-tags --depth=1 origin \
             38a3e6f5bb389571d14b976db8a054ba395c81c6 \
-            e17c252d949e91d646e8c62d935b3c81a550b32e
+            e17c252d949e91d646e8c62d935b3c81a550b32e \
+            8e9b00cfa3c8506f9cc0365a8fd5a5fa79dcaece
 
       - name: Set up Python
         uses: actions/setup-python@v5
@@ -389,12 +390,14 @@ jobs:
             --state /tmp/e2e.json --phase after-restart --log-file /dev/null
           docker logs mita-mcp > /tmp/mcp-container.log 2>&1
           PYTHONPATH=. /tmp/mcp-venv/bin/python - <<'PY'
-          import json, pathlib
+          import json, pathlib, re
           secrets = json.loads(pathlib.Path("/tmp/e2e.json").read_text())["secrets"]
           logs = pathlib.Path("/tmp/mcp-container.log").read_text(errors="replace")
           leaked = [i for i, s in enumerate(secrets) if s and s in logs]
           assert not leaked, f"container logs contain secrets: items {leaked}"
-          assert "42.17" not in logs, "container logs contain an amount"
+          # The time 20:01:42.178 is not the amount 42.17 (run 51145823912)
+          said = re.sub(r"\d\d:\d\d:\d\d\.\d+", "", logs)
+          assert "42.17" not in said, "container logs contain an amount"
           print("container logs: no codes, tokens, passwords, e-mails or amounts")
           PY
 

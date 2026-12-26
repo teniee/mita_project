@@ -10,18 +10,27 @@ Owner-run, because it reads production variables:
 
     railway variable list --project d44d0580-3476-4e46-bc4c-b2d95dac64cd \\
         --environment production --service mita-production --json \\
-      | python3 scripts/mcp/check_leaked_secrets.py --source mita-production
+      | python3 scripts/mcp/check_leaked_secrets.py --source mita-production \\
+          --expect SECRET_KEY JWT_SECRET DATABASE_URL
 
 Repeat with ``--service mita-production-db``. Any JSON file on stdin works the
 same way (every string in it is checked, e.g. an IDE ``.mcp.json``), and a
-file of KEY=VALUE lines with ``--env-file PATH``.
+file of KEY=VALUE lines with ``--env-file PATH``. What to do with the answer:
+docs/release/credential-rotation-checklist.md.
 
 Each value is compared whole, and also by the password inside a URL
 (``redis://default:<pw>@host``) and the token inside ``Bearer <token>``.
-Output: one line per match — variable name, the committed item it equals, and
-whether that item was a real secret or a placeholder. Exit 0: no committed
-value in use. Exit 1: at least one match (rotate it; for a placeholder,
-replace it). Exit 2: unreadable input.
+Output, one line each, never a value:
+
+    MATCH   the variable holds a committed value: which one, and whether that
+            was a real secret or a placeholder. Replace it.
+    LOOK    JWT_PREVIOUS_SECRET is set. The API accepts tokens signed with it,
+            so an old value there keeps an old key alive.
+    UNSEEN  a variable named by ``--expect`` was not in the input or was
+            empty. Railway leaves sealed variables out of this list: it was
+            not checked, which is not the same as clean.
+
+Exit 0: none of these. Exit 1: at least one. Exit 2: unreadable input.
 """
 
 from __future__ import annotations
@@ -31,7 +40,7 @@ import hashlib
 import json
 import sys
 from typing import Dict, Iterable, Iterator, List, NamedTuple, Optional, Tuple
-from urllib.parse import urlsplit
+from urllib.parse import unquote, urlsplit
 
 
 class Leak(NamedTuple):
@@ -43,7 +52,12 @@ class Leak(NamedTuple):
 # .env.production / .env.production.test (bf69fae, 7d3af83, 0881bf7),
 # .mcp.json (f83ad16, 3f0bb68) and agent_finance_advisor.py (2f2c1f1).
 # Not listed (not secrets): GOOGLE_APPLICATION_CREDENTIALS (a file path),
-# RATE_LIMIT_PASSWORD_RESET, the Supabase MCP URL, command paths.
+# RATE_LIMIT_PASSWORD_RESET, the Supabase MCP URL, command paths, the Sentry
+# DSN and the Firebase client keys (public by design; restrict them instead).
+#
+# S-6 to S-10 and the four after them were found on 2026-12-22, by reading
+# every version of every file in the history. Where each one stood is in the
+# owner's own inventory, not here.
 LEAKED: Dict[str, Leak] = {
     # security-findings S-1..S-3
     "825ad855969b": Leak("S-1 Supabase secret key (sb_secret_…), .mcp.json", "secret"),
@@ -115,10 +129,27 @@ LEAKED: Dict[str, Leak] = {
     "5f59d83730d5": Leak(
         "GRAFANA_PASSWORD, .env.production 7d3af83/bf69fae", "placeholder"
     ),
+    "e13b9a1df25a": Leak("S-6 signing secret", "secret"),
+    "9ffb98231f25": Leak("S-7 database password", "secret"),
+    "9607e86cfd7f": Leak("S-8 Upstash Redis password", "secret"),
+    "451e1932ccc3": Leak("S-9 signing secret", "secret"),
+    "4508fc318e0f": Leak("S-9 signing secret", "secret"),
+    "5d0865030885": Leak("S-10 Grafana password", "secret"),
+    "955c532c9a19": Leak("database password of a 2025 settings file", "secret"),
+    "fac151a05a07": Leak("Redis password of a 2025 settings file", "secret"),
+    "eeb66308fe6c": Leak("Redis password of a 2025 settings file", "secret"),
+    "64cfc06f3701": Leak("APNS_KEY of a 2025 settings file", "secret"),
 }
 
 # Not secret, but tells whether a live URL points at a leaked Upstash database.
-LEAKED_HOSTS = {"integral-jaybird-23463.upstash.io": "S-2 Upstash database"}
+LEAKED_HOSTS = {
+    "integral-jaybird-23463.upstash.io": "S-2 Upstash database",
+    "boss-koi-24462.upstash.io": "S-8 Upstash database",
+}
+
+# The API signs with SECRET_KEY and also accepts tokens signed with this one
+# (app/services/auth_jwt_service.py).
+STILL_ACCEPTED = "JWT_PREVIOUS_SECRET"
 
 
 def fingerprint(value: str) -> str:
@@ -136,6 +167,8 @@ def _parts(value: str) -> Iterator[Tuple[str, str]]:
         password = None
     if password:
         yield "URL password", password
+        if unquote(password) != password:
+            yield "URL password", unquote(password)
     scheme, _, token = value.partition(" ")
     if scheme.lower() == "bearer" and token:
         yield "bearer token", token.strip()
@@ -149,12 +182,23 @@ def _host(value: str) -> Optional[str]:
         return None
 
 
-def check(variables: Iterable[Tuple[str, str]]) -> List[str]:
+def check(
+    variables: Iterable[Tuple[str, str]], expect: Iterable[str] = ()
+) -> List[str]:
     """Report lines. Contains variable names and table labels, never values."""
     lines: List[str] = []
+    seen = set()
     for name, value in variables:
         if not isinstance(value, str) or not value:
             continue
+        short = name.rpartition(".")[2]
+        seen.add(short)
+        if short == STILL_ACCEPTED:
+            lines.append(
+                f"LOOK    {name} is set: tokens signed with it are still accepted. "
+                "Delete the variable unless a planned change of SECRET_KEY is under "
+                "way, and never put an old exposed value there"
+            )
         for form, candidate in _parts(value):
             leak = LEAKED.get(fingerprint(candidate))
             if leak is not None:
@@ -164,6 +208,12 @@ def check(variables: Iterable[Tuple[str, str]]) -> List[str]:
             lines.append(
                 f"HOST    {name} points at {LEAKED_HOSTS[host]} — its password must "
                 "differ from the leaked one (no MATCH line above means it does)"
+            )
+    for name in expect:
+        if name not in seen:
+            lines.append(
+                f"UNSEEN  {name} was not in the input or was empty (Railway leaves "
+                "sealed variables out): it was NOT checked"
             )
     return lines
 
@@ -206,6 +256,13 @@ def main(argv: Optional[List[str]] = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     parser.add_argument("--source", default="stdin", help="label for the report")
     parser.add_argument("--env-file", help="read KEY=VALUE lines from this file")
+    parser.add_argument(
+        "--expect",
+        nargs="+",
+        default=[],
+        metavar="NAME",
+        help="variables that must be in the input; one that is not was not checked",
+    )
     args = parser.parse_args(argv)
     try:
         if args.env_file:
@@ -221,15 +278,16 @@ def main(argv: Optional[List[str]] = None) -> int:
     if not variables:
         print(f"{args.source}: no variables found in the input", file=sys.stderr)
         return 2
-    lines = check(variables)
+    lines = check(variables, args.expect)
     for line in lines:
         print(f"{args.source}: {line}")
     matches = sum(line.startswith("MATCH") for line in lines)
+    others = sum(line.startswith(("LOOK", "UNSEEN")) for line in lines)
     print(
         f"{args.source}: {len(variables)} variables checked, {matches} match(es) "
-        "with committed values"
+        f"with committed values, {others} more to look at"
     )
-    return 1 if matches else 0
+    return 1 if matches or others else 0
 
 
 if __name__ == "__main__":
