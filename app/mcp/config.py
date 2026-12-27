@@ -96,6 +96,11 @@ class McpSettings:
     # Publication
     apps_challenge_token: str = ""
     support_url: str = ""
+    # MITA's published pages: the terms a person agrees to when they create an
+    # account, and the privacy policy. Both or neither; without them the page
+    # says nothing about either (auth/pages.py). Production has to have them.
+    terms_url: str = ""
+    privacy_url: str = ""
     metrics_token: str = ""
     # Dedicated origin for MITA's UI components in ChatGPT (`_meta.ui.domain`
     # on the ui:// resource; app/mcp/ui). OpenAI requires one, unique to the
@@ -194,6 +199,8 @@ def load_settings() -> McpSettings:
         ),
         apps_challenge_token=_env("OPENAI_APPS_CHALLENGE_TOKEN"),
         support_url=_env("MCP_SUPPORT_URL"),
+        terms_url=_env("MCP_TERMS_URL"),
+        privacy_url=_env("MCP_PRIVACY_URL"),
         metrics_token=_env("MCP_METRICS_TOKEN"),
         # An origin, as _meta.ui.domain expects: no trailing slash.
         widget_domain=_env("MCP_WIDGET_DOMAIN").rstrip("/"),
@@ -214,6 +221,14 @@ def load_settings() -> McpSettings:
             "trustworthy. Remove the TCP proxy."
         )
     return settings
+
+
+def _is_public_page(value: str) -> bool:
+    """An https address a person can open: a host, no sign-in data, no blanks."""
+    if any(char.isspace() for char in value):
+        return False
+    parsed = urlparse(value)
+    return parsed.scheme == "https" and bool(parsed.hostname) and "@" not in value
 
 
 def validate_settings(settings: McpSettings) -> None:
@@ -243,6 +258,16 @@ def validate_settings(settings: McpSettings) -> None:
         raise McpConfigError(
             "MCP_WIDGET_DOMAIN is required in production: the calendar component "
             "needs a dedicated https origin (OpenAI's _meta.ui.domain)"
+        )
+    for name, value in (
+        ("MCP_TERMS_URL", settings.terms_url),
+        ("MCP_PRIVACY_URL", settings.privacy_url),
+    ):
+        if value and not _is_public_page(value):
+            raise McpConfigError(f"{name} must be the https address of a page")
+    if bool(settings.terms_url) != bool(settings.privacy_url):
+        raise McpConfigError(
+            "MCP_TERMS_URL and MCP_PRIVACY_URL belong together: set both or neither"
         )
     for name, value in (
         ("MCP_DATA_SECRET", settings.data_secret),
@@ -279,6 +304,14 @@ def validate_settings(settings: McpSettings) -> None:
             raise McpConfigError(
                 "MCP_GRANT_FINGERPRINT_SECRET and MCP_LOGIN_CSRF_SECRET must be "
                 "independently generated (they are equal)"
+            )
+        if not settings.terms_url and settings.environment in SUBMITTED_ENVIRONMENTS:
+            # People create their account on this service's own page. The terms
+            # say that creating one is agreeing to them, so the page has to show
+            # them first, and the policy where the data is asked for (GDPR 13).
+            raise McpConfigError(
+                "MCP_TERMS_URL and MCP_PRIVACY_URL are required in production: "
+                "nobody creates an account without seeing both"
             )
     else:
         if not settings.external_issuer or not settings.external_jwks_url:

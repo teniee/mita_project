@@ -12,6 +12,9 @@ what the person sees is ``app/mcp/auth/pages.py``. Protections:
   neither (``SameSite=Strict``);
 * sign-in goes through the same lockout as the mobile login
   (``app/services/credential_verification.py``) plus a per-IP rate limit;
+* a sign-up without the tick at the terms is refused here too, not only by the
+  browser (when the service knows the pages: ``MCP_TERMS_URL``). Nothing about
+  it is stored: an account made since then is the proof;
 * sign-up reuses the API's account rules (``app/core/email_policy.py``,
   ``app/core/password_policy.py``, ``app/services/user_registration.py``),
   is limited per IP per hour, hashes the password BEFORE looking the address
@@ -75,6 +78,10 @@ REGISTRATION_FAILED = (
 )
 INVALID_EMAIL = "Enter a valid email address."
 PASSWORD_MISMATCH = "The passwords do not match. Type the same password twice."
+TERMS_NOT_TICKED = (
+    "To create an account, check this box to agree to the Terms of Service and "
+    "confirm your age."
+)
 RATE_LIMITED = (
     "Too many sign-in attempts from this network. Wait a minute and try again."
 )
@@ -152,6 +159,7 @@ class ConsentPage:
         error_field: Optional[str] = None,
         email: str = "",
         usage_stats: bool = False,
+        terms: bool = False,
         status_code: int = 200,
     ) -> HTMLResponse:
         view = pages.LoginView(
@@ -166,6 +174,9 @@ class ConsentPage:
             error_field=error_field,
             usage_stats=usage_stats,
             support_url=self.settings.support_url,
+            terms=terms,
+            terms_url=self.settings.terms_url,
+            privacy_url=self.settings.privacy_url,
         )
         response = HTMLResponse(
             pages.login_page(view),
@@ -337,6 +348,7 @@ class ConsentPage:
         email = raw_email.strip().lower()
         password = str(form.get("password", ""))[:MAX_FIELD]
         usage_stats = form.get("usage_stats") == "1"
+        terms = form.get("terms") == "1"
 
         def fail(
             message: str, status_code: int, field: Optional[str] = None
@@ -351,6 +363,7 @@ class ConsentPage:
                 error_field=field,
                 email=email,
                 usage_stats=usage_stats,
+                terms=terms,
                 status_code=status_code,
             )
 
@@ -370,6 +383,7 @@ class ConsentPage:
                 password=password,
                 password_confirm=str(form.get("password_confirm", ""))[:MAX_FIELD],
                 usage_stats=usage_stats,
+                terms=terms,
             )
 
         if "@" not in email or not password:
@@ -414,6 +428,7 @@ class ConsentPage:
         password: str,
         password_confirm: str,
         usage_stats: bool,
+        terms: bool,
     ) -> Response:
         normalized = normalize_email(email)
         if normalized is None:
@@ -423,6 +438,8 @@ class ConsentPage:
             return fail(problem + ".", 400, "password")
         if not hmac.compare_digest(password.encode(), password_confirm.encode()):
             return fail(PASSWORD_MISMATCH, 400, "password_confirm")
+        if self.settings.terms_url and not terms:
+            return fail(TERMS_NOT_TICKED, 400, "terms")
         # Counted only once the form is valid: typos are free, probing is not.
         if not self.registration_limiter.allow(ip):
             logger.warning(

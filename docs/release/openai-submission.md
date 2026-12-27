@@ -16,9 +16,9 @@ Everything on this page is ready except what is marked **Owner**.
 - [ ] `https://mitafinance.com`, `/privacy`, `/terms` and `/support` open over
       HTTPS and are final ([steps 25–27](production-runbook.md)). Reviewers read them, and they must
       name the same publisher as the submission.
-- [ ] MITA's page for a new account shows the terms and links the privacy
-      policy. **It does neither today.** The change is prepared, not published:
-      [the age rule](age-13-plus.md).
+- [ ] Verify the [sign-up form](sign-up-terms.md) against the live
+      terms and privacy pages. Check both HTTPS links and rejection of
+      registration without consent.
 - [ ] The organisation's business verification is approved (the owner,
       2026-12-24). **The exact name of the publisher is still being checked.** It
       becomes the developer's name in the listing, so it has to be YAKOVLEV LTD,

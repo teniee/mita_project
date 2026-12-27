@@ -43,6 +43,8 @@ from tests_mcp.test_oauth_flow import REDIRECT, authorize, csrf_from, pkce, regi
 ALL_SCOPES = " ".join(SUPPORTED_SCOPES)
 BROWSER = {"accept": "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8"}
 SUPPORT = "https://support.example.test"
+# The only other addresses the page may lead to: MITA's own published pages.
+OUTSIDE = {SUPPORT, make_settings().terms_url, make_settings().privacy_url}
 
 
 class _Tags(HTMLParser):
@@ -122,7 +124,8 @@ async def test_page_runs_no_script_and_loads_nothing_third_party(mcp, mode):
             if value is None:
                 continue
             # Same-page anchors (the hero's jump to the form) stay on the page.
-            assert value.startswith(("/", "#")) or value == SUPPORT, (tag, name, value)
+            assert value.startswith(("/", "#")) or value in OUTSIDE, (tag, name, value)
+            assert value not in OUTSIDE or (tag, name) == ("a", "href"), (tag, value)
     for url in re.findall(r"url\(([^)]*)\)", html):
         assert url.startswith(pages.ASSET_PREFIX), url
 

@@ -212,6 +212,8 @@ def main() -> None:
         page.fill("#email", "alex.demo@example.com")
         page.fill("#password", "Fresh-Start-2026!")
         page.fill("#password_confirm", "Fresh-Start-2025!")
+        if page.locator("input[name=terms]").count():
+            page.check("input[name=terms]")
         page.click("button[value=register]")
         settle(page)
         page.locator(".auth-card").screenshot(path=out / "17-validation-error.png")

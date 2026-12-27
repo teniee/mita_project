@@ -44,6 +44,20 @@ SIGN_IN_FAILED = (
     "Sign-in failed. Check your email and password and try again. After "
     "several failed attempts, sign-in is paused for 30 minutes."
 )
+# login.TERMS_NOT_TICKED.
+TERMS_NOT_TICKED = (
+    "To create an account, check this box to agree to the Terms of Service and "
+    "confirm your age."
+)
+ERRORS = {
+    "error": (SIGN_IN_FAILED, "credentials"),
+    "terms": (TERMS_NOT_TICKED, "terms"),
+}
+# Where the two pages are going to be. Only linked, never opened from here.
+PUBLISHED = {
+    "terms_url": "https://mitafinance.com/terms",
+    "privacy_url": "https://mitafinance.com/privacy",
+}
 VIEWPORTS = (  # (name, width, height, engine)
     ("320x640", 320, 640, "webkit"),
     ("360x800", 360, 800, "webkit"),
@@ -55,7 +69,10 @@ VIEWPORTS = (  # (name, width, height, engine)
 )
 
 
-def view(register: bool = False, error: str = "") -> pages.LoginView:
+def view(
+    register: bool = False, state: str = "", published: bool = True
+) -> pages.LoginView:
+    error, field = ERRORS.get(state, (None, None))
     return pages.LoginView(
         req="preview",
         csrf="0" * 64,
@@ -64,8 +81,9 @@ def view(register: bool = False, error: str = "") -> pages.LoginView:
         scopes=tuple(SUPPORTED_SCOPES),
         register=register,
         email="",
-        error=SIGN_IN_FAILED if error else None,
-        error_field="credentials" if error else None,
+        error=error,
+        error_field=field,
+        **(PUBLISHED if published else {}),
     )
 
 
@@ -100,7 +118,8 @@ class Handler(BaseHTTPRequestHandler):
             html = pages.login_page(
                 view(
                     register=query.get("mode") == ["register"],
-                    error=query.get("state", [""])[0],
+                    state=query.get("state", [""])[0],
+                    published=query.get("published") != ["0"],
                 )
             )
             headers = pages.security_headers(REDIRECT)
@@ -203,6 +222,11 @@ def shots(out: Path, axe: str = "", webp: bool = False, quality: int = 88) -> di
                     page.locator("#auth").scroll_into_view_if_needed()
                     page.wait_for_timeout(150)
                     page.screenshot(path=str(out / f"{name}-sign-in-failed.png"))
+                    page.goto(base + "?mode=register&state=terms")
+                    page.evaluate("document.fonts.ready")
+                    page.locator(".check-terms").scroll_into_view_if_needed()
+                    page.wait_for_timeout(150)
+                    page.screenshot(path=str(out / f"{name}-terms-not-ticked.png"))
                 context.close()
             # Motion: the question, MITA typing, the answer settling (phone).
             context = engines["webkit"].new_context(
@@ -226,7 +250,12 @@ def shots(out: Path, axe: str = "", webp: bool = False, quality: int = 88) -> di
                     ("webkit", 390, 844),
                     ("chromium", 1280, 800),
                 ):
-                    for mode in ("", "?mode=register", "?state=error"):
+                    for mode in (
+                        "",
+                        "?mode=register",
+                        "?state=error",
+                        "?mode=register&state=terms",
+                    ):
                         # The CSP blocks every script, axe included: it is
                         # injected into this test browser only.
                         context = engines[engine].new_context(
@@ -271,7 +300,8 @@ def main() -> None:
     if args.serve:
         server = serve()
         print(
-            f"http://{HOST}:{server.server_port}/oauth/login  (and ?mode=register, ?state=error, /problem)"
+            f"http://{HOST}:{server.server_port}/oauth/login  (and ?mode=register, "
+            "?state=error, ?mode=register&state=terms, ?published=0, /problem)"
         )
         try:
             threading.Event().wait()

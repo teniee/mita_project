@@ -95,6 +95,8 @@ def _env_for(monkeypatch, environment: str) -> None:
     monkeypatch.setenv("MCP_ANALYTICS_SECRET", "a" * 48)
     monkeypatch.setenv("JWT_SECRET", "j" * 48)
     monkeypatch.setenv("SECRET_KEY", "k" * 48)
+    monkeypatch.setenv("MCP_TERMS_URL", make_settings().terms_url)
+    monkeypatch.setenv("MCP_PRIVACY_URL", make_settings().privacy_url)
 
 
 def test_production_refuses_to_start_without_a_widget_domain(monkeypatch):
