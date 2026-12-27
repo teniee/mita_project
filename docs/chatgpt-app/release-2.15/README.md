@@ -2,9 +2,13 @@
 
 ## Scope and controls
 
-This build is for the isolated MCP staging project. Use made-up people and amounts only. Existing ChatGPT accounts keep the previous behavior. Production cannot opt in. No bank connection, transfers, card details, new data providers or mobile client changes are involved.
+This build is for the isolated MCP staging project. Use fictional financial inputs only. Existing ChatGPT accounts keep the previous behavior by default. Production cannot opt in. No bank connection, transfers, card details, new data providers or mobile client changes are involved.
 
-With `ENVIRONMENT=staging` only new synthetic identities of the form `pilot215-<random>@example.test` are eligible. Each setting defaults to `pilot` there. Set one to `off` to suspend that part of the pilot. Tests use an explicit value of `1` in the test environment.
+With `ENVIRONMENT=staging`, synthetic identities of the form `pilot215-<random>@example.test` are eligible for all three features. Each feature setting defaults to `pilot` there. Set one to `off` to suspend that part of the pilot. Tests use an explicit value of `1` in the test environment.
+
+To try the cash tools in an existing ChatGPT connection, the operator can set `MITA_STAGING_MONEY_PROFILE` on the staging MCP service to the single opaque ID returned by that connection's `get_profile`. Keep the value out of source control and logs. The service matches the authenticated profile exactly. Blank values, email addresses, lists and wildcards grant nothing. This exception covers only `MONEY_ON_HAND` and respects its off switch. It leaves forecast and assignment rules unchanged.
+
+After deployment, call `get_money_history` on the same connection to check access without writing a record. Any entries submitted through the cash tools persist on that profile and affect its calculations. Run automated write tests on disposable accounts. To end the exception, remove the variable and redeploy. Verify that access is denied again. Existing records are retained.
 
 | Setting | What changes |
 | --- | --- |

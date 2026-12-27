@@ -79,11 +79,11 @@ from app.mcp.today_words import (
 from app.services.core.engine import spending_rhythm as rhythm_engine
 from app.services.core.engine.available_money import LineMoney, MonthMoney
 from app.services.core.engine.budget_forecast_engine import ForecastResult
+from app.services.profile_identity import profile_id
 
 CENT = Decimal("0.01")
 TENTH = Decimal("0.1")
 ZERO = Decimal("0.00")
-PROFILE_ID_NAMESPACE = "mita-profile-v1:"
 
 NOTE_NO_CONVERSION = (
     "All totals are in {currency}. MITA does not convert currencies; "
@@ -111,12 +111,6 @@ def percent(part: Decimal, whole: Decimal) -> str:
     return str(
         (Decimal(part) / Decimal(whole) * 100).quantize(TENTH, rounding=ROUND_HALF_UP)
     )
-
-
-def profile_id(user_id) -> str:
-    """Stable, opaque, never reassigned: a one-way digest of the account uuid."""
-    digest = hashlib.sha256(f"{PROFILE_ID_NAMESPACE}{user_id}".encode()).hexdigest()
-    return f"prf_{digest[:16]}"
 
 
 def mask_email(email: str) -> str:

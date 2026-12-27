@@ -4,10 +4,12 @@ import random
 from datetime import date
 from decimal import Decimal as D
 from types import SimpleNamespace
+from uuid import UUID
 
 import pytest
 
 from app.mcp.queries.cash import Movement, limits, reconcile
+from app.mcp.serializers import profile_id
 from app.services.financial_features import enabled
 from tests_mcp.calendar_scenes import key, newcomer
 
@@ -46,6 +48,77 @@ def test_pilot_cannot_activate_in_production_or_for_regular_staging_accounts(
     assert not enabled(
         "MONEY_ON_HAND", SimpleNamespace(email="pilot215-one@example.test")
     )
+
+
+def test_staging_money_exception_is_exact_and_respects_the_switch(monkeypatch):
+    user = SimpleNamespace(user_id=UUID(int=1), email="one@example.test")
+    other = SimpleNamespace(user_id=UUID(int=2), email=user.email)
+    selected = profile_id(user.user_id)
+    assert selected == "prf_669fd8499960d8f0"  # Original format for UUID(int=1).
+    monkeypatch.setenv("ENVIRONMENT", "staging")
+    monkeypatch.setenv("MITA_MONEY_ON_HAND", "on")
+    for bad in ("", "*", user.email, selected[:-1], selected + ",*", str(user.user_id)):
+        monkeypatch.setenv("MITA_STAGING_MONEY_PROFILE", bad)
+        assert not enabled("MONEY_ON_HAND", user)
+    monkeypatch.setenv("MITA_STAGING_MONEY_PROFILE", selected)
+    assert enabled("MONEY_ON_HAND", user)
+    assert not enabled("MONEY_ON_HAND", other)
+    assert not enabled("MONEY_ON_HAND")
+    assert not enabled("MONTH_RULES", user)
+    assert not enabled("FORECAST_V2", user)
+    monkeypatch.setenv("MITA_MONEY_ON_HAND", "off")
+    assert not enabled("MONEY_ON_HAND", user)
+    monkeypatch.setenv("MITA_MONEY_ON_HAND", "on")
+    for env in ("prod", "production", "unknown"):
+        monkeypatch.setenv("ENVIRONMENT", env)
+        assert not enabled("MONEY_ON_HAND", user)
+
+
+async def test_existing_staging_profile_can_try_cash_in_the_same_chat(
+    mcp, seed, monkeypatch
+):
+    monkeypatch.setenv("ENVIRONMENT", "staging")
+    monkeypatch.delenv("MITA_STAGING_MONEY_PROFILE", raising=False)
+    async with person(mcp, seed) as me:
+        await me.budget([("Art fair", "180", [])])
+        assert (await me.call("get_money_history")).is_error
+        profile = await me.ask("get_profile")
+        monkeypatch.setenv("MITA_STAGING_MONEY_PROFILE", profile["id"])
+        assert (await me.ask("get_money_history"))["entries"] == []
+        await me.ask("update_financial_profile", next_income_date="2026-12-30")
+        first = await checkpoint(me, amount="110", savings="10")
+        assert first["cash"]["available"] == "100.00"
+        me.on(2026, 12, 23)
+        await me.ask(
+            "record_income",
+            amount="15",
+            kind="pay",
+            day="2026-12-23",
+            idempotency_key=key(),
+        )
+        history = await me.ask("get_money_history")
+        assert history["cash"]["available"] == "115.00"
+        assert (await me.ask("get_calendar_month"))["cash"] == history["cash"]
+        assert (await me.ask("get_spending_now"))["cash"] == history["cash"]
+        monkeypatch.delenv("MITA_STAGING_MONEY_PROFILE")
+        assert (await me.call("get_money_history")).is_error
+        assert not (await me.ask("get_calendar_month")).get("cash")
+        monkeypatch.setenv("MITA_STAGING_MONEY_PROFILE", profile["id"])
+        assert (await me.ask("get_money_history")) == history
+    async with person(mcp, seed) as other:
+        assert (await other.call("get_money_history")).is_error
+        assert (
+            await other.call(
+                "set_money_on_hand",
+                amount=10,
+                complete=True,
+                included_savings=0,
+                idempotency_key=key(),
+            )
+        ).is_error
+        assert (
+            await other.call("update_financial_profile", next_income_date="2026-12-30")
+        ).is_error
 
 
 def test_reconcile_matches_independent_running_totals():
