@@ -11,7 +11,12 @@ import random
 from datetime import date, timedelta
 from decimal import Decimal
 
-from app.services.core.engine.spending_rhythm import OCCASIONAL, RESERVE, ROUTINE
+from app.services.core.engine.spending_rhythm import (
+    OCCASIONAL,
+    RESERVE,
+    ROUTINE,
+    UNKNOWN,
+)
 from app.services.core.engine.spending_windows import (
     CLOSED,
     DECISION_ACCEPTED,
@@ -168,6 +173,55 @@ def test_overspending_comes_out_of_held_money_then_open_windows():
     assert over.available == ZERO and over.over_by == D("30.00")
 
 
+# --- the month's last period: one amount for the same days (2.14.0) -----------
+
+
+def test_the_last_period_has_all_that_is_left():
+    """Dec 22-31 is the month's last period: what the ended ones left has no
+    later period to be kept for. Until 2.13.2 the budget had two amounts for
+    the same days: 50.00 in its period through Dec 31 and 158.00 left."""
+    spent = {date(2026, 12, 2): D("42.00")}
+    before = fuel(spent, today=date(2026, 12, 21))
+    assert amounts(before) == ["0.00", "0.00", "50.00", "50.00"]
+    assert (before.held, before.carried) == (D("58.00"), ZERO)
+    last = fuel(spent, today=date(2026, 12, 22))
+    assert amounts(last) == ["0.00", "0.00", "0.00", "158.00"]
+    assert last.available == last.remaining == D("158.00")
+    # the doubt is kept, as a question: this much was left from earlier weeks
+    assert (last.held, last.carried) == (ZERO, D("108.00"))
+    assert last.windows[-1].original_allocation == D("50.00")
+    # beyond its share, or with less money in the month: the same one amount
+    over = fuel({**spent, date(2026, 12, 23): D("80.00")}, today=date(2026, 12, 24))
+    assert over.available == over.remaining == D("78.00")
+    assert (over.held, over.carried) == (ZERO, D("78.00"))
+    capped = fuel(spent, today=date(2026, 12, 24), money=D("120.00"))
+    assert (capped.available, capped.withheld) == (D("120.00"), D("38.00"))
+    assert (capped.held, capped.carried) == (ZERO, D("70.00"))
+
+
+def test_a_period_of_the_users_own_keeps_its_dates():
+    """The user's own last period that ends before the month does, or has not
+    begun, is not all the rest of the month: the rest stays apart and asked
+    about. One that lasts to the month's end is."""
+
+    def own(*parts, today):
+        specs = tuple(
+            WindowSpec(date(2026, 12, a), date(2026, 12, b), D(c)) for a, b, c in parts
+        )
+        return fuel(today=today, decision=DECISION_CHANGED, user_specs=specs)
+
+    halves = ((1, 9, "50.00"), (10, 20, "80.00"))
+    ends_early = own(*halves, (21, 28, "70.00"), today=date(2026, 12, 23))
+    assert amounts(ends_early) == ["0.00", "0.00", "70.00"]
+    assert (ends_early.held, ends_early.carried) == (D("130.00"), ZERO)
+    gap = own((1, 9, "50.00"), (21, 31, "150.00"), today=date(2026, 12, 15))
+    assert amounts(gap) == ["0.00", "150.00"]
+    assert (gap.held, gap.carried) == (D("50.00"), ZERO)
+    to_the_end = own(*halves, (21, 31, "70.00"), today=date(2026, 12, 23))
+    assert amounts(to_the_end) == ["0.00", "0.00", "200.00"]
+    assert (to_the_end.held, to_the_end.carried) == (ZERO, D("130.00"))
+
+
 def test_bills_and_savings_first():
     found = fuel(money=D("120.00"))
     assert found.withheld == D("80.00")
@@ -243,7 +297,7 @@ def _months():
 
 
 def test_windows_conserve_the_line_to_the_cent():
-    checked = 0
+    checked = last = 0
     for item, year, month, today in _months():
         found = line_windows(item, year, month, today)
         if found is None:
@@ -270,8 +324,16 @@ def test_windows_conserve_the_line_to_the_cent():
         # windows never overlap and are in order
         for a, b in zip(found.windows, found.windows[1:]):
             assert a.end < b.start
+        # in the last window: one amount, all the budget has for the same days
+        [now] = [w for w in found.windows if w.contains(today)]
+        if now is found.windows[-1]:
+            assert found.held == ZERO
+            assert now.available == remaining - found.withheld
+            last += found.carried > ZERO
+        else:
+            assert found.carried == ZERO
         checked += 1
-    assert checked > 3000
+    assert checked > 3000 and last > 200
 
 
 # --- a plan begun mid-month (owner brief 2026-12-19, §3) ----------------------
@@ -351,3 +413,48 @@ def test_paid_twice_a_month_a_period_per_paycheck():
     assert line_windows(monthly, *DEC, date(2026, 12, 3)).rationale_code == (
         "flexible_until_month_end"
     )
+
+
+def _paid(days, rhythm=OCCASIONAL, line="restaurants", month=DEC, start=None):
+    item = LineWindowInput(
+        line=line, rhythm=rhythm, planned=D("120.00"), pay_days=tuple(days)
+    )
+    year, number = month
+    first = date(year, number, 1)
+    return line_windows(item, year, number, start or first, start)
+
+
+def _days(found):
+    return [(w.start.day, w.end.day) for w in found.windows]
+
+
+def test_paid_on_the_15th_and_the_last_day_is_two_halves_not_one_day_alone():
+    """The commonest pay in the US. Until 2.13.2 December was the 1st-14th,
+    the 15th-30th and the 31st alone: a third of the money for one day. A
+    period of fewer than four days is no plan and joins the one beside it."""
+    december = _paid((15, 31))
+    assert _days(december) == [(1, 14), (15, 31)]
+    assert amounts(december) == ["60.00", "60.00"]
+    # February ends on the 28th, and on the 29th in a leap year
+    assert _days(_paid((15, 31), month=(2027, 2))) == [(1, 14), (15, 28)]
+    assert _days(_paid((15, 31), month=(2028, 2))) == [(1, 14), (15, 29)]
+    # two paydays closer than that: one of them starts a period
+    assert _days(_paid((15, 17))) == [(1, 14), (15, 31)]
+    # four days are a period of their own
+    assert _days(_paid((1, 28))) == [(1, 27), (28, 31)]
+    assert _days(_paid((1, 29))) == [(1, 31)]
+
+
+def test_a_plan_begun_just_before_a_payday_has_no_period_of_two_days():
+    begun = date(2026, 12, 13)
+    assert _days(_paid((15, 31), start=begun)) == [(13, 31)]
+    assert _days(_paid((1, 15), start=date(2026, 12, 11))) == [(11, 14), (15, 31)]
+
+
+def test_paydays_say_nothing_about_a_budget_mita_cannot_place():
+    """Car maintenance of $200: MITA does not know when it is spent, and a
+    paycheck does not tell. One amount for the month, never two halves."""
+    unknown = _paid((1, 15), rhythm=UNKNOWN, line="my:Car maintenance")
+    assert _days(unknown) == [(1, 31)]
+    assert unknown.rationale_code != "until_next_payday"
+    assert _days(_paid((1, 15), line="my:Going out")) == [(1, 14), (15, 31)]

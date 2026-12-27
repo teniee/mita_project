@@ -30,6 +30,7 @@ from app.services.core.engine.scheduled_expense_engine import (
     ScheduledImpactResult,
     compute_scheduled_impact,
 )
+from app.services.month_forecast import app_month
 from app.services.monthly_obligations import UNKNOWN_ORIGIN
 
 logger = logging.getLogger(__name__)
@@ -265,4 +266,13 @@ async def get_impact(
     else:
         anchor = min((p.date for p in plan_data), default=month_start)
 
-    return compute_scheduled_impact(expense_data, plan_data, anchor)
+    forecast = (
+        await db.run_sync(lambda s: app_month(s, user_id, year, month, real_today))
+    ).forecast
+    return compute_scheduled_impact(
+        expense_data,
+        plan_data,
+        anchor,
+        left_to_spend=forecast.left_to_spend,
+        held_for_bills=forecast.commitments_reserved,
+    )

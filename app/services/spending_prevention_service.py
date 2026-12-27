@@ -4,9 +4,9 @@ Provides real-time budget validation BEFORE transaction creation
 Implements MITA's core differentiator: preventive (not reactive) overspending protection
 """
 
-from datetime import date, datetime
+from datetime import date, datetime, timezone
 from decimal import Decimal
-from typing import Dict, List, Optional
+from typing import Dict, List, Optional, Tuple
 from uuid import UUID
 
 from sqlalchemy import and_, func
@@ -21,7 +21,17 @@ from app.core.budget_thresholds import (
 )
 from app.db.models.daily_plan import DailyPlan
 from app.db.models.goal import Goal
+from app.services.core.engine.expense_tracker import local_day_of, user_timezone_of
+from app.services.month_forecast import AppMonth, app_month
 from app.services.monthly_plan_service import ensure_month_plan_safe
+
+
+def _row(plan: DailyPlan) -> Tuple[Optional[str], Decimal, Decimal]:
+    return (
+        plan.category,
+        Decimal(str(plan.daily_budget or 0)),
+        Decimal(str(plan.spent_amount or 0)),
+    )
 
 
 class SpendingPreventionService:
@@ -56,6 +66,14 @@ class SpendingPreventionService:
         router knowing about lazy generation.
         """
         ensure_month_plan_safe(self.db, self.user_id, day.year, day.month)
+
+    def _month_of(self, day: date) -> AppMonth:
+        """The month ``day`` falls in: one the income does not cover never
+        offers more on a date than it has left (owner decision 2026-12-23)."""
+        today = local_day_of(
+            datetime.now(timezone.utc), user_timezone_of(self.db, self.user_id)
+        )
+        return app_month(self.db, self.user_id, day.year, day.month, today)
 
     def check_affordability(
         self,
@@ -118,14 +136,12 @@ class SpendingPreventionService:
         if not daily_plans:
             return self._build_no_budget_response(category, amount)
 
-        daily_budget = sum(
-            (Decimal(str(p.daily_budget or 0)) for p in daily_plans),
-            Decimal("0"),
-        )
-        current_spent = sum(
-            (Decimal(str(p.spent_amount or 0)) for p in daily_plans),
-            Decimal("0"),
-        )
+        month = self._month_of(trans_date)
+        rows = [_row(p) for p in daily_plans]
+        daily_budget = month.day_budget(rows)
+        current_spent = sum((spent for _, _, spent in rows), Decimal("0"))
+        # a budget for the day that the month has no money left for
+        used_up = daily_budget <= 0 < sum(planned for _, planned, _ in rows)
 
         # Calculate impact
         new_total = current_spent + amount
@@ -136,11 +152,15 @@ class SpendingPreventionService:
         overage = max(Decimal(0), new_total - daily_budget)
 
         # Determine warning level
-        warning_level = self._calculate_warning_level(new_total, daily_budget)
+        warning_level = (
+            "blocked"
+            if used_up
+            else self._calculate_warning_level(new_total, daily_budget)
+        )
         can_afford = warning_level in ["safe", "caution", "warning"]
 
         # Get alternative categories with available budget
-        alternatives = self._find_alternative_categories(trans_date, amount)
+        alternatives = self._find_alternative_categories(trans_date, amount, month)
 
         # Generate actionable suggestions
         suggestions = self._generate_suggestions(
@@ -223,7 +243,7 @@ class SpendingPreventionService:
             return "blocked"
 
     def _find_alternative_categories(
-        self, transaction_date: date, amount: Decimal
+        self, transaction_date: date, amount: Decimal, month: AppMonth
     ) -> List[Dict]:
         """
         Find categories with enough available budget for this transaction
@@ -242,9 +262,8 @@ class SpendingPreventionService:
 
         alternatives = []
         for plan in daily_plans:
-            daily_budget = Decimal(str(plan.daily_budget or 0))
-            spent = Decimal(str(plan.spent_amount or 0))
-            available = daily_budget - spent
+            daily_budget = month.day_budget([_row(plan)])
+            available = daily_budget - Decimal(str(plan.spent_amount or 0))
 
             if available >= amount:  # Has enough budget
                 percentage_free = (
@@ -397,9 +416,10 @@ class SpendingPreventionService:
             .all()
         )
 
+        month = self._month_of(transaction_date)
         result = {}
         for plan in daily_plans:
-            daily_budget = Decimal(str(plan.daily_budget or 0))
+            daily_budget = month.day_budget([_row(plan)])
             spent = Decimal(str(plan.spent_amount or 0))
             remaining = daily_budget - spent
             percentage = float((spent / daily_budget * 100)) if daily_budget > 0 else 0

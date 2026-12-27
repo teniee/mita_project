@@ -71,9 +71,9 @@ def _derive(secret: str, label: bytes, length: int) -> bytes:
     )
 
 
-# One requested budget line: (line key, amount as "200.00", replaced MITA
-# lines or None to keep the saved choice).
-DraftLine = Tuple[str, str, Optional[Tuple[str, ...]]]
+# One requested budget line: (line key, amount as "200.00" or None when MITA
+# counts it or it stays, replaced MITA lines or None to keep the saved choice).
+DraftLine = Tuple[str, Optional[str], Optional[Tuple[str, ...]]]
 # One requested spending pattern: (line key, kind, frequency, weekdays, days
 # of the month, times a month, anchor date "YYYY-MM-DD", typical amount).
 DraftPattern = Tuple[
@@ -102,6 +102,10 @@ class DraftClaims:
     patterns: Tuple[DraftPattern, ...] = ()
     # (line key, True: this month only | False: every month again)
     once: Tuple[Tuple[str, bool], ...] = ()
+    # (line key, what the user said its amount is)
+    amount_is: Tuple[Tuple[str, str], ...] = ()
+    counts: Tuple[Tuple[str, Tuple[str, ...]], ...] = ()
+    apply_existing: bool = False
 
     @property
     def has_request(self) -> bool:
@@ -124,6 +128,35 @@ class DataKeys:
         self._mac_key = _derive(secret, b"mita-mcp/signed-token/v1", 32)
 
     # --- transaction references ---------------------------------------------
+
+    def money_request(self, user_id: UUID, key: str, *parts: object) -> str:
+        """Bind the low-entropy financial inputs to the owner and retry key."""
+        payload = json.dumps([key, *parts], default=str, separators=(",", ":")).encode()
+        return self._mac(b"money-request", user_id, payload).hex()
+
+    def money_ref(self, user_id: UUID, kind: str, record_id: UUID) -> str:
+        return (
+            kind
+            + "_"
+            + _b64(
+                self._siv.encrypt(
+                    record_id.bytes, [b"money/" + kind.encode(), user_id.bytes]
+                )
+            )
+        )
+
+    def money_id(self, user_id: UUID, kind: str, ref: str) -> Optional[UUID]:
+        if not ref.startswith(kind + "_"):
+            return None
+        raw = _unb64(ref[len(kind) + 1 :])
+        if not raw or len(raw) != 32:
+            return None
+        try:
+            return UUID(
+                bytes=self._siv.decrypt(raw, [b"money/" + kind.encode(), user_id.bytes])
+            )
+        except InvalidTag:
+            return None
 
     def transaction_ref(self, user_id: UUID, transaction_id: UUID) -> str:
         sealed = self._siv.encrypt(transaction_id.bytes, [b"txn", user_id.bytes])
@@ -215,7 +248,7 @@ class DataKeys:
         payload = _DRAFT_LAYOUT.pack(
             claims.year, claims.month, claims.expires_at, claims.digest[:16]
         )
-        if not claims.has_request:
+        if not claims.has_request and not claims.counts and not claims.apply_existing:
             return self._seal(DRAFT_PREFIX, b"budget-draft", user_id, payload)
         body = {
             "l": [
@@ -224,6 +257,10 @@ class DataKeys:
             ],
             "r": list(claims.remove),
         }
+        if claims.counts:
+            body["c"] = claims.counts
+        if claims.apply_existing:
+            body["e"] = True
         if claims.patterns:
             body["p"] = [
                 [key, kind, freq, list(wd), list(dom), times, anchor, typical]
@@ -231,6 +268,8 @@ class DataKeys:
             ]
         if claims.once:
             body["o"] = [[key, bool(flag)] for key, flag in claims.once]
+        if claims.amount_is:
+            body["a"] = [[key, meaning] for key, meaning in claims.amount_is]
         request = json.dumps(body, separators=(",", ":"), ensure_ascii=False).encode()
         sealed = self._draft_siv.encrypt(
             payload + request, [b"budget-draft/v2", user_id.bytes]
@@ -265,7 +304,7 @@ class DataKeys:
             lines = tuple(
                 (
                     str(key),
-                    str(amount),
+                    None if amount is None else str(amount),
                     tuple(str(c) for c in replaces) if replaces is not None else None,
                 )
                 for key, amount, replaces in request["l"]
@@ -287,6 +326,9 @@ class DataKeys:
                 )
             )
             once = tuple((str(key), bool(flag)) for key, flag in request.get("o", []))
+            amount_is = tuple(
+                (str(key), str(meaning)) for key, meaning in request.get("a", [])
+            )
         except (ValueError, KeyError, TypeError):
             return None
         return DraftClaims(
@@ -298,6 +340,9 @@ class DataKeys:
             remove,
             patterns,
             once,
+            amount_is,
+            tuple((k, tuple(v)) for k, v in request.get("c", [])),
+            bool(request.get("e")),
         )
 
     def cursor(self, user_id: UUID, position: CursorPosition) -> str:

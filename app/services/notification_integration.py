@@ -167,10 +167,14 @@ class NotificationIntegration:
         spent: float,
         limit: float,
         percentage: float,
+        left: Optional[float] = None,
     ):
-        """Send alert when budget reaches 90%"""
+        """Send alert when budget reaches 90%. ``left``: what can still be
+        spent, when that is less than the rest of this budget."""
         try:
-            template = self.templates.budget_danger(category, spent, limit, percentage)
+            template = self.templates.budget_danger(
+                category, spent, limit, percentage, left
+            )
             notification = self.service.create_notification(
                 user_id=user_id, send_immediately=True, **template
             )

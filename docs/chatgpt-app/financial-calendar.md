@@ -1,5 +1,18 @@
 # MITA's financial calendar in ChatGPT (MCP Apps) — v1, 2026-10-24
 
+> **Update 2026-12-25 (MCP 2.14.0, component `ui://mita/financial-calendar-v10.html`,
+> `release-2.14/`).** The order is: what is left to spend and until when, what
+> MITA suggests (one amount for each budget, its sum behind a tap), what is
+> coming, the dates, the day, the budgets and the plan. A phone's card starts
+> with two weeks and shows the month on a tap. The payload is still version 3
+> and has more in it: `highlights`, `ahead`, `paydays`, the reason budgets have
+> less to spend (`used_elsewhere…`), the income in no budget, `limit` /
+> `available` / `adjustment` / `also_counts` for a budget, `paid` / `paid_on` for
+> a purchase, `still_to_come` / `paid_here` / `moved_by_payments` for a date.
+> `planned_scheduled` is what the plan put on a date, also when it was paid on
+> another one. The average to show with today in it is
+> `summary.average_from_today`. Render checks in `review/calendar-v10/`.
+
 > **Update 2026-12-22 (MCP 2.13.0, component `ui://mita/financial-calendar-v9.html`,
 > `release-2.13/`).** The card in the chat, from the top: the month and the
 > way back to today, one figure (`summary.left_to_spend`), one strip (Spent,

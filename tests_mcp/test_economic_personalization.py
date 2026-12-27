@@ -558,9 +558,9 @@ def test_fuel_is_never_a_daily_purchase():
         ("2026-12-19", "50.00"),
         ("2026-12-26", "50.00"),
     ]
-    # €40 spent on the 5th: 10.00 stays on that past date in the plan, so the
-    # 160.00 left follows the plan's 50 / 50 / 50 ahead in proportion, to the
-    # cent: 53.34 + 53.33 + 53.33.
+    # €40 spent on the 5th: each Saturday ahead keeps the 50.00 it was planned
+    # at, and the 10.00 the 5th did not use is the line's money with no date
+    # (until 2.13.2 it made them 53.34 + 53.33 + 53.33).
     under = plan_of(
         rhythm.LineInput(
             "transport gas",
@@ -573,10 +573,12 @@ def test_fuel_is_never_a_daily_purchase():
         today=date(2026, 12, 7),
     )
     assert shown(under) == [
-        ("2026-12-12", "53.34"),
-        ("2026-12-19", "53.33"),
-        ("2026-12-26", "53.33"),
+        ("2026-12-12", "50.00"),
+        ("2026-12-19", "50.00"),
+        ("2026-12-26", "50.00"),
     ]
+    assert (under.held, under.held_reason) == (D("10.00"), "not_used")
+    assert under.not_used == D("10.00")
 
 
 def test_clothing_and_reserves_are_held_never_dated():
@@ -1553,7 +1555,7 @@ async def test_next_month_across_the_boundary(mcp, seed, connection):
 
 
 def test_the_weakest_evidence_gives_way_to_the_cent():
-    from app.services.core.engine.budget_logic import _scale_by_rank
+    from app.services.core.engine.budget_logic import scale_by_rank
 
     lines_ = {
         "groceries": D("150.00"),  # rank 2: the user's history
@@ -1563,7 +1565,7 @@ def test_the_weakest_evidence_gives_way_to_the_cent():
         "transport public": D("33.34"),
     }
     ranks = {"groceries": 2, "clothing": 3}
-    fitted = _scale_by_rank(lines_, ranks, D("267.00"))
+    fitted = scale_by_rank(lines_, ranks, D("267.00"))
     # history and statistics keep 167.00; the generic lines share 100.00
     # exactly: 99.99 + 0.01 to the largest remainder
     assert fitted["groceries"] == D("150.00") and fitted["clothing"] == D("17.00")
@@ -1573,7 +1575,7 @@ def test_the_weakest_evidence_gives_way_to_the_cent():
     assert sum(generic) == D("100.00")
     assert sorted(generic) == [D("33.33"), D("33.33"), D("33.34")]
     # too little even for history: statistics and generic get nothing
-    tight = _scale_by_rank(lines_, ranks, D("120.00"))
+    tight = scale_by_rank(lines_, ranks, D("120.00"))
     assert tight["groceries"] == D("120.00")
     assert all(tight[k] == 0 for k in lines_ if k != "groceries")
     assert sum(tight.values()) == D("120.00")

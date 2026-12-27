@@ -1,117 +1,145 @@
 # OpenAI review account
 
-OpenAI requires "a login and password for a fully featured demo account that
-includes sample data", usable "without MFA approval, email or SMS codes, magic
-links, or private-network access". Credentials go into the dashboard's
-**Review details** form — **never into git, the plugin ZIP or this file.**
+OpenAI asks for a dedicated test account with sample data and "the
+permissions and data required by your test cases", which works at once
+without MFA, an e-mail or SMS code, a magic link or a private network.
+Credentials go into the dashboard's **Review information** form — **never
+into git, the plugin ZIP or this file.**
+
+Rewritten on 2026-12-23 after the five review cases were played on the account
+this page described: it held a rent, although case 5 saves one; it asked for a
+one-time payment, which ChatGPT cannot save; and it had no groceries before
+the current month, although case 4 asks for six months of them. Everything
+below is now entered and played by `tests_mcp/test_review_account.py`, which
+reads the two tables from this page.
 
 ## Why the owner creates it by hand
 
 Scripts that create data are blocked from production by
 `scripts/_target_guard.py` with no override (production previously filled with
 synthetic accounts). The review account is one deliberate production account
-whose data is entered through MITA's own product — ChatGPT (v2 tools) or the
-app — so every figure is produced by MITA's code.
-`scripts/mcp/seed_review_account.py` (REST) and `scripts/mcp/e2e_v2.py` (the
-ChatGPT tools) create equivalent data on local or staging for rehearsal.
+whose data is entered through ChatGPT, so every figure is produced by MITA's
+own code.
 
 ## Account
 
 * E-mail: a dedicated mailbox the owner controls on an owned domain, e.g.
   `chatgpt-review@<owned domain>` (not `mita.finance`).
-* Password: ≥16 random characters; no MFA (MITA has none).
-* Create it on MITA's sign-in page in ChatGPT (**Create an account**) or in
-  the app with e-mail and password — never "Sign in with Google": the
-  ChatGPT page accepts MITA e-mail/password only.
-* Currency **USD** and a **US state** (owner override 2026-12-19: US launch,
-  en-US only): the five review prompts use $, and MITA records amounts in the
-  account currency without converting.
-* No Premium needed: goals are free in ChatGPT. (The app's own goal screen
-  still requires Premium — create the goal in ChatGPT.)
+* Password: 16 random characters or more; no MFA (MITA has none).
+* Create it on MITA's sign-in page in ChatGPT (**Create an account**), never
+  with "Sign in with Google" in the app: the ChatGPT page accepts a MITA
+  e-mail and password only.
+* Leave the usage-statistics box unticked.
 
-## Data to enter (ChatGPT, custom connection to the production MCP, current month)
+## What to enter
 
-Enter it in one conversation, confirming each write when ChatGPT asks:
+In ChatGPT, connected to the production server, in one conversation. Confirm
+each write when ChatGPT asks. It takes about ten minutes.
 
-1. "My net income is $4,200 a month, my currency is US dollars, I live in
-   Illinois and my time zone is America/Chicago, there are two of us and I
-   want to save $300 a month."
-2. "My rent is $1,100 to Maple Apartments every month on the 1st.
-   StreamFlix is $15.99 every month on the <day>. Car insurance from
-   SafeCar Insurance is $240 once, on <date about 20 days ahead>."
-3. "I buy groceries every Wednesday, about $50; everything else whenever."
-   (A stated pattern, so case 3 shows planned purchases on their dates. It
-   also answers the everyday-spending question: with regular payments
-   answered in step 2, the preview is personalized and `save_needs_choice`
-   is false. If MITA says the plan would be preliminary, answer the
-   question it asks — never choose a first draft for the review account.)
-   Then "Build my budget for this month." → review → "Save it."
-4. "Record these expenses" with the dates (all within the current month):
+**When:** in the week before submitting, on a day between the 8th and the 20th,
+so the month has days behind it and ahead of it.
 
-| Category | Amount | Merchant |
-|---|---|---|
-| groceries | 18.40 | Fresh Market |
-| dining | 6.20 | Corner Cafe |
-| groceries | 54.90 | Fresh Market |
-| subscriptions | 15.99 | StreamFlix |
-| transportation | 38.00 | City Transit |
-| dining | 72.35 | Bistro 21 |
-| groceries | 41.10 | Green Grocer |
-| shopping | 120.00 | Outdoor Store |
-| dining | 9.50 | Corner Cafe |
-| groceries | 63.25 | Fresh Market |
-| utilities | 45.00 | City Power |
-| entertainment | 25.00 | Cinema Plaza |
+The dates are those of somebody who enters the account on **January 14,
+2027**. In another month keep the amounts and move the days:
 
-5. "I want to save $3,000 for an Emergency fund by <date about 8 months
-   ahead>; I already have $900." (One dated goal only — backend-findings F-1.)
+* the three payments to days still ahead (about 4, 12 and 14 days later);
+* the two grocery purchases to that month's first two Wednesdays;
+* the other expenses to days already past;
+* the five earlier months to the five months before.
 
-Expected: `get_financial_summary` → spent 509.69 USD, 12 transactions, stated
-income 4200.00, plan saved; `list_transactions` total 509.69;
-`get_recurring_expenses` → rent and StreamFlix monthly, insurance one-time;
-`get_goals` → Emergency fund 900/3000.
+1. **The person.** "I live in Illinois and my time zone is America/Chicago. My
+   currency is US dollars. There are two of us, our net income is $4,200 a
+   month and I want to save $300 a month."
+2. **Regular payments.** "Every month I pay $95 for car insurance on the 18th,
+   $270 for my car loan on the 26th and $15.99 for StreamFlix on the 28th.
+   Those are all my regular payments."
+   Enter **no rent**: case 5 adds it.
+3. **Groceries of the five months before.** "Record these grocery purchases at
+   Fresh Market."
 
-With this data the review's calendar case (positive case 3) shows a filled
-month:
-* rent and StreamFlix on their dates;
-* the grocery purchases on Wednesdays;
-* the expenses on their days;
-* the savings set aside;
-* a mark on each date for what it holds, and under the month two of MITA's
-  suggestions with the date each has to last until, with "View all" for the
-  rest (component v9);
-* the ≈ average left per day only if the reviewer switches it on, in the
-  open calendar.
+   | Date | Amount |
+   |---|---|
+   | 2026-08-15 | 341.20 |
+   | 2026-09-15 | 352.60 |
+   | 2026-10-15 | 358.45 |
+   | 2026-11-15 | 371.80 |
+   | 2026-12-15 | 386.25 |
 
-The saved rent and StreamFlix are reminders. MITA never records them as
-spent by itself (`../scheduled-obligations-safety.md`). To show one as paid,
-record it with "I paid the rent, $1,100": ChatGPT links it. StreamFlix's
-15.99 above is an ordinary expense unless it is linked.
+4. **This month's expenses.** "Record these expenses."
 
-Optional, to show the US comparison (2.12.0): in step 1 add "our household
-earns $72,000 a year before tax". MITA then places it among Illinois's
-households (Census ACS) and takes its estimates from BLS's income group 3
-(lower limits $32,623 / $60,056 / $99,007 / $160,635). Leave it out and the
-estimates use every U.S. consumer unit, with dining out left to MITA's own
-share. Either way the amounts the user set come first.
+   | Date | Category | Amount | Merchant |
+   |---|---|---|---|
+   | 2027-01-02 | dining | 6.20 | Corner Cafe |
+   | 2027-01-04 | gas | 38.00 | QuickFuel |
+   | 2027-01-06 | groceries | 96.40 | Fresh Market |
+   | 2027-01-08 | dining | 42.35 | Bistro 21 |
+   | 2027-01-09 | clothing | 64.90 | Outdoor Store |
+   | 2027-01-11 | dining | 9.50 | Corner Cafe |
+   | 2027-01-12 | entertainment | 25.00 | Cinema Plaza |
+   | 2027-01-13 | groceries | 88.15 | Green Grocer |
 
-What the reviewer should never see with this data (since 2.12.0, owner brief
-2026-12-20): an amount a day by default (the calendar's average switch is
-off and the chat gives an average only when asked); a budget listed both in
-periods and under "No date yet"; a plan saved as preliminary without the
-user choosing it.
+5. **The budget**, after the expenses: then MITA has nothing to ask about the
+   first half of the month. "Each month I spend $400 on groceries, always on
+   Wednesdays, $220 on dining out, $150 on clothing, $120 on gas and $80 on
+   entertainment, those whenever. Build my budget for this month."
+   MITA shows a preview that is not saved yet. Say: "Save it."
+6. **A goal without a date.** "I want to save $3,000 for an emergency fund. I
+   already have $900. No target date." Case 5 adds the goal with a date, and
+   MITA sets money aside for one dated goal at a time.
+7. **A paid bill**, on the day the car insurance is due: "I paid my car
+   insurance today, $95." ChatGPT records it as that payment, and the calendar
+   shows it as paid.
+
+After step 6 the account must read:
+
+| What | Figure |
+|---|---|
+| Plan for the month | $1,650.99 |
+| of it saved bills | $380.99 |
+| of it savings | $300.00 |
+| of it the user's own five budgets | $970.00 |
+| Income not planned | $2,549.01 |
+| Spent this month | $370.50 |
+| Emergency fund | $900.00 of $3,000.00 |
+
+MITA has no open question about this account. If ChatGPT says the plan would
+be preliminary, a topic of step 2 or 5 was not saved: answer the question it
+asks, and never keep a first draft for the review account.
+
+What the review then shows, case by case and with the figures:
+`positive-test-cases.md`.
+
+Optional, to show the US comparison: in step 1 add "our household earns
+$72,000 a year before tax". MITA then says where that stands among the
+households of Illinois (U.S. Census Bureau, ACS). The user's own amounts do
+not change.
+
+## Rehearse on a second account
+
+Playing the cases changes the account: case 5 saves a rent and a goal, and a
+goal cannot be deleted in ChatGPT. So build the same data in a second account,
+play all eight cases there, on the web and on a phone, and leave the review
+account as it is after step 7. Delete the second account afterwards
+(`scripts/mcp/delete_account.py`).
 
 ## Keep it current
 
-The review may happen weeks after submission. In the week before submitting,
-add a few expenses dated in the current month so "this month" is populated,
-and confirm the five positive cases still produce sensible answers. If a new
-month has started, save that month's budget in ChatGPT ("Build my budget for
-this month" → "Save it") or open the app once — MITA's read tools never
-create a month's plan by themselves.
+A review can take weeks.
 
-Save a new month's budget on its **1st** if you can. Saved later, the
-Wednesdays already past are purchase dates before the plan began: MITA holds
-their money and asks once whether those purchases were made (owner brief
-2026-12-20, §3). Answer it then — record the purchases that were made, or
-agree the Wednesdays still ahead — so the reviewer does not meet the question.
+* **When a new month begins, save its budget on the 1st**: "Build my budget
+  for this month." MITA takes over the five budgets and their days. The first
+  time it asks once whether January's amounts are monthly limits, because
+  January's plan began mid-month. Answer "Yes, each is my limit for a whole
+  month." and then "Save it." Without a saved budget the calendar says there is
+  no plan for the month: MITA never creates one while reading.
+* Saved later than the 1st, the Wednesdays already past are purchase dates
+  before the plan began, and MITA asks once whether those purchases were
+  made. Answer it, so the reviewer does not meet the question.
+* Record a few expenses in the new month, so that "this month" is not empty.
+
+## What the reviewer should never see with this data
+
+* an amount a day by default (the calendar's average switch is off, and the
+  chat gives an average only when asked);
+* a plan saved as preliminary without the user choosing it;
+* a payment MITA counted as paid by itself.

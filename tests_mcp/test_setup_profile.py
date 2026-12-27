@@ -83,6 +83,7 @@ async def test_conversational_profile_is_saved_and_survives_a_new_session(
         "income_regularity": None,
         "pay_frequency": None,
         "pay_days": [],
+        "next_income_date": None,
         "minimum_monthly_income": None,
         # 2.12 (0047): a US household's state and gross income, unknown here
         "us_state": None,

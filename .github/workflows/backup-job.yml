@@ -1,0 +1,89 @@
+name: Backup job (PostgreSQL 18)
+
+# The daily backup of MITA's database on the version of PostgreSQL its production
+# will have (docs/release/backups.md): made-up people, a store and a monitor on
+# this runner. It uses no secret and knows no address of production.
+on:
+  push:
+    branches: ['feat/**', 'claude/**']
+    paths:
+      - 'alembic/**'
+      - 'requirements.txt'
+      - 'deploy/backup/**'
+      - 'requirements-backup*'
+      - 'scripts/backup/**'
+      - 'scripts/release/compare_databases.py'
+      - 'tests_backup/**'
+      - '.github/workflows/backup-job.yml'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  backup:
+    name: Every day, every bad day, and back again
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    env:
+      # The Python that runs the migrations, from the API's set of packages as in
+      # main-ci.yml: the ChatGPT service's own set has no alembic
+      MITA_PYTHON: /tmp/app-env/bin/python
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: 'pip'
+          cache-dependency-path: |
+            requirements.txt
+            requirements-backup-dev.txt
+
+      - name: PostgreSQL 18, age, and a language
+        run: |
+          key=/usr/share/postgresql-common/pgdg/apt.postgresql.org.asc
+          sudo install -d "$(dirname "$key")"
+          sudo curl -fsS -o "$key" https://www.postgresql.org/media/keys/ACCC4CF8.asc
+          . /etc/os-release
+          echo "deb [signed-by=$key] https://apt.postgresql.org/pub/repos/apt $VERSION_CODENAME-pgdg main" \
+            | sudo tee /etc/apt/sources.list.d/pgdg.list
+          sudo apt-get update -q
+          sudo apt-get install -y -q postgresql-18 age
+          # The language of Railway's databases
+          sudo locale-gen en_US.UTF-8
+          echo /usr/lib/postgresql/18/bin >> "$GITHUB_PATH"
+
+      - name: Install packages
+        run: |
+          python -m venv /tmp/app-env && /tmp/app-env/bin/pip install -q -r requirements.txt
+          python -m venv /tmp/job-env && /tmp/job-env/bin/pip install -q -r requirements-backup-dev.txt pip-audit==2.10.1
+
+      - name: Lint, security scan, advisories
+        run: |
+          cd /tmp/job-env/bin
+          here="$GITHUB_WORKSPACE"
+          ./black --check "$here/scripts/backup" "$here/tests_backup"
+          ./isort --check --settings-path "$here" "$here/scripts/backup" "$here/tests_backup"
+          ./ruff check "$here/scripts/backup" "$here/tests_backup"
+          ./bandit -q -r "$here/scripts/backup" -ll
+          ./pip-audit -r "$here/requirements-backup.lock" --no-deps --disable-pip --progress-spinner off
+
+      - name: Tests, with the programs of PostgreSQL 18
+        run: |
+          pg_dump --version
+          /tmp/job-env/bin/python -m pytest -c tests_backup/pytest.ini tests_backup -q
+
+      - name: Build the image
+        run: docker build -f deploy/backup/Dockerfile -t mita-backup:ci .
+
+      - name: The image, as Railway starts it
+        env:
+          MITA_BACKUP_IMAGE: mita-backup:ci
+        run: /tmp/job-env/bin/python -m pytest -c tests_backup/pytest.ini tests_backup -q -k as_railway

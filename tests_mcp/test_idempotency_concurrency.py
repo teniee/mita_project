@@ -121,3 +121,37 @@ async def test_racing_identical_calls_record_one_expense(committed_user, monkeyp
     assert amounts == [Decimal("42.00")]
     assert records == 1
     assert len(calls) == 1  # the twin never reached the ledger: it replayed
+
+
+async def test_two_sessions_credit_income_once(committed_user, monkeypatch):
+    from datetime import datetime, timezone
+
+    monkeypatch.setenv("MITA_MONEY_ON_HAND", "1")
+    service = build_service(
+        make_settings(), session_scope=read_only_session, write_scope=write_session
+    )
+    token = mint_token(service, committed_user)
+    args = dict(
+        day=datetime.now(timezone.utc).date().isoformat(),
+        kind="pay",
+        amount="30",
+        idempotency_key="pay-" + uuid.uuid4().hex,
+    )
+    async with started(service):
+        async with mcp_client(service, token) as first, mcp_client(
+            service, token
+        ) as second:
+            profile = await first.call_tool(
+                "update_financial_profile", dict(currency="EUR", timezone="UTC")
+            )
+            assert not profile.is_error
+            a, b = await asyncio.gather(
+                first.call_tool("record_income", args),
+                second.call_tool("record_income", args),
+            )
+            assert not a.is_error and not b.is_error
+            one, two = structured(a), structured(b)
+            assert {one["status"], two["status"]} == {"saved", "replayed"}
+            assert one["entry"] == two["entry"]
+            history = structured(await first.call_tool("get_money_history", {}))
+            assert history["entries"] == [one["entry"]]

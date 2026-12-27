@@ -72,6 +72,10 @@ sys.modules.setdefault("firebase_admin.firestore", dummy.firestore)
 # ---------------------------------------------------------------------------
 import pytest  # noqa: E402
 
+from scripts.dev.project_tests_only import reminder  # noqa: E402
+
+pytest_report_header = reminder
+
 
 @pytest.fixture(autouse=True)
 def _reset_async_engine_between_tests():

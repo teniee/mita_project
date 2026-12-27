@@ -49,6 +49,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app.core.category_priority import is_set_aside
+from app.db.models import McpUserProfile
 from app.db.models.daily_plan import DailyPlan
 from app.db.models.user import User
 from app.services.calendar_service_real import save_calendar_for_user
@@ -58,12 +59,29 @@ from app.services.core.engine.calendar_engine import (
     CalendarDay,
     distribute_budget_over_days,
 )
+from app.services.core.engine.counted_purchases import (
+    AMOUNT_KEY,
+    IS_PURCHASES,
+    AmountMark,
+    amount_marks_of,
+    count_again,
+    counted_mark,
+)
 from app.services.core.engine.expense_tracker import (
     TRANSACTION_GENERATED_PLAN_KEY,
     local_day_of,
     lock_user_ledger,
     rebuild_month_plan,
     user_timezone_of,
+)
+from app.services.core.engine.income_fit import (
+    LOWERED_KEY,
+    Lowered,
+    income_on_file,
+    lower_suggestions,
+    lowered_json,
+    lowered_of,
+    still_lowered,
 )
 from app.services.core.engine.realtime_rebalancer import REALTIME_ADJUSTMENT_KEY
 from app.services.core.engine.spending_schedule import (
@@ -79,7 +97,7 @@ from app.services.core.engine.spending_schedule import (
 )
 from app.services.core.engine.user_budget_lines import PlanDoesNotFit
 from app.services.monthly_obligations import dated_obligations
-from app.services.obligation_lines import bill_key, is_bill_key, month_is_keyed
+from app.services.obligation_lines import bill_key, is_bill_key
 
 logger = logging.getLogger(__name__)
 
@@ -166,6 +184,23 @@ def _previous_month(year: int, month: int) -> Tuple[int, int]:
 # ---------------------------------------------------------------------------
 # Reading what is already persisted
 # ---------------------------------------------------------------------------
+
+
+def stated_income(db: Session, user_id: UUID) -> Optional[Decimal]:
+    """The monthly income on file, None when nobody gave one
+    (``income_fit.income_on_file``)."""
+    found = (
+        db.query(
+            User.monthly_income, User.has_onboarded, McpUserProfile.income_confirmed_at
+        )
+        .outerjoin(McpUserProfile, McpUserProfile.user_id == User.id)
+        .filter(User.id == user_id)
+        .first()
+    )
+    if found is None:
+        return None
+    amount, onboarded, confirmed_at = found
+    return income_on_file(amount, bool(onboarded) or confirmed_at is not None)
 
 
 def _is_transaction_generated(row: DailyPlan) -> bool:
@@ -266,6 +301,15 @@ def budget_rows(rows) -> list:
 def base_planned_amount(row: DailyPlan) -> Decimal:
     """A row's allocation with every in-month adjustment backed out."""
     return _base_planned_amount(row)
+
+
+def goal_reservations(rows) -> Decimal:
+    """What the user's goals reserve in a month, on rows of their own beside
+    its budget (``GoalBudgetSyncService``)."""
+    return sum(
+        (Decimal(str(r.planned_amount or 0)) for r in rows if r.goal_id is not None),
+        ZERO,
+    )
 
 
 def month_has_plan(db: Session, user_id: UUID, year: int, month: int) -> bool:
@@ -466,6 +510,7 @@ def allocations_from_profile(
     income_tier: object = FROM_PROFILE,
     line_amounts: Optional[Dict[str, Decimal]] = None,
     line_ranks: Optional[Dict[str, int]] = None,
+    reserved_for_goals: Decimal = ZERO,
 ) -> ProfileAllocation:
     """The smallest answers dict ``generate_budget_from_answers`` accepts — the
     function onboarding calls — and its result as a month's allocation.
@@ -477,6 +522,8 @@ def allocations_from_profile(
     ``replaced_buckets`` = MITA's own lines they take the place of — F-11).
     When fixed payments, the savings target and the user's lines exceed the
     income, raises ``PlanDoesNotFit``: the savings target is never lowered.
+    ``reserved_for_goals`` (``goal_reservations``) is money of the month too,
+    on rows of its own: nothing here is planned with it.
     """
     from app.services.core.engine.budget_logic import generate_budget_from_answers
 
@@ -495,7 +542,9 @@ def allocations_from_profile(
             category: float(amount) for category, amount in fixed.items()
         },
         "spending_habits": {},
-        "goals": {"savings_goal_amount_per_month": float(savings_goal)},
+        "goals": {
+            "savings_goal_amount_per_month": float(savings_goal + reserved_for_goals)
+        },
     }
     manual = {
         str(line): Decimal(str(amount))
@@ -533,7 +582,7 @@ def allocations_from_profile(
         for category, amount in breakdown.items()
         if Decimal(str(amount)) > ZERO
     }
-    goal_amount = Decimal(str(budget.get("savings_goal") or 0))
+    goal_amount = Decimal(str(budget.get("savings_goal") or 0)) - reserved_for_goals
     discretionary_total = Decimal(str(budget.get("discretionary_total") or 0))
 
     allocations: Dict[str, Decimal] = dict(fixed)
@@ -825,6 +874,21 @@ def stamp_line_metadata(
     db.flush()
 
 
+def _stamp_lowered(
+    db: Session, user_id: UUID, year: int, month: int, lowered: Mapping[str, Lowered]
+) -> None:
+    """Keep what MITA lowered in this month on the month's first plan row: a
+    line lowered to 0 has no row of its own. Saving the month replaces its
+    rows, and the stamp goes with them. Does not commit."""
+    if not lowered:
+        return
+    first = _budget_rows(_month_rows(db, user_id, year, month))[0]
+    metadata = dict(first.plan_json) if isinstance(first.plan_json, dict) else {}
+    metadata[LOWERED_KEY] = lowered_json(lowered)
+    first.plan_json = metadata
+    db.flush()
+
+
 def month_base_plan(
     db: Session, user_id: UUID, year: int, month: int
 ) -> Dict[Tuple[date, str], Decimal]:
@@ -1029,6 +1093,31 @@ def ensure_month_plan(
         )
 
 
+def _fitted(
+    allocations: Mapping[str, Decimal], marks: Dict[str, AmountMark], room: Decimal
+) -> Dict[str, Decimal]:
+    """A month laid out by how its money is spent, fitted into ``room`` by
+    lowering what MITA suggested (``income_fit.lower_suggestions``): last what
+    MITA counted from the user's price and days, never a line somebody changed
+    since MITA counted it. ``marks`` keep what MITA put on each line."""
+    changed = {
+        line: amount
+        for line, amount in allocations.items()
+        if line in marks
+        and marks[line].meaning == IS_PURCHASES
+        and marks[line].counted != amount
+    }
+    fitted = lower_suggestions(
+        {line: a for line, a in allocations.items() if line not in changed},
+        room - sum(changed.values(), ZERO),
+        counted={line for line, x in marks.items() if x.meaning == IS_PURCHASES},
+    )
+    for line, amount in fitted.items():
+        if amount != allocations[line] and line in marks:
+            marks[line] = counted_mark(amount)
+    return {**fitted, **changed}
+
+
 def _materialize_month(
     db: Session,
     user_id: UUID,
@@ -1078,6 +1167,7 @@ def _materialize_month(
         )
 
     template_kinds: Dict[str, str] = {}
+    template_marks: Dict[str, AmountMark] = {}
     if earliest is not None:
         template_month = _find_template_month(db, user_id, year, month)
         if template_month is not None:
@@ -1086,6 +1176,19 @@ def _materialize_month(
             )
             template_rows = _month_rows(db, user_id, *template_month)
             template_kinds = line_kinds_of(template_rows)
+            template_marks = amount_marks_of(
+                r for r in template_rows if r.goal_id is None
+            )
+            # what MITA lowered there for want of income is asked for again
+            for line, was in still_lowered(
+                allocations, lowered_of(template_rows)
+            ).items():
+                allocations[line] = was.before
+                if line in template_marks:
+                    template_marks[line] = counted_mark(was.before)
+                frequencies.pop(line, None)
+                if was.days is not None:
+                    frequencies[line] = was.days
             # what the user said is for that month only is not carried on
             # (owner brief 2026-12-22, §3B)
             for line in only_this_month_of(template_rows):
@@ -1137,10 +1240,13 @@ def _materialize_month(
     # template keeps each saved payment on its own line ("bill:<id>",
     # obligation_lines) carries the payments due NOW — amounts and dates of
     # this month, a cancelled one gone, a new one added — never the
-    # template's copy of them. A legacy template keeps them under their
-    # categories, as before.
+    # template's copy of them. So does one laid out by how its money is spent
+    # in which no payment was due: its first one has a line of its own too. A
+    # legacy template keeps them under their categories, as before.
     occurrences = dated_obligations(db, user_id, year, month)
-    if month_is_keyed(allocations):
+    by_spending = bool(template_kinds) and source == "rollover"
+    carried_bills = {c for c in allocations if is_bill_key(c)}
+    if carried_bills or by_spending:
         allocations = {c: a for c, a in allocations.items() if not is_bill_key(c)}
         frequencies = {c: f for c, f in frequencies.items() if not is_bill_key(c)}
         for occurrence in occurrences:
@@ -1156,10 +1262,16 @@ def _materialize_month(
             for occurrence in occurrences
         ]
     line_kinds: Dict[str, str] = {}
-    if template_kinds and source == "rollover":
+    amount_marks: Dict[str, AmountMark] = {}
+    # What the month's money may add up to: the income on file, less what the
+    # user's goals already reserve in it. None: nobody gave an income.
+    income = stated_income(db, user_id)
+    room = income - goal_reservations(rows) if income is not None else None
+    if by_spending:
         # A month laid out by how its money is spent rolls forward the same
         # way: the user's stated patterns (spending_patterns) on THIS month's
-        # real dates — never the number of dates last month happened to have.
+        # real dates — never the number of dates last month happened to have,
+        # nor, for a price and days, last month's total (counted_purchases).
         # A line of the user's own keeps what they said for the MITA line it
         # takes the place of, by the reviewed budget's own rule.
         from app.services.expense_lines import month_line_map
@@ -1172,21 +1284,64 @@ def _materialize_month(
 
         patterns = line_patterns(
             stored_statements(db, user_id),
-            month_line_map(db, user_id, allocations).replaces,
+            month_line_map(
+                db,
+                user_id,
+                allocations,
+                date(*template_month, 1) if template_month else None,
+            ).replaces,
             period_answers(db, user_id),
         ).patterns
         dropped = not_applicable(patterns)
         allocations = {c: a for c, a in allocations.items() if c not in dropped}
+        counted, amount_marks = count_again(
+            {
+                line: amount
+                for line, amount in allocations.items()
+                if not is_bill_key(line) and not is_set_aside(line)
+            },
+            patterns,
+            template_marks,
+            template_month,
+            (year, month),
+            income_known=room is not None,
+        )
+        allocations.update(counted)
+        asked = allocations
+        if room is not None:
+            allocations = _fitted(allocations, amount_marks, room)
         calendar_map, line_kinds = behavioral_month_calendar(
             year, month, allocations, bills, patterns
         )
     else:
+        # a payment kept under its category: the category holds all of it
+        due: Dict[str, Decimal] = {}
+        for _day, category, amount in bills:
+            due[category] = due.get(category, ZERO) + amount
+        asked = dict(allocations)
+        if room is not None:
+            for category, amount in due.items():
+                asked[category] = max(asked.get(category, ZERO), amount)
+            allocations = lower_suggestions(asked, room, due=due)
         calendar_map = _build_month_calendar(
             year, month, allocations, frequencies, bills
         )
+    days = {} if by_spending else frequencies
+    lowered = {
+        line: Lowered(amount, allocations[line], days.get(line))
+        for line, amount in asked.items()
+        if allocations[line] < amount
+    }
     if not calendar_map:
         return _not_generated(
-            year, month, "allocations produced no positive daily amounts"
+            year,
+            month,
+            (
+                "the income on file leaves nothing for what MITA suggested, and "
+                "the plan has nothing else"
+                if lowered
+                else "allocations produced no positive daily amounts"
+            ),
         )
 
     intended_total = sum(allocations.values(), ZERO)
@@ -1217,7 +1372,27 @@ def _materialize_month(
     try:
         save_calendar_for_user(db, user_id, calendar_map, commit=False)
         stamp_line_kinds(db, user_id, year, month, line_kinds)
+        stamp_line_metadata(
+            db,
+            user_id,
+            year,
+            month,
+            {line: {AMOUNT_KEY: mark.json()} for line, mark in amount_marks.items()},
+        )
+        _stamp_lowered(db, user_id, year, month, lowered)
 
+        if template_month:
+            from app.services.expense_lines import freeze_rules, month_rules
+
+            saved_rules = month_rules(db, user_id, date(*template_month, 1))
+            freeze_rules(
+                db,
+                user_id,
+                date(year, month, 1),
+                set(allocations) & set(saved_rules),
+                {k: v[0] for k, v in saved_rules.items()},
+                {k: v[1] for k, v in saved_rules.items()},
+            )
         # Accrue this month's OWN spend. rebuild_month_plan zeroes spent_amount
         # and re-derives it from non-deleted transactions inside this month
         # only, then replays any overspend through the redistributor and stamps
@@ -1260,7 +1435,7 @@ def _materialize_month(
 
     logger.info(
         "monthly_plan: materialized user=%s %s-%02d source=%s template=%s "
-        "rows=%d planned_total=%s",
+        "rows=%d planned_total=%s lowered=%d",
         user_id,
         year,
         month,
@@ -1268,6 +1443,7 @@ def _materialize_month(
         f"{template_month[0]}-{template_month[1]:02d}" if template_month else "-",
         result.row_count,
         result.planned_total,
+        len(lowered),
     )
     return result
 

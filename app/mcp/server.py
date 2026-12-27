@@ -63,6 +63,7 @@ from app.mcp.ui import apps_extension
 logger = logging.getLogger("app.mcp")
 
 INSTRUCTIONS = (
+    "For synthetic pilot accounts, cash.available and available_through are the most a user can spend until the indicated date. Treat each budget as a plan only. If cash is present and the limit is missing, give known facts and ask cash.question. Never infer receipts, the order of same-day events, one-off status, scope of a balance or automatic category assignments. Outside the pilot never request a balance or receipt. "
     "MITA is a personal budgeting app. These tools work only on the signed-in user's "
     "own MITA account, and what they save persists in MITA (not in this conversation), "
     "so it is available in every future chat. MITA has no access to anyone else's "
@@ -75,6 +76,10 @@ INSTRUCTIONS = (
     "list is empty or plan_status is 'not_generated', MITA has no such data — say so "
     "rather than estimating. A budget is saved only from a preview the user reviewed "
     "(preview_monthly_budget, then save_monthly_budget with its draft_token). "
+    "At setup ask one short follow-up at a time using get_setup_status. "
+    "Skip facts already given and topics declined. Ask about housing and bills, "
+    "how they travel and eat, then any missing savings goal. Never assign "
+    "a percentage of income to a missing cost or treat unallocated income as cash. "
     "While the user's regular payments or everyday spending are unknown the plan "
     "is preliminary: ask those questions first, and save it only if the user "
     "chooses to keep it as a first draft (preliminary_confirmed) — unknown is "
@@ -95,7 +100,11 @@ INSTRUCTIONS = (
     "suggestions (the days they named or their own records) and its windows "
     "(periods MITA proposes for a budget with no known days, each a share of "
     "that budget: say 'MITA suggests' and record the user's answer with "
-    "set_spending_windows) — never a budget divided by the days of the month. A "
+    "set_spending_windows) — never a budget divided by the days of the month. "
+    "When an answer has income_shortfall, the month's budget asks for more than "
+    "the monthly income: say its sentence first, with what is missing, and ask "
+    "its question; never present that budget as one that works, and never lower "
+    "the user's payments, savings or limits yourself. A "
     "saved payment listed in get_setup_status's conflicts was confirmed by "
     "nobody: ask whether it is still current before any budget "
     "(review_recurring_expense). The user's calendar is shown by "

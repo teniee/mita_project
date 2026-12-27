@@ -59,6 +59,7 @@ terraform/
 tests/
 app/tests/
 tests_mcp/
+tests_backup/
 *.test
 coverage/
 

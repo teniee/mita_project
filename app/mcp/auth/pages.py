@@ -79,6 +79,23 @@ USAGE_STATS_LABEL = (
 # withdrawal (that is set_usage_analytics(false), which deletes the linked
 # statistics). Owner decision 2026-10-25.
 USAGE_STATS_KEEP = "Leaving it unticked keeps any choice I made before."
+# The next three show only when the service knows both pages (MCP_TERMS_URL and
+# MCP_PRIVACY_URL). Why these words: docs/release/sign-up-terms.md.
+#
+# The tick at the terms is the agreement to them, and what they ask about age, in
+# the person's own words. MITA asks for no date of birth and never says that it
+# checked. The tick is no consent to the use of data: the policy is only pointed
+# to, and the statistics keep a box of their own.
+TERMS_NAME = "Terms of Service"
+PRIVACY_NAME = "Privacy Policy"
+TERMS_LABEL = (
+    "I agree to the {terms}. I’m at least 13, or older if my country requires it. "
+    "If I’m under 18, I have my parent’s or legal guardian’s permission."
+)
+PRIVACY_NOTE = "The {privacy} explains how MITA uses your information."
+# Statistics rest on consent, and somebody under 16 cannot give it alone in every
+# country (GDPR, Article 8).
+USAGE_STATS_NOTE = "Optional. If you’re under 16, leave this off."
 CANNOT_MOVE_MONEY = (
     "MITA cannot move money, make payments or connect to your bank, and it "
     "cannot buy investments or crypto."
@@ -569,6 +586,11 @@ p,h1,h2,h3,ul,ol,dl,dd,figure{margin:0}
 .perm .money{margin-top:8px;line-height:1.45;color:var(--ink-2)}
 .check{display:grid;grid-template-columns:20px minmax(0,1fr);gap:10px;align-items:start;margin-top:10px;font-size:.78125rem;line-height:1.45;color:var(--ink-2);cursor:pointer}
 .check input{width:18px;height:18px;margin:1px 0 0;accent-color:var(--navy)}
+.check input[aria-invalid=true]{outline:2px solid var(--error);outline-offset:2px}
+.check-note{display:block;margin-top:2px;font-weight:600;color:var(--ink)}
+.check-terms{margin-top:14px;font-size:.875rem;color:var(--ink)}
+.check a,.fine a{font-weight:700;text-decoration-thickness:2px;text-underline-offset:3px;text-decoration-color:var(--yellow)}
+.fine{margin:6px 0 0 30px;font-size:.8125rem;line-height:1.45;color:var(--ink-2)}
 .actions{display:grid;gap:8px;margin-top:12px}
 .btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:48px;padding:12px 22px;border-radius:var(--pill);border:1px solid transparent;font:700 1rem/1.2 var(--ui);text-decoration:none;cursor:pointer;transition:background-color .15s ease,border-color .15s ease,box-shadow .15s ease,transform .15s ease}
 .btn-primary{min-height:52px;background:var(--navy);color:var(--yellow);box-shadow:0 6px 18px rgba(25,60,87,.24)}
@@ -799,12 +821,17 @@ class LoginView:
     email: str = ""
     error: Optional[str] = None
     # Which field the error is about: "email", "password", "password_confirm",
-    # "credentials" (both sign-in fields, identically for every cause), or
-    # None (about the form as a whole).
+    # "terms", "credentials" (both sign-in fields, identically for every
+    # cause), or None (about the form as a whole).
     error_field: Optional[str] = None
     # Unticked until the person ticks it: ticking is the consent.
     usage_stats: bool = False
     support_url: str = ""
+    # Unticked until the person ticks it: ticking is the agreement.
+    terms: bool = False
+    # Both or neither (config.validate_settings).
+    terms_url: str = ""
+    privacy_url: str = ""
 
 
 def _login_href(req: str, register: bool) -> str:
@@ -834,6 +861,26 @@ def _field_state(
     if invalid and field == first_invalid:
         attrs += " autofocus"
     return attrs
+
+
+def _page_link(url: str, name: str) -> str:
+    """One of MITA's published pages, beside the form and never instead of it."""
+    return f'<a href="{e(url)}" target="_blank" rel="noopener noreferrer">{e(name)}</a>'
+
+
+def _terms(view: LoginView) -> str:
+    """The last thing above "Create account": the terms to agree to, and where
+    to read what MITA does with what it is told."""
+    label = e(TERMS_LABEL).replace("{terms}", _page_link(view.terms_url, TERMS_NAME))
+    note = e(PRIVACY_NOTE).replace(
+        "{privacy}", _page_link(view.privacy_url, PRIVACY_NAME)
+    )
+    ticked = " checked" if view.terms else ""
+    return (
+        '<label class="check check-terms"><input type="checkbox" name="terms" '
+        f'value="1" required{ticked}{_field_state(view, "terms")}>'
+        f'<span>{label}</span></label><p class="fine">{note}</p>'
+    )
 
 
 def _consent(view: LoginView) -> str:
@@ -922,7 +969,7 @@ def _auth_card(view: LoginView) -> str:
         mode_field = ""
 
     checked = " checked" if view.usage_stats else ""
-    usage_label = (
+    usage_label = e(
         USAGE_STATS_LABEL
         if view.register
         else f"{USAGE_STATS_LABEL} {USAGE_STATS_KEEP}"
@@ -933,18 +980,30 @@ def _auth_card(view: LoginView) -> str:
         if view.support_url
         else ""
     )
+    terms = ""
+    if view.terms_url and view.privacy_url:
+        usage_label += f'<span class="check-note">{e(USAGE_STATS_NOTE)}</span>'
+        if view.register:
+            terms = _terms(view)
+        else:  # an account exists: nothing to agree to, both within reach
+            help_html += (
+                f'<p class="help">{_page_link(view.terms_url, TERMS_NAME)} · '
+                f"{_page_link(view.privacy_url, PRIVACY_NAME)}</p>"
+            )
+    # Beside the box it is about: that box is a screen below the card's top.
+    error_at_terms = bool(terms) and view.error_field == "terms"
 
     return f"""<section class="auth" id="auth" aria-labelledby="auth-title"><div class="card auth-card">
 <h2 id="auth-title">{title}</h2>
 <p class="sub">{sub}</p>
 <nav class="tabs" aria-label="MITA account">{tabs}</nav>
-{error_html}
+{"" if error_at_terms else error_html}
 <form method="post" action="{LOGIN_PATH}" autocomplete="on">
 <input type="hidden" name="req" value="{e(view.req)}">
 <input type="hidden" name="csrf" value="{e(view.csrf)}">
 {mode_field}{email}{password}
 {_consent(view)}
-<label class="check"><input type="checkbox" name="usage_stats" value="1"{checked}><span>{e(usage_label)}</span></label>
+<label class="check"><input type="checkbox" name="usage_stats" value="1"{checked}><span>{usage_label}</span></label>{error_html if error_at_terms else ""}{terms}
 <div class="actions">
 <button class="btn btn-primary" type="submit" name="action" value="{submit_value}">{submit_label}</button>
 <button class="btn btn-quiet" type="submit" name="action" value="deny" formnovalidate>Cancel</button>

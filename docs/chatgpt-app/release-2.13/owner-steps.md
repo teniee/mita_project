@@ -17,7 +17,8 @@ Use the account you already made on staging, or a new fictional one. An
 account with a budget is **not** asked the setup questions again. That is the
 first thing to check.
 
-**Before you start.** ChatGPT → Settings → Apps → MITA → **Refresh**. The
+**Before you start.** [chatgpt.com/plugins](https://chatgpt.com/plugins) →
+MITA → **Refresh** (it used to be Settings → Apps → MITA). The
 calendar has a new address and one tool has a new option, so ChatGPT must
 read the tools again. If there is no Refresh button, remove the connector and
 add it again. Then open a **new chat**.

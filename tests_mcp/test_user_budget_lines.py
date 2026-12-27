@@ -10,6 +10,7 @@ words mean. Driven through the real tools, as a conversation would.
 import base64
 import uuid
 from collections import defaultdict
+from dataclasses import replace
 from datetime import datetime, timezone
 from decimal import Decimal
 
@@ -17,6 +18,7 @@ import pytest
 from sqlalchemy import text
 
 from app.core.financial_constants import FinancialConstants
+from app.mcp.crypto import DataKeys, DraftClaims
 from app.mcp.tools.inputs import EXPENSE_CATEGORIES
 from app.mcp.writes.budget import CHANGED_DRAFT, INVALID_DRAFT
 from app.services.monthly_plan_service import allocations_from_profile
@@ -159,8 +161,11 @@ async def test_fuel_200_is_kept_exactly_and_takes_mitas_fuel_line(
             "category": "my:Fuel",
             "category_label": "Fuel",
             "amount": "200.00",
+            # a monthly amount and nothing to count: nothing in doubt (2.13.2)
+            "amount_is": None,
             "source": "set_by_you",
             "replaces": ["transport gas"],
+            "counts": ["transport gas"],
             # No purchase pattern stated: a flexible budget, no invented dates
             # and no amount a day unless the user asks for an average (owner
             # brief 2026-12-20, §1: 200.00 / 31 = 6.45 is the trap; asked,
@@ -531,11 +536,14 @@ async def test_removing_a_line_brings_mitas_line_back(m, person, connection):
     assert "my:Fuel" not in totals and totals["transport gas"] == D("90.00")
 
 
-async def test_same_name_as_mitas_line_is_pointed_out(m, person):
+async def test_same_name_as_mitas_line_is_mitas_line(m, person):
+    """Until 2.13.2 this budgeted Fuel twice, 200.00 and MITA's own amount,
+    with a remark (more cases: test_one_spending_once.py)."""
     draft = await preview(
         m, m.token(person), budget_lines=[{"label": "Fuel", "amount": 200}]
     )
-    assert any("same name as MITA's 'Fuel' line" in w for w in draft["warnings"])
+    assert "transport gas" not in by_source(draft, "calculated_by_mita")
+    assert any("has the name of MITA's Fuel line" in w for w in draft["warnings"])
 
 
 async def test_requests_are_checked(m, person):
@@ -582,6 +590,34 @@ async def test_the_draft_hides_the_lines_and_binds_them_to_the_user(
         )
         assert result.is_error and INVALID_DRAFT in result.content[0].text
     assert await plan_totals(connection, person) == {}
+
+
+def test_what_an_amount_is_travels_with_the_draft():
+    """2.13.2 adds it to the token. One without it is, byte for byte, what
+    2.13.1 made: a preview confirmed across the update still opens."""
+    keys, who = DataKeys("x" * 40), uuid.uuid4()
+    earlier = DraftClaims(
+        2026,
+        12,
+        1_800_000_000,
+        b"d" * 16,
+        (("my:Fuel", "200.00", ("transport gas",)), ("my:Cat food", "30.00", None)),
+        ("my:Tea",),
+    )
+    token = keys.budget_draft(who, earlier)
+    sealed = base64.urlsafe_b64decode(token[4:] + "=" * (-len(token[4:]) % 4))
+    raw = keys._draft_siv.decrypt(sealed, [b"budget-draft/v2", who.bytes])
+    assert raw.endswith(
+        b'{"l":[["my:Fuel","200.00",["transport gas"]],["my:Cat food","30.00",null]],'
+        b'"r":["my:Tea"]}'
+    )
+    assert keys.open_budget_draft(who, token) == earlier
+    counted = replace(
+        earlier,
+        lines=(("my:Matcha", None, None), ("my:Fuel", "200.00", None)),
+        amount_is=(("my:Matcha", "purchases"), ("my:Fuel", "monthly_limit")),
+    )
+    assert keys.open_budget_draft(who, keys.budget_draft(who, counted)) == counted
 
 
 async def test_a_changed_plan_invalidates_the_reviewed_one(m, person, connection):

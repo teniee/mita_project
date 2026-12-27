@@ -139,7 +139,7 @@ first.
 | # | Requirement (source) | Meaning for MITA | Current state · evidence | Status | Action | P |
 |---|---|---|---|---|---|---|
 | D1 | Production HTTPS MCP URL on a public domain; "You are not using a local or testing endpoint" (S1, S2, S4) | A production MCP service on production data; staging (test data, Railway hostname) cannot be submitted | production project has only `mita-production` + `mita-production-db` (Railway, read-only, 2026-10-27) | OWNER ACTION | O-6 / O-7 after the merge (Step 7) | P0 |
-| D2 | The server origin (scheme, host, port) cannot change after publication — a new origin means a new plugin (S1, S2) | Choose the final hostname first, e.g. `mcp.mitafinance.com`; never `*.up.railway.app` | not chosen; `mita.finance` not registered (refused by the release build) | OWNER ACTION | O-5 | P0 |
+| D2 | The server origin (scheme, host, port) cannot change after publication — a new origin means a new plugin (S1, S2). **Changed by OpenAI on 2026-12-22: it can, and everybody connects again** (`../release/openai-submission.md`) | Choose the final hostname first, e.g. `mcp.mitafinance.com`; never `*.up.railway.app` | not chosen; `mita.finance` not registered (refused by the release build) | OWNER ACTION | O-5 | P0 |
 | D3 | Domain verification: exact token as plain text at `https://<MCP host or eligible parent>/.well-known/openai-apps-challenge` (S1, S4) | — | endpoint returns the token as `text/plain`, `no-store`; 404 when unset (staging, 2026-10-27) | PASS (code) | Owner sets `OPENAI_APPS_CHALLENGE_TOKEN` on production | P0 |
 | D4 | A successful, current tool scan of the production server (S4) | — | — | OWNER ACTION | After D1, in the portal | P0 |
 | D5 | Tool names unique, plain verbs, no jargon (S3) | — | 24 tools; uniqueness tested | PASS | — | — |
@@ -238,7 +238,7 @@ submission, so the percentage is not a readiness measure.
 | `_meta.ui.domain` required at submission, unique | **Confirmed** (S5) |
 | All four listing URLs, HTTPS | **Confirmed**, plus "identify the same publisher" (S1) |
 | Domain verification at `/.well-known/openai-apps-challenge` | **Confirmed**; MCP host or an eligible parent domain (S1) |
-| "The MCP URL cannot be changed after publication" | **Refined**: the origin cannot change (new plugin needed); the path can, in a new version (S2) |
+| "The MCP URL cannot be changed after publication" | **Refined**: the origin cannot change (new plugin needed); the path can, in a new version (S2). Since 2026-12-22 the origin can change too |
 | Annotation justifications required | **Contradictory**: S3 "no longer required", S4 still lists `justification_required`; texts prepared |
 | Screenshots | **Outdated**: optional, "no longer shown in the Directory"; strict format if supplied (S3, S4) |
 | Profile tool = marker + stable id | **Stricter now**: the response must match OpenAI's profile schema exactly (S7) — fixed |

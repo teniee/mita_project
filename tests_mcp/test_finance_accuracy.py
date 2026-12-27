@@ -138,6 +138,10 @@ async def test_budget_status_exact_and_ignores_stale_plan_cache(m, ledger_user):
         "percent_used": "100.0",
         "state": "within_budget",
         "source": "fixed_payment",
+        # a bill has its amount, not money to spend from (2.14.0)
+        "limit": "1200.00",
+        "available": None,
+        "adjustment": None,
     }
     assert rows["food"] == {
         "category": "food",
@@ -149,6 +153,10 @@ async def test_budget_status_exact_and_ignores_stale_plan_cache(m, ledger_user):
         "percent_used": "19.4",
         "state": "within_budget",
         "source": "fixed_payment",
+        # 310.00 - 60.00, less the 30.00 of shopping no budget holds
+        "limit": "310.00",
+        "available": "220.00",
+        "adjustment": "-30.00",
     }
     assert rows["shopping"] == {
         "category": "shopping",
@@ -160,7 +168,28 @@ async def test_budget_status_exact_and_ignores_stale_plan_cache(m, ledger_user):
         "percent_used": None,
         "state": "unplanned_spending",
         "source": None,
+        # no budget: nothing to spend from, and what it cost comes out of the
+        # other budgets
+        "limit": "0.00",
+        "available": "0.00",
+        "adjustment": "30.00",
     }
+    assert (data["used_elsewhere"], data["used_elsewhere_because"]) == (
+        "30.00",
+        [
+            {
+                "code": "no_budget",
+                "amount": "30.00",
+                "lines": [
+                    {
+                        "category": "shopping",
+                        "category_label": "Shopping",
+                        "amount": "30.00",
+                    }
+                ],
+            }
+        ],
+    )
     assert data["today"] == {
         "date": "2026-03-15",
         "planned": "10.00",
@@ -188,7 +217,9 @@ async def test_forecast_exact(m, ledger_user):
         (c["category"], c["pace_ratio"], c["days_until_exhausted"])
         for c in data["categories_at_risk"]
     ]
-    assert risk == [("shopping", "9.99", 0), ("rent", "2.07", 0)]
+    # the rent is paid in one piece on its day: that is no pace, and nothing of
+    # it is at risk (2.14.0; until then it stood here with 2.07)
+    assert risk == [("shopping", "9.99", 0)]
 
 
 async def test_spending_breakdown_exact(m, ledger_user):
@@ -245,7 +276,10 @@ async def test_list_transactions_fields_order_and_totals(m, ledger_user):
             "category",
             "category_label",
             "merchant",
+            "one_off",
+            "included_in_balance",
         }
+        assert item["one_off"] is None and item["included_in_balance"] is None
         assert item["ref"].startswith("tx_")  # opaque: no database id visible
     assert len({item["ref"] for item in data["transactions"]}) == 5
     assert data["next_cursor"] is None and data["timezone"]

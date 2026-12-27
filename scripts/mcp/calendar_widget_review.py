@@ -456,8 +456,10 @@ def view_html(widget: str) -> str:
 
 NARROW_FIT = """() => {
   const cut = [];
-  for (const node of document.querySelectorAll('.fit, .guide, .switch, .kpi dd, .kpi dt, .tile dd, .btn, .more, .today-pill, .hero-fig, .by, .cell .marks, .mini .mk, .rem .a, .bstate, .billrows .amtc, .srow .amtc, .prows .amtc, .split span')) {
-    if (node.offsetParent && node.scrollWidth > node.clientWidth + 1) cut.push(node.textContent.trim().slice(0, 24));
+  for (const node of document.querySelectorAll('.fit, .num, .guide, .switch, .kpi dd, .kpi dt, .tile dd, .btn, .fchip, .more, .today-pill, .hero-fig, .by, .cell .marks, .mini .mk, .rem .a, .bstate, .billrows .amtc, .srow .amtc, .prows .amtc, .split span')) {
+    // an inline element has no width of its own to be cut at
+    if (!node.offsetParent || getComputedStyle(node).display === 'inline') continue;
+    if (node.scrollWidth > node.clientWidth + 1) cut.push(node.textContent.trim().slice(0, 24));
   }
   const doc = document.documentElement;
   return {overflow: doc.scrollWidth - doc.clientWidth, cut: cut.slice(0, 8)};
@@ -590,6 +592,17 @@ def money_text(frame, selector: str) -> str:
     return frame.inner_text(selector).strip()
 
 
+def urgent_bills(month: dict) -> List[dict]:
+    """Bills overdue or due today: MITA's reminders that need money now."""
+    return [r for r in month["reminders"] if r["state"] in ("overdue", "due_today")]
+
+
+def unfold(frame) -> None:
+    """The date's single expenses, when they stand in a list of their own."""
+    if frame.query_selector("#date-expenses:not([open]) summary"):
+        frame.click("#date-expenses summary")
+
+
 def run(args) -> None:
     base = assert_writable_target(
         args.base_url, purpose="calendar_widget_review"
@@ -699,8 +712,8 @@ def _review(args, mcp: McpBridge, out: Path, today: date) -> None:
             )
             host.wait_for(".inline")
             host.settle(500)
-            # one figure leads: what is left to spend this month (v9), or
-            # without a saved plan what was recorded
+            # one figure leads: what is left to spend this month, or without a
+            # saved plan what was recorded
             hero = money_text(host.frame, ".hero-fig")
             leads = summary["left_to_spend"] or summary["total_spent"]
             check(
@@ -723,21 +736,32 @@ def _review(args, mcp: McpBridge, out: Path, today: date) -> None:
                 json.dumps(log["sizes"][-3:]),
             )
             host.shot(out, f"01-inline-phone-{theme}", full=True)
-            # a bill overdue or due today is never folded; of the ones coming
-            # up the card shows two and says how many more there are
-            reminders = month_data["reminders"]
-            urgent = [r for r in reminders if r["state"] in ("overdue", "due_today")]
-            coming = [r for r in reminders if r not in urgent]
+            # a bill overdue or due today stands under the figure, never folded;
+            # what comes later has a list of its own: the next two in the card
+            urgent = urgent_bills(month_data)
             shown_rows = host.frame.query_selector_all(".reminders .rem")
             check(
-                f"inline ({theme}): every urgent bill and two coming ones are shown",
-                len(shown_rows) == len(urgent) + min(2, len(coming))
+                f"inline ({theme}): every bill to pay now is under the figure",
+                len(shown_rows) == len(urgent)
                 and all(
                     (r["name"] or r["category_label"]) in row.inner_text()
-                    for r, row in zip(urgent + coming, shown_rows)
+                    for r, row in zip(urgent, shown_rows)
                 ),
-                json.dumps([r["name"] for r in reminders]),
+                json.dumps([r["name"] for r in urgent]),
             )
+            order = host.frame.evaluate(
+                "() => ['#today-suggestions', '#coming-up, #nothing-dated', '.mini']"
+                ".map(s => document.querySelector(s)).filter(Boolean)"
+                ".map(n => n.getBoundingClientRect().top)"
+            )
+            check(
+                f"inline ({theme}): suggestions, then what is coming, then the dates",
+                len(order) >= 2 and order == sorted(order),
+                str(order),
+            )
+            if host.frame.query_selector("#whole-month"):
+                host.frame.click("#whole-month")  # a narrow card opens on two weeks
+                host.settle(300)
             marked = host.frame.evaluate(
                 "() => [...document.querySelectorAll('.mini .mcell[data-date]')]"
                 ".filter(c => c.querySelector('.mbill')).map(c => c.dataset.date)"
@@ -792,8 +816,8 @@ def _review(args, mcp: McpBridge, out: Path, today: date) -> None:
         target = over[0]["date"] if over else payload["month"]["today"]
         host.frame.click(f'[data-date="{target}"]')
         host.wait_for("#day-detail h2")
-        host.frame.wait_for_selector(".detail .rows li, .detail .note", timeout=15000)
-        host.settle(800)
+        host.settle(1000)
+        unfold(host.frame)
         label = host.frame.get_attribute(f'[data-date="{target}"]', "aria-label")
         day = days[target]
         check(
@@ -817,7 +841,7 @@ def _review(args, mcp: McpBridge, out: Path, today: date) -> None:
             bool(context) and target in context[-1]["content"][0]["text"],
         )
         host.frame_shot(out, "04-fullscreen-phone-day")
-        # a bill's due date: the mandatory payments, their state and the split
+        # a bill's due date: the bill, its amount and its state
         ahead = [b for b in payload["month"]["bills"] if b["date"] >= today.isoformat()]
         bill_day = (ahead or payload["month"]["bills"] or [None])[0]
         if bill_day is not None:
@@ -827,16 +851,11 @@ def _review(args, mcp: McpBridge, out: Path, today: date) -> None:
             detail = host.frame.inner_text("#day-detail")
             name = bill_day["name"] or bill_day["category_label"]
             check(
-                "a bill's date shows the bill, its state and the plan's split",
-                # headings are upper-cased by CSS, and inner_text says so
-                "bills due on this date" in detail.lower() and name in detail
-                # today has begun like a past date: its detail shows what was
-                # spent and recorded, never "plan for the date" (on the 1st the
-                # first bill ahead is today's — 1 December 2026 on staging)
-                and (
-                    bill_day["date"] <= today.isoformat()
-                    or "plan for the date" in detail.lower()
-                ),
+                "a bill's date shows the bill and its amount",
+                "bills" in detail.lower()
+                and name in detail
+                and bill_day["amount"].split(".")[0]
+                in detail.replace(",", "").replace("\u202f", ""),
                 detail[:600] + "\n" + "\n".join(host.console),
             )
             cell_icon = host.frame.query_selector(
@@ -848,11 +867,22 @@ def _review(args, mcp: McpBridge, out: Path, today: date) -> None:
                 and bill_day["state"] in (cell_icon.get_attribute("class") or ""),
             )
             host.frame_shot(out, "04b-fullscreen-phone-bill-date")
-            if payload["month"]["reminders"]:
+            urgent = urgent_bills(payload["month"])
+            check(
+                "fullscreen lists every bill to pay now",
+                len(host.frame.query_selector_all(".full .reminders .rem"))
+                == len(urgent),
+            )
+            soon = [r for r in payload["month"]["reminders"] if r not in urgent]
+            if soon:
+                if host.frame.query_selector("#all-events"):
+                    host.frame.click("#all-events")
+                    host.settle(200)
+                coming = host.frame.inner_text("#coming-up")
                 check(
-                    "fullscreen lists every reminder",
-                    len(host.frame.query_selector_all(".full .reminders .rem"))
-                    == len(payload["month"]["reminders"]),
+                    "every bill of the next days is under Coming up",
+                    all((r["name"] or r["category_label"]) in coming for r in soon),
+                    coming[:400],
                 )
             check(
                 "fullscreen lists the month's bills with their state",
@@ -877,9 +907,9 @@ def _review(args, mcp: McpBridge, out: Path, today: date) -> None:
                 host.frame.click("#filter-more")
                 host.settle(300)
             host.frame.click(chip)
-            host.wait_for(".banner")
+            host.wait_for("#filter-banner")
             host.settle(400)
-            banner = host.frame.inner_text(".banner")
+            banner = host.frame.inner_text("#filter-banner")
             check(
                 "the filter shows the category's month",
                 groceries["spent"] in banner.replace(",", "")
@@ -925,10 +955,8 @@ def _review(args, mcp: McpBridge, out: Path, today: date) -> None:
             host.frame.click("#open-full")
             host.wait_for(".full")
             host.frame.click(f'[data-date="{target}"]')
-            host.frame.wait_for_selector(
-                ".detail .rows li, .detail .note", timeout=15000
-            )
-            host.settle(800)
+            host.wait_for("#day-detail h2")
+            host.settle(1000)
             host.shot(out, f"07-fullscreen-desktop-{theme}")
             if theme == "light":
                 host.frame_shot(out, "08-fullscreen-desktop-whole")
@@ -1073,9 +1101,8 @@ def _review(args, mcp: McpBridge, out: Path, today: date) -> None:
                     host.frame.click("#open-full")
                     host.wait_for(".full")
                     host.frame.click(f'[data-date="{target}"]')
-                    host.frame.wait_for_selector(
-                        ".detail .rows li, .detail .note", timeout=15000
-                    )
+                    host.wait_for("#day-detail h2")
+                    host.settle(600)
                 host.settle(400)
                 host.frame.add_script_tag(content=axe_source)
                 result = host.frame.evaluate(

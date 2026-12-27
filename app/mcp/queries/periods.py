@@ -15,6 +15,7 @@ from app.db.models import McpUserProfile, User
 from app.mcp.countries import country_code
 from app.mcp.errors import AuthError, ValidationError
 from app.services.core.engine.expense_tracker import local_day_of, local_day_utc_window
+from app.services.core.engine.income_fit import income_on_file
 
 MAX_RANGE_DAYS = 366
 EARLIEST_SUPPORTED_YEAR = 2000
@@ -31,6 +32,7 @@ class UserContext:
     name: Optional[str]
     email: str
     has_onboarded: bool
+    # what the user stated, 0 included ("no income now"); None = never stated
     stated_monthly_income: Optional[Decimal]
     token_version: int
     # Setup state (app/mcp/queries/setup.py); defaults describe "nothing known".
@@ -38,6 +40,7 @@ class UserContext:
     household_size: Optional[int] = None
     region: Optional[str] = None
     income_confirmed: bool = False
+    next_income_date: Optional[date] = None
     currency_confirmed: bool = False
     timezone_confirmed: bool = False
     savings_confirmed: bool = False
@@ -73,14 +76,9 @@ def load_user_context(
         raise AuthError("This MITA account is no longer available. Reconnect MITA.")
     tz = user.timezone or "UTC"
     instant = now or datetime.now(timezone.utc)
-    income = user.monthly_income
-    stated_income = (
-        Decimal(str(income))
-        if income is not None and Decimal(str(income)) > 0
-        else None
-    )
     savings = user.savings_goal
     profile = db.get(McpUserProfile, user_id)
+    income_confirmed = bool(profile and profile.income_confirmed_at)
     return UserContext(
         user_id=user.id,
         timezone=tz,
@@ -89,12 +87,15 @@ def load_user_context(
         name=(user.name or "").strip() or None,
         email=user.email,
         has_onboarded=bool(user.has_onboarded),
-        stated_monthly_income=stated_income,
+        stated_monthly_income=income_on_file(
+            user.monthly_income, bool(user.has_onboarded) or income_confirmed
+        ),
         token_version=int(user.token_version or 1),
         monthly_savings_target=(Decimal(str(savings)) if savings is not None else None),
         household_size=profile.household_size if profile else None,
         region=(user.region or user.country or None),
-        income_confirmed=bool(profile and profile.income_confirmed_at),
+        income_confirmed=income_confirmed,
+        next_income_date=profile.next_income_date if profile else None,
         currency_confirmed=bool(profile and profile.currency_confirmed_at),
         timezone_confirmed=bool(profile and profile.timezone_confirmed_at),
         savings_confirmed=bool(profile and profile.savings_confirmed_at),

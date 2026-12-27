@@ -62,6 +62,9 @@ from app.mcp.config import McpSettings  # noqa: E402
 from app.mcp.db import make_read_only  # noqa: E402
 from app.mcp.observability import configure_logging  # noqa: E402
 from app.mcp.server import McpService, build_service  # noqa: E402
+from scripts.dev.project_tests_only import reminder  # noqa: E402
+
+pytest_report_header = reminder
 
 # The same logging tree production gets (``python -m app.mcp``).
 configure_logging("INFO")
@@ -91,6 +94,8 @@ def make_settings(**overrides: Any) -> McpSettings:
         analytics_secret="a" * 48,
         apps_challenge_token="challenge-token-123",
         support_url="https://support.example.test",
+        terms_url="https://www.example.test/terms",
+        privacy_url="https://www.example.test/privacy",
         tool_calls_per_minute=1000,
         login_attempts_per_minute=1000,
         metrics_token="metrics-secret",

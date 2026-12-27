@@ -309,6 +309,7 @@ def rebuild_month_plan(
         db,
         user_id,
         (line for line, amount in _base_by_line(rows).items() if amount != 0),
+        month_day,
     )
     results = RebuildResults()
     due_amounts = obligation_amounts(

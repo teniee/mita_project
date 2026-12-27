@@ -1,0 +1,104 @@
+name: Production rehearsal (PostgreSQL 17)
+
+# The release, a migration that fails, the way back and a repair, with
+# fictional people, on the PostgreSQL version production runs
+# (docs/release/recovery.md). It uses no secret and knows no address of
+# production, so it cannot reach it.
+on:
+  push:
+    branches: ['feat/**', 'claude/**']
+    paths:
+      - 'alembic/**'
+      - 'requirements.txt'
+      - 'scripts/release/**'
+      - 'start.sh'
+      - '.github/workflows/production-rehearsal.yml'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  # The backend production runs (3aa52b7 and 27ed25d differ in mobile files only)
+  LIVE: 27ed25d4
+  # The head of claude/recovery-schema-0047
+  RECOVERY: a565eb77
+
+jobs:
+  rehearsal:
+    name: Release, failure, recovery, repair
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_PASSWORD: rehearsal
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 12
+      redis:
+        image: redis:7
+        ports:
+          - 6379:6379
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: The code production runs, and the recovery build
+        run: |
+          git worktree add --detach /tmp/live "$LIVE"
+          git worktree add --detach /tmp/recovery "$RECOVERY"
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: 'pip'
+          cache-dependency-path: |
+            requirements.txt
+            requirements-mcp.lock
+
+      - name: Install each build's own packages
+        run: |
+          install() { python -m venv "/tmp/$1" && "/tmp/$1/bin/pip" install -q -r "$2"; }
+          install live-env /tmp/live/requirements.txt &
+          install recovery-env /tmp/recovery/requirements.txt &
+          install release-env requirements.txt &
+          install chatgpt-env requirements-mcp.lock &
+          wait
+          for name in live recovery release chatgpt; do
+            "/tmp/$name-env/bin/python" -c "import sqlalchemy" || exit 1
+          done
+
+      - name: Rehearse
+        env:
+          PGHOST: localhost
+          PGUSER: postgres
+          PGPASSWORD: rehearsal
+          REDIS_URL: redis://localhost:6379/9
+        run: |
+          /tmp/chatgpt-env/bin/python scripts/release/rehearse_production.py \
+            --live /tmp/live --live-bin /tmp/live-env/bin \
+            --recovery /tmp/recovery --recovery-bin /tmp/recovery-env/bin \
+            --release-bin /tmp/release-env/bin \
+            --pg "docker exec -i ${{ job.services.postgres.id }}" \
+            --report /tmp/rehearsal.md
+
+      - name: Report
+        if: always()
+        run: cat /tmp/rehearsal.md >> "$GITHUB_STEP_SUMMARY" || true
+
+      - name: Logs of the builds on failure
+        if: failure()
+        run: tail -n 60 /tmp/mita-rehearsal-*/*.log || true

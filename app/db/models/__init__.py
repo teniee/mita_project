@@ -31,6 +31,7 @@ from .mcp_app import (
     McpWindowDecision,
     ProductFeedback,
 )
+from .mcp_money import Checkpoint, MoneyRequest, MonthRule, Receipt
 from .mcp_oauth import McpOAuthAuthorizationCode, McpOAuthClient, McpOAuthRefreshToken
 from .mood import Mood
 from .notification import (
@@ -55,6 +56,10 @@ from .waitlist import WaitlistEntry
 
 __all__ = [
     "Base",
+    "Checkpoint",
+    "MonthRule",
+    "MoneyRequest",
+    "Receipt",
     "McpOAuthClient",
     "McpBudgetLine",
     "McpIdempotencyKey",

@@ -416,6 +416,81 @@ async def test_money_left_in_an_ended_period_is_asked_about(mcp, seed):
     assert "Fuel" in now["question"]
 
 
+async def test_the_last_period_has_one_amount_everywhere(mcp, seed):
+    """A plan of the 1st, read on Dec 22: Dec 22-31 is the month's last period.
+    Until 2.13.2 Fuel had 50.00 in it "through Dec 31" and 158.00 left through
+    Dec 31. Now one amount in every answer, and what earlier weeks left is
+    asked about once: MITA does not know whether it was spent."""
+    user, m, token = await planned_user(mcp, seed, day=1)
+    await call(
+        mcp.at(dec(2)),
+        token,
+        "add_transaction",
+        {
+            "amount": "42.00",
+            "category": "gas",
+            "merchant": "Shell",
+            "idempotency_key": key(),
+        },
+    )
+    m = mcp.at(dec(22))
+    token = m.token(user)
+    month = await call(m, token, "get_calendar_month")
+    [category] = [c for c in month["categories"] if c["category"] == "my:Fuel"]
+    assert category["available"] == "158.00"
+    fuel = of(month["windows"], "my:Fuel")
+    assert [w["remaining"] for w in fuel] == ["0.00", "0.00", "0.00", "158.00"]
+    line = line_of(month["windows"], "my:Fuel")
+    assert (line["held"], line["from_ended_periods"]) == ("0.00", "108.00")
+    assert line["question"] == ""  # nothing is left to split
+    [row] = [h for h in month["highlights"] if h["category"] == "my:Fuel"]
+    assert (row["amount"], row["when"]) == ("158.00", "left")
+    now = await call(m, token, "get_spending_now")
+    [item] = [i for i in now["items"] if i["line"] == "my:Fuel"]
+    assert (item["amount"], item["line_left_this_month"]) == ("158.00", "158.00")
+    # what the answer adds up is all there is: nothing left aside
+    assert now["held_from_ended_periods"] == "0.00"
+    parts = D(now["available_now"]) + sum(D(x["remaining"]) for x in now["no_dates"])
+    assert parts == D(now["left_to_spend_this_month"])
+    assert "of what is left was not spent in the periods that ended" in now["question"]
+    said = " ".join(now["say"])
+    assert "Fuel €158.00" in said and "€50.00" not in said, said
+    asks = "ask whether any of it was spent without recording it"
+    assert said.count(asks) == 1, said
+    assert month["today_summary"] == now["say"]
+
+
+async def test_a_day_between_the_users_own_periods(mcp, seed):
+    """The user's own dates, Dec 1-9 and Dec 21-31: on the 15th no period is
+    open. The budget is said with its next one, never as money for today."""
+    user, m, token = await planned_user(mcp, seed, day=1)
+    await call(
+        m,
+        token,
+        "set_spending_windows",
+        {
+            "line": "Fuel",
+            "decision": "change",
+            "windows": [
+                {"start": "2026-12-01", "end": "2026-12-09", "amount": "50.00"},
+                {"start": "2026-12-21", "end": "2026-12-31", "amount": "150.00"},
+            ],
+        },
+    )
+    m = mcp.at(dec(15))
+    token = m.token(user)
+    month = await call(m, token, "get_calendar_month")
+    [row] = [h for h in month["highlights"] if h["category"] == "my:Fuel"]
+    assert (row["amount"], row["when"], row["date"], row["until"]) == (
+        "150.00",
+        "from Dec 21",
+        "2026-12-21",
+        "2026-12-31",
+    )
+    line = line_of(month["windows"], "my:Fuel")
+    assert (line["held"], line["from_ended_periods"]) == ("50.00", "0.00")
+
+
 async def test_without_a_plan_nothing_is_left_only_spent(mcp, seed):
     user = await seed.user(tz=SOFIA, currency="EUR", income="2500.00", onboarded=True)
     await seed.txn(user, "12.50", "groceries", dec(1), currency="EUR")

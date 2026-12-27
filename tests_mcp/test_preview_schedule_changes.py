@@ -362,8 +362,9 @@ async def test_past_proposed_dates_are_never_taken_for_purchases(
 
 async def test_a_schedule_the_month_already_had_is_not_asked_about_again(mcp, seed):
     """Saturdays since December 1, nothing recorded: on the 22nd an unchanged
-    save asks nothing new and what is left goes to the Saturday ahead, as
-    before (a plan followed from the 1st: not recorded is not spent)."""
+    save asks nothing new. Not recorded is not spent, so the $50.00 are all
+    there; the Saturday ahead is still one of four and costs what it was
+    planned at (2.13.2 put the whole month on it), the rest has no date."""
     user = await person(mcp, seed)
     m = mcp.at(datetime(2026, 12, 1, 18, 0, tzinfo=timezone.utc))
     token = m.token(user)
@@ -391,9 +392,10 @@ async def test_a_schedule_the_month_already_had_is_not_asked_about_again(mcp, se
         for i in d["items"]
         if i["category"] == "my:Fuel"
     ]
-    assert ahead == [("2026-12-26", "50.00")]
+    assert ahead == [("2026-12-26", "12.50")]
     line = next(x for x in month["suggestions"]["lines"] if x["category"] == "my:Fuel")
-    assert line["held"] == "0.00"
+    assert (line["remaining"], line["held"]) == ("50.00", "37.50")
+    assert (line["held_reason"], line["held_not_used"]) == ("not_used", "37.50")
 
 
 async def test_recorded_spending_before_the_schedule_is_counted_not_asked(mcp, seed):

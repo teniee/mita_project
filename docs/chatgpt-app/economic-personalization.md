@@ -1,5 +1,11 @@
 # Economic personalization — audit and the restored model (2.11.0)
 
+> **Update 2026-12-25 (2.14.0, `release-2.14/` §7).** The amounts MITA suggests
+> in a preview, their sources and the income position are unchanged. What
+> changed is what happens to a dated purchase afterwards (§5.4, "One figure per
+> purchase"): it is never suggested above what it was planned at. §10 and §11
+> describe components v6 and v7; the calendar of today is `financial-calendar.md`.
+
 Owner brief "Restore the real economic personalization system" (2026-12-01),
 branch `feat/chatgpt-auth-ui`, PR #288. No new release version: this is part
 of 2.11.0. Sections 1–4 are the audit written **before any code**; sections
@@ -331,12 +337,15 @@ groceries 122.79 / 144.41 / 164.09 / 168.24 / 181.97, clothing 3.53 →
   weekday's spread over its dates; else `none`.
 * **Suggestions**: what is left of the line (planned − spent, never below 0)
   split exactly over the occasions still ahead (today's only when nothing was
-  spent on the line today). No occasion ahead → held (`no_occasion_left`); no
+  spent on the line today); for the purchases of a planned line, never more
+  than each was planned at, less what was paid of it — the rest is held
+  (`not_used`, since 2.14.0). No occasion ahead → held (`no_occasion_left`); no
   cadence → held (`no_cadence`, with a question; `reserve` for reserves).
   Across lines never more than `left_to_spend` (the forecast's: remaining −
   savings − bills held): each line keeps its share of it to the cent,
-  `withheld` says what was left out. Per line, to the cent: suggested + held
-  + withheld = remaining.
+  `withheld` says what was left out (money on no date gives way before a
+  purchase does). Per line, to the cent: suggested + held + withheld =
+  remaining, and suggested + held = the budget's `available`.
 * Never stored, never an expense, a confirmed purchase or a date's amount;
   re-derived on every read, so a recorded expense re-paces the rest at once.
 * **Choices the scheduler makes, stated:** occasions a month = purchase days ÷
@@ -348,9 +357,10 @@ groceries 122.79 / 144.41 / 164.09 / 168.24 / 181.97, clothing 3.53 →
 * **No double counting, one figure per purchase.** For a planned line the
   suggestions fall on its confirmed purchase dates and follow the plan as it
   is stored now — the line settles itself (R2: an overspend on one purchase
-  comes out of the next), so what is left is split in proportion to the
-  stored amounts on the dates ahead (equal to them when they hold exactly
-  what is left; money left on a past date spreads over the dates ahead).
+  comes out of the next): 70 on the first of four Saturdays of 50 leaves
+  30, 50 and 50. What a past date did not use stays the budget's, on no date
+  (`held_not_used`). Until 2.13.2 it was spread over the dates ahead, and a
+  coffee planned at 1.50 was suggested at 2.14 after a few days without one.
   The rendered calendar caught the first version: 30.00 in a date's cell
   beside an even 43.34 suggestion for the same purchase. `purchases` keeps
   the reviewed amount (50.00), which the date's detail names ("€50.00

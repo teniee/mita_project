@@ -76,10 +76,17 @@ async def test_new_account_has_no_invented_figures(mcp, seed):
         _no_placeholders((await m.call(token, tool)).content[0].text)
 
 
-async def test_zero_income_is_reported_as_unknown(mcp, seed):
-    user = await seed.user(income="0")
-    data = structured(await mcp.at(NOW).call(mcp.token(user), "get_financial_summary"))
-    assert data["stated_monthly_income"] is None
+async def test_an_income_nobody_stated_is_unknown_and_a_stated_zero_is_zero(mcp, seed):
+    """``users.monthly_income`` starts at 0: that is no statement. An account
+    that went through the app's onboarding gave an income there, so a 0 on it
+    was set later and means none (owner brief 2026-12-23, zero income)."""
+    fresh = await seed.user(income="0", onboarded=False)
+    stated = await seed.user(income="0")
+    m = mcp.at(NOW)
+    for user, expected in ((fresh, None), (stated, "0.00")):
+        data = structured(await m.call(m.token(user), "get_financial_summary"))
+        assert data["stated_monthly_income"] == expected
+        assert data["income_shortfall"] is None  # no saved budget, nothing asked
 
 
 async def test_onboarded_user_without_this_months_plan(mcp, seed):

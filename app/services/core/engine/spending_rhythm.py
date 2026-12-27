@@ -22,7 +22,12 @@ did). An income class changes amounts, never dates.
 
 From the cadence, the line's **opportunities** from today: what is left of
 the line (planned − spent, never below 0) split exactly to the cent over the
-occasions still ahead. They are suggestions — never stored, never an expense,
+occasions still ahead. A purchase of the plan never gets more than it was
+planned at: what the dates that passed did not use stays the line's money with
+no date (``LineSuggestions.not_used``) — a coffee planned at 1.50 was suggested
+at 2.14 once a few days had passed without one (found 2026-12-25), and nobody
+pays more for the next one because of those. They are suggestions — never
+stored, never an expense,
 never a confirmed purchase — and they are re-derived on every read, so an
 expense recorded today changes the ones after it at once. A line with no
 occasion ahead, or a ``reserve`` line without evidence, holds its money with
@@ -39,9 +44,11 @@ import calendar
 from collections import Counter, defaultdict
 from dataclasses import dataclass, replace
 from datetime import date
-from decimal import ROUND_FLOOR, ROUND_HALF_UP, Decimal
+from decimal import ROUND_HALF_UP, Decimal
 from typing import Dict, Iterable, List, Mapping, Optional, Sequence, Tuple
 
+from app.services.core.engine.available_money import allocate_cents as _allocate_cents
+from app.services.core.engine.available_money import share_out
 from app.services.core.engine.calendar_engine import split_amount_exactly
 
 ZERO = Decimal("0.00")
@@ -88,6 +95,9 @@ HELD_RESERVE = "reserve"  # irregular spending, held for when it is needed
 HELD_NO_CADENCE = "no_cadence"  # MITA does not know how often: it asks
 HELD_NO_OCCASION_LEFT = "no_occasion_left"  # the line's days this month passed
 HELD_OVER_SAFE = "over_safe_to_spend"  # bills and savings need it first
+# its purchase dates that passed used less than they were planned at, or
+# nothing: the line's money, for any day, never moved onto the next ones
+HELD_NOT_USED = "not_used"
 # a plan begun mid-month: purchase dates before it with nothing recorded
 # before it — made or skipped, MITA does not know: held, asked once
 HELD_BEFORE_START = "before_plan_start"
@@ -261,6 +271,8 @@ class LineSuggestions:
     # what is left of the line with no date, and why
     held: Decimal = ZERO
     held_reason: Optional[str] = None
+    # of ``held``: what the line's purchase dates that passed did not use
+    not_used: Decimal = ZERO
     # what the cap left out because bills and savings need it first
     withheld: Decimal = ZERO
 
@@ -330,6 +342,10 @@ class LineInput:
     # overspend on one purchase comes out of the next): the suggestions
     # follow it, so a date never shows two figures for one purchase
     purchase_amounts: Tuple[Tuple[date, Decimal], ...] = ()
+    # what each of those purchases still asks for: what it was planned at
+    # less what was already paid of it. A date never gets more than that
+    # (not given: what the plan holds on it now)
+    purchase_asks: Tuple[Tuple[date, Decimal], ...] = ()
     # the day this month's plan began when after the 1st (first saved in
     # ChatGPT, ``queries/calendar.plan_start``), and what was recorded on the
     # line before it
@@ -369,6 +385,26 @@ def _ahead(dates: Iterable[date], today: date, spent_today: bool) -> List[date]:
     """The occasions still ahead: after today, and today's own when nothing
     was spent on the line today (as the calendar's next purchase)."""
     return sorted(d for d in dates if d > today or (d == today and not spent_today))
+
+
+def _planned_shares(
+    rest: Decimal, held_on: Sequence[Decimal], asked: Sequence[Decimal]
+) -> Tuple[List[Decimal], Decimal]:
+    """A planned line's money over its purchases ahead, and what is over.
+
+    Each purchase has what the plan holds for it now (``held_on``). When the
+    line has more, the money first brings a purchase MITA had taken from back
+    to what it asks for (``asked``), the nearest first, and never raises one
+    above it: the rest is the line's money with no date."""
+    shares = [max(ZERO, min(h, a)) for h, a in zip(held_on, asked)]
+    over = rest - sum(shares, ZERO)
+    if over < ZERO:
+        return _allocate_cents(rest, shares), ZERO
+    for i, most in enumerate(asked):
+        more = max(ZERO, min(over, most - shares[i]))
+        shares[i] += more
+        over -= more
+    return shares, over
 
 
 def line_suggestions(
@@ -417,52 +453,49 @@ def line_suggestions(
             reason = HELD_RESERVE if item.rhythm == RESERVE else HELD_NO_CADENCE
         return replace(base, held=remaining, held_reason=reason)
     if not ahead:
-        return replace(base, held=remaining, held_reason=HELD_NO_OCCASION_LEFT)
-    weights = None
-    if item.purchase_dates and item.purchase_amounts:
-        held_on = dict(item.purchase_amounts)
-        weights = [held_on.get(d, ZERO) for d in ahead]
+        return replace(
+            base,
+            held=remaining,
+            held_reason=HELD_NO_OCCASION_LEFT,
+            not_used=remaining if item.purchase_dates else ZERO,
+        )
     before = (
         min(remaining, _before_start(item))
         if item.purchase_dates and today >= first
         else ZERO
     )
-    if before > ZERO:
-        rest = remaining - before
-        return replace(
-            base,
-            opportunities=(
-                _opportunities(item.line, ahead, rest, cadence.source, weights)
-                if rest > ZERO
-                else ()
-            ),
-            held=before,
-            held_reason=HELD_BEFORE_START,
+    rest = remaining - before
+    if not (item.purchase_dates and item.purchase_amounts):
+        shares, over = split_amount_exactly(rest, len(ahead)), ZERO
+    else:
+        held_on = dict(item.purchase_amounts)
+        asks = dict(item.purchase_asks) or held_on
+        shares, over = _planned_shares(
+            rest,
+            [held_on.get(d, ZERO) for d in ahead],
+            [asks.get(d, ZERO) for d in ahead],
         )
+    dated = _dated(item.line, ahead, shares, cadence.source)
+    if before > ZERO:
+        reason = HELD_BEFORE_START
+    elif over > ZERO:
+        # every purchase ahead was paid early: none is left to make
+        reason = HELD_NOT_USED if dated else HELD_NO_OCCASION_LEFT
+    else:
+        reason = None
     return replace(
         base,
-        opportunities=_opportunities(
-            item.line, ahead, remaining, cadence.source, weights
-        ),
+        opportunities=dated,
+        held=before + over,
+        held_reason=reason,
+        not_used=over,
     )
 
 
-def _opportunities(
-    line: str,
-    days: Sequence[date],
-    amount: Decimal,
-    source: str,
-    weights: Optional[Sequence[Decimal]] = None,
+def _dated(
+    line: str, days: Sequence[date], shares: Sequence[Decimal], source: str
 ) -> Tuple[Opportunity, ...]:
-    """``amount`` split exactly over ``days`` — in proportion to ``weights``
-    (a planned line's stored amounts on those dates: equal to them when they
-    hold exactly what is left) when they hold anything, else evenly. Never a
-    zero-cent suggestion: when there are fewer cents than days, only the
-    first days get one."""
-    if weights is not None and sum(weights, ZERO) > ZERO:
-        shares = _allocate_cents(amount, list(weights))
-    else:
-        shares = split_amount_exactly(amount, len(days))
+    """Each day with its share; never a zero-cent suggestion."""
     return tuple(
         Opportunity(day, line, share.quantize(CENT), source)
         for day, share in zip(days, shares)
@@ -470,29 +503,14 @@ def _opportunities(
     )
 
 
-def _allocate_cents(total: Decimal, weights: Sequence[Decimal]) -> List[Decimal]:
-    """``total`` shared in proportion to ``weights`` to the cent (largest
-    remainder, ties to the earlier weight); the parts add up to ``total``."""
-    cents = int((total * 100).quantize(Decimal("1"), ROUND_HALF_UP))
-    whole = sum(weights, ZERO)
-    if whole <= ZERO:
-        return [ZERO for _ in weights]
-    exact = [Decimal(cents) * w / whole for w in weights]
-    floors = [int(e.to_integral_value(ROUND_FLOOR)) for e in exact]
-    rest = cents - sum(floors)
-    order = sorted(range(len(weights)), key=lambda i: (-(exact[i] - floors[i]), i))
-    for i in order[:rest]:
-        floors[i] += 1
-    return [Decimal(c) / 100 for c in floors]
-
-
 def cap(lines: Sequence[LineSuggestions], limit: Optional[Decimal]) -> MonthSuggestions:
     """Never present more than is safe to spend. A line's money is either
     suggested on dates or held with no date; when the lines' money adds up to
     more than ``limit`` (unpaid bills and savings held, spending beyond a
     line, money no line holds), each line keeps its share of the limit in
-    proportion to its money — to the cent — re-split over the same occasions
-    or held; what is left out is ``withheld`` (independent review 2026-12-02:
+    proportion to its money — to the cent, ``available_money.share_out``, the
+    one amount every surface shows — re-split over the same occasions or
+    held; what is left out is ``withheld`` (independent review 2026-12-02:
     capping the suggestions alone let held money go past the limit).
 
     A capped line keeps the weight of each of its occasions: its dated money
@@ -500,42 +518,59 @@ def cap(lines: Sequence[LineSuggestions], limit: Optional[Decimal]) -> MonthSugg
     only ever lowers a date, never raises one (independent review 2026-12-21:
     an even re-split turned Fuel's $10 on Dec 12 — $40 over on Dec 5 taken
     out of it — into $30 once a $20 bill arrived, and $36.67 for a $0.01
-    bill)."""
+    bill). Money the line's dates that passed did not use gives way before
+    a purchase does."""
     lines = list(lines)
     money = [
         sum((o.amount for o in line.opportunities), ZERO) + line.held for line in lines
     ]
-    if limit is None or sum(money, ZERO) <= max(ZERO, limit):
+    kept = share_out(money, limit)
+    if kept == money:
         return MonthSuggestions(tuple(lines), limit, False)
-    kept = _allocate_cents(max(ZERO, limit), money)
     out: List[LineSuggestions] = []
     for line, before, after in zip(lines, money, kept):
         if before == after:
             out.append(line)
             continue
         if line.opportunities:
-            days = [o.day for o in line.opportunities]
-            source = line.opportunities[0].source
-            # money held before the plan began keeps its share and its reason
-            dated, held = (
-                _allocate_cents(after, [before - line.held, line.held])
-                if line.held > ZERO
+            weights = [o.amount for o in line.opportunities]
+            # money held for dates before the plan began keeps its share
+            early = line.held - line.not_used
+            rest, early = (
+                _allocate_cents(after, [before - early, early])
+                if early > ZERO
                 else (after, ZERO)
             )
-            weights = [o.amount for o in line.opportunities]
+            dated = min(rest, sum(weights, ZERO))
+            over = rest - dated
+            if early > ZERO:
+                reason = line.held_reason
+            else:
+                reason = HELD_NOT_USED if over > ZERO else HELD_OVER_SAFE
             out.append(
                 replace(
                     line,
-                    opportunities=_opportunities(
-                        line.line, days, dated, source, weights
+                    opportunities=_dated(
+                        line.line,
+                        [o.day for o in line.opportunities],
+                        _allocate_cents(dated, weights),
+                        line.opportunities[0].source,
                     ),
-                    held=held,
+                    held=early + over,
+                    not_used=over,
                     withheld=before - after,
-                    held_reason=line.held_reason if held > ZERO else HELD_OVER_SAFE,
+                    held_reason=reason,
                 )
             )
         else:
-            out.append(replace(line, held=after, withheld=before - after))
+            out.append(
+                replace(
+                    line,
+                    held=after,
+                    not_used=min(line.not_used, after),
+                    withheld=before - after,
+                )
+            )
     return MonthSuggestions(tuple(out), limit, True)
 
 

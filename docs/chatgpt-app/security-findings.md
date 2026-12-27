@@ -21,8 +21,8 @@ anything in history must be treated as disclosed.
 | S-1 | Supabase **secret key** (`sb_secret_…`) for project `atdcxppfflmiwjwjuqyl` | `.mcp.json` @ `f83ad16` (2025-12-16), still in `3f0bb68`; untracked in `95193a3` (DEF-003) | `825ad855969b` | The untracked local `.mcp.json` today holds a value with the **same fingerprint** → not rotated as of this audit | Rotate in Supabase (OWNER_ACTIONS O-1) |
 | S-2 | Upstash Redis password (`integral-jaybird-23463.upstash.io`) | same file/commits | `9b824f818673` | Same fingerprint in the local `.mcp.json` today → not rotated | Rotate in Upstash; update every Railway variable that embeds it (O-2) |
 | S-3 | OpenAI project key (`sk-proj…`, 164 chars) | `agent_finance_advisor.py` @ `2f2c1f11` (2025-06-11) | `86d0921d9661` | Not checked (validating it would mean using it) | Revoke in OpenAI dashboard if it still exists (O-3) |
-| S-4 | `.env.production` committed with `JWT_SECRET` (`7d2122790a81`), `JWT_PREVIOUS_SECRET` (`4533279340f8`), `SECRET_KEY` (`9663211c9f9f`), `REDIS_PASSWORD` (`bca91625a628`), `REDIS_URL` (`cb2190673a19`), `DATABASE_URL` (`1b5a12cfe5c9`; its password = `POSTGRES_PASSWORD`, `4a844b1f918f`), `OPENAI_API_KEY` (`4c84d7d9e712`, placeholder-shaped) | `0881bf7e` (2025-09-06), also `.env.production.test` | as listed | Not checked by Claude — reading production variables is owner-only | Owner runs `scripts/mcp/check_leaked_secrets.py` (O-4); rotate any match. A matching `JWT_SECRET` means anyone can mint MITA access tokens for any user. |
-| S-5 | Production database `mita-production-db` (Railway Postgres 17) has a public TCP proxy `shinkansen.proxy.rlwy.net:12880` → 5432 | Railway config, seen 2026-10-11; not documented in the repo | — | Live | Remove unless needed (O-4b). The API's `DATABASE_URL` is recorded as the private host `mita-production-db.railway.internal` (docs/owner-dependencies-checklist.md); confirm before removing |
+| S-4 | `.env.production` committed with `JWT_SECRET` (`7d2122790a81`), `JWT_PREVIOUS_SECRET` (`4533279340f8`), `SECRET_KEY` (`9663211c9f9f`), `REDIS_PASSWORD` (`bca91625a628`), `REDIS_URL` (`cb2190673a19`), `DATABASE_URL` (`1b5a12cfe5c9`; its password = `POSTGRES_PASSWORD`, `4a844b1f918f`), `OPENAI_API_KEY` (`4c84d7d9e712`, placeholder-shaped) | `0881bf7e` (2025-09-06), also `.env.production.test` | as listed | Not checked by Claude — reading production variables is owner-only | Owner runs `scripts/mcp/check_leaked_secrets.py` (O-4); rotate any match. A matching `SECRET_KEY` or `JWT_PREVIOUS_SECRET` means anyone can make MITA access tokens for any user (corrected 2026-12-22: the API signs with `SECRET_KEY`, also accepts `JWT_PREVIOUS_SECRET`, and refuses a token signed with `JWT_SECRET`). |
+| S-5 | **Closed: removed, verified by reading on 2026-11-17.** Production database `mita-production-db` (Railway Postgres 17) had a public TCP proxy `shinkansen.proxy.rlwy.net:12880` → 5432 | Railway config, seen 2026-10-11; not documented in the repo | — | Live | Remove unless needed (O-4b). The API's `DATABASE_URL` is recorded as the private host `mita-production-db.railway.internal` (docs/owner-dependencies-checklist.md); confirm before removing |
 
 Full historical inventory (2026-10-11): every secret-like value in every
 revision of `.env.production` / `.env.production.test` (`bf69fae`,
@@ -34,6 +34,25 @@ in `scripts/mcp/check_leaked_secrets.py`, which compares live variables by
 whole value, URL password and bearer token and prints names only
 (`tests_mcp/test_leaked_secret_check.py` keeps this table and the script in
 step).
+
+**Completed on 2026-12-22.** The list of October was read from four files. This
+time every version of every file in the history was read (8,551 of them), next
+to a new run of `gitleaks` (1,520 commits; nothing new since October but false
+alarms). Ten values that look real had been missed, so a "0 matches" of the
+script before this date proves nothing. It knows 43 now:
+
+| # | What | Fingerprint |
+|---|---|---|
+| S-6 | A signing secret | `e13b9a1df25a` |
+| S-7 | A database password | `9ffb98231f25` |
+| S-8 | A Redis password (Upstash) | `9607e86cfd7f` |
+| S-9 | Two signing secrets | `451e1932ccc3`, `4508fc318e0f` |
+| S-10 | A Grafana password | `5d0865030885` |
+| – | Four values of settings files for development and staging, 2025 | `955c532c9a19`, `fac151a05a07`, `eeb66308fe6c`, `64cfc06f3701` |
+
+None of them stands in the current files of `main`, the release branches or
+`website`. Where each one stood is in the owner's own inventory, not here. What
+to do: `../release/credential-rotation-checklist.md`.
 
 Notes:
 

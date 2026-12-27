@@ -27,7 +27,7 @@ PostgreSQL; account deletion endpoint exists.
 
 | Item | Issue | Action |
 |---|---|---|
-| §2.1 "You must be at least 18" | OpenAI: plugins must be suitable for users 13–17; "Age 18+ experiences require verification systems." MITA has no age verification. | Decide: allow 13+ (with any jurisdictional limits) or implement age verification — *owner/legal* (blocker) |
+| §2.1 "You must be at least 18" | OpenAI: plugins must be suitable for users 13–17; "Age 18+ experiences require verification systems." MITA has no age verification. | **Decided on 2026-12-24: 13+**, `../release/age-13-plus.md`; counsel's review is open |
 | Contact addresses on `mita.finance` | not deliverable | replace — *owner* |
 | §8.1 / §8.3 Plaid, Yodlee, "Bank Account Connections"; Supabase and Cloudflare as hosting (added 2026-10-11) | no bank integration in the code; production database is Railway Postgres | delete / correct — *owner/legal* |
 

@@ -147,6 +147,32 @@ def line_of(month: dict, key_: str) -> dict:
     return found
 
 
+def is_split(month: dict, line: str) -> bool:
+    """More than one period: a single one to the month's end is no split of a
+    budget, it is what is left of it (2.14.0)."""
+    return len([w for w in month["windows"]["items"] if w["line"] == line]) > 1
+
+
+def assert_said(month: dict, said: List[str]) -> None:
+    """Every period open today is said, from the same figures: a real split by
+    its own sentence, and the budgets with one amount for all the rest of the
+    month together, once."""
+    rest = [w for w in open_windows(month) if not is_split(month, w["line"])]
+    for w in open_windows(month):
+        if w not in rest:
+            sentence = expected_period_sentence(w, line_of(month, w["line"]))
+            assert said.count(sentence) == 1, (w, said)
+    if rest:
+        [together] = [s for s in said if s.startswith("Left through Dec 31: ")]
+        for w in rest:
+            assert f"{w['line_label']} {usd(w['remaining'])}" in together, (w, said)
+        total = sum((D(w["remaining"]) for w in rest), D("0"))
+        assert len(rest) == 1 or together.endswith(f" — {usd(str(total))} in all.")
+        # and never as a period somebody would have to accept
+        for w in rest:
+            assert line_of(month, w["line"])["question"] == ""
+
+
 # --- the reproduction: Dec 1, Fuel $200, an open proposed $50 period ---------
 
 
@@ -168,9 +194,7 @@ async def test_an_open_period_is_what_mita_suggests_today(mcp, seed):
     assert not re.search(r"No date yet for[^.]*Fuel", text), text
     # the server cannot know the host drew it
     assert "on screen" not in text and "on screen" not in view["shown"], text
-    # every period open today is said, from the same figures
-    for w in open_windows(month):
-        assert expected_period_sentence(w, line_of(month, w["line"])) in text, (w, text)
+    assert_said(month, month["today_summary"])
 
     now = await call(m, token, "get_spending_now")
     assert good in now["say"], now["say"]
@@ -422,8 +446,7 @@ async def test_the_owners_empty_looking_month_opened_mid_month(mcp, seed, connec
     text, _view = await text_and_data(m, token, "show_financial_calendar")
     now = await call(m, token, "get_spending_now")
     said = now["say"]
-    for w in opened:
-        assert expected_period_sentence(w, line_of(month, w["line"])) in said, (w, said)
+    assert_said(month, said)
     # two weekly periods ended with nothing recorded: their money is held,
     # never assumed on hand, and the sentence names the budgets
     ended = [line for line in month["windows"]["lines"] if D(line["held"]) > 0]
@@ -438,7 +461,9 @@ async def test_the_owners_empty_looking_month_opened_mid_month(mcp, seed, connec
     assert any("kept as a reserve with no date" in s for s in said), said
     # enough money after the bill and the savings: nothing withheld, so no
     # sentence about it
-    assert not [s for s in said if s.startswith("Bills not paid yet")], said
+    assert month["summary"]["used_elsewhere"] == "0.00"
+    assert month["summary"]["used_elsewhere_say"] is None
+    assert not [s for s in said if "less to spend" in s], said
     assert any(s.startswith("No purchase has a date this month") for s in said), said
     assert any(s.startswith("Next: from Dec 22") for s in said), said
     assert "nothing for today" not in text.lower()
@@ -490,7 +515,7 @@ async def test_the_same_month_saved_mid_month(mcp, seed, connection):
 async def test_bills_first_shrink_the_periods_and_it_is_said(mcp, seed):
     """A saved payment the plan does not hold leaves less to spend than the
     budgets show: the periods give way (``withheld``) and the answer says
-    so, with MITA's own figure."""
+    so once, with the cause and MITA's own figures."""
     user, m, token = await us_user(mcp, seed)
     await seed.scheduled(
         user,
@@ -506,12 +531,21 @@ async def test_bills_first_shrink_the_periods_and_it_is_said(mcp, seed):
     assert withheld > 0
     [fuel] = [w for w in open_windows(month) if w["line"] == FUEL]
     assert D(fuel["remaining"]) < D("50.00")
+    assert fuel["limiting_factor"] == "bills_and_savings_first"
     said = (await call(m, token, "get_spending_now"))["say"]
-    assert (
-        f"Bills not paid yet and savings come first, so {usd(str(withheld))} of "
-        "these budgets' money is held for them and is not in the periods."
-    ) in said, said
-    assert expected_period_sentence(fuel, line_of(month, FUEL)) in said
+    # the periods' part is within what every budget gives (reserves give too)
+    assert withheld <= D(month["summary"]["used_elsewhere"]) == D("2000.00")
+    [cause] = month["summary"]["used_elsewhere_because"]
+    assert (cause["code"], cause["amount"]) == ("bills", "2000.00")
+    [rent] = cause["lines"]
+    assert (rent["category_label"], rent["amount"]) == ("Rent", "2000.00")
+    reason = (
+        "Rent needs $2,000.00 more than planned, so your budgets have $2,000.00 "
+        "less to spend."
+    )
+    assert said.count(reason) == 1, said
+    assert month["summary"]["used_elsewhere_say"] == reason
+    assert_said(month, said)
 
 
 async def test_a_legacy_layout_is_never_also_split_into_periods(mcp, seed):

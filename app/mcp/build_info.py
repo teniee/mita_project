@@ -27,7 +27,7 @@ from app.mcp.ui import CALENDAR_URI, calendar_html
 
 # The newest alembic revision the service needs (tested equal to the
 # repository's head, ``tests_mcp/test_build_info.py``).
-SCHEMA_REVISION = "0047"
+SCHEMA_REVISION = "0050"
 
 COMMIT_VARIABLES = ("RAILWAY_GIT_COMMIT_SHA", "MITA_BUILD_COMMIT")
 

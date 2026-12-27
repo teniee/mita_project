@@ -138,27 +138,20 @@ Legend: 🔴 blocks core MVP · 🟠 blocks closed beta · 🟢 deferrable
 
 ## 4d. NEW — session 4 (Fable 5, 2026-07-14)
 
-### 4d.1 Rotate `JWT_SECRET` (and `SECRET_KEY`) — 🔴 OWNER BLOCKER (security)
-- **Why:** the production JWT signing secret is **exposed in public git history** and
-  the value currently live on Railway **still matches** it. Verified this session
-  without printing either value: the `JWT_SECRET` fingerprint on Railway
-  (`sha256[0:16]=e13b9a1d…`) is byte-identical to the secret that was committed in
-  `docs/FIX_ALL.md` history and hardcoded (until `69b0fdb`) in
-  `app/init_test_user.py`. Anyone with the public history can forge valid access
-  tokens for any user.
-- **What was fixed in code (not a rotation):** `69b0fdb` removed the hardcoded
-  secret from `app/init_test_user.py` at HEAD (it now requires
-  `TEST_USER_PASSWORD` from the env). The value remains in history and on Railway.
-- **Where:** Railway → service `mita-production` → Variables → set a **new** random
-  `JWT_SECRET` (and `SECRET_KEY`). Before flipping, set `JWT_PREVIOUS_SECRET` to the
-  **current** `JWT_SECRET` so tokens signed with the old key still verify during the
-  grace window (the app already tries the previous secret), then remove it after
-  ACCESS_TOKEN_EXPIRE_MINUTES has elapsed.
-- **Secret?** Yes — never paste in a public place.
-- **Verify:** tokens minted before rotation are rejected once the grace window
-  closes; login/refresh still work; `/health` stays `jwt_secret_configured:true`.
-- **Auditor did NOT rotate it** (owner-gated, and rotating mid-session would have
-  invalidated live sessions).
+### 4d.1 Replace the signing keys — 🔴 OWNER (security)
+- **Rewritten on 2026-12-22. The current instruction is
+  `docs/release/credential-rotation-checklist.md`, part A, rows 1–3.**
+- Values that once signed tokens stand in the public git history. Replace
+  `SECRET_KEY` and `JWT_SECRET` in Railway → `mita-production` → Variables, each
+  with a new value of its own.
+- **`SECRET_KEY` is the one that matters.** The API signs and checks tokens with
+  it (`app/services/auth_jwt_service.py`). This note used to say `JWT_SECRET`.
+- **Do not set `JWT_PREVIOUS_SECRET` to the old value**, as this note used to
+  say. The API accepts tokens signed with it, so a public value there would keep
+  the door open. Delete the variable if it exists. Everybody signs in again,
+  once.
+- **Verify:** `scripts/mcp/check_leaked_secrets.py` prints no `MATCH`, `LOOK` or
+  `UNSEEN`; an app that was signed in asks for the password.
 
 ### 4d.2 TASK-18 schema cleanup prepared on a branch — apply with TASK-7/8/9 🟠 (data)
 - The three remaining TASK-18 items are **schema-changing**, so they are held on the
@@ -210,7 +203,7 @@ Legend: 🔴 blocks core MVP · 🟠 blocks closed beta · 🟢 deferrable
 - `DATABASE_URL` (Postgres, Railway internal) — DB **connected**, migrations at head `0035` (verified 2026-07-14; deployed commit `69b0fdb`).
 - Production Redis (`REDIS_URL` / `UPSTASH_*`) — **connected** on `wise-bonefish-101993`; distributed rate limiting **live** (real 429s), token revocation/blacklist proven live (verified 2026-07-12).
 - `FIREBASE_JSON` service account (with private key) — Firebase **initialized** (server side).
-- `JWT_SECRET`, `SECRET_KEY`, `ALGORITHM=HS256`, token expiry — auth working end-to-end. ⚠️ **but `JWT_SECRET` must be rotated** — its live value is exposed in public git history (§4d.1).
+- `JWT_SECRET`, `SECRET_KEY`, `ALGORITHM=HS256`, token expiry — auth working end-to-end. ⚠️ **both signing keys must be replaced** (§4d.1).
 - `OPENAI_API_KEY` — configured.
 - CORS `ALLOWED_ORIGINS`, security headers, HTTPS redirect — verified in production.
 - All production secrets are **externalized to Railway** (not in the repo) except the two in `.mcp.json` (see §1).

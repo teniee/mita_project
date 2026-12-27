@@ -48,6 +48,7 @@ from app.db.models import (
     Transaction,
 )
 from app.services.core.engine.budget_forecast_engine import is_bill_line
+from app.services.core.engine.income_fit import IncomeShortfall, shortfall_of
 from app.services.monthly_obligations import DueOccurrence, dated_obligations
 
 ZERO = Decimal("0.00")
@@ -314,6 +315,35 @@ def paid_without_linking(
         recorded = recorded_by_line.get(line, ZERO)
         settled[line] = linked + min(max(ZERO, recorded - linked), everyday)
     return settled
+
+
+def plan_shortfall(
+    commitments: MonthCommitments,
+    base_by_line: Mapping[str, Decimal],
+    goals: Decimal,
+    income: Optional[Decimal],
+) -> Optional[IncomeShortfall]:
+    """What the month asks for beyond the income (``income_fit``), None when it
+    fits. The payments count with what the forecast holds for them: one that
+    grew after the plan was saved with what it asks now, one no longer due
+    with nothing, whatever the plan still has on its line. ``goals``: what the
+    user's goals reserve in the month beside the plan."""
+    bills = spare = ZERO
+    budgets = {
+        line: amount
+        for line, amount in base_by_line.items()
+        if line not in commitments.needs and not is_bill_key(line)
+    }
+    for line, need in commitments.needs.items():
+        # a line with no saved payment behind it is the bill, all of it
+        asks = commitments.due.get(line, need)
+        if is_bill_key(line):
+            bills += need
+            spare += need if line in commitments.kept else need - asks
+        else:
+            bills += asks
+            budgets[line] = need - asks  # a legacy line's everyday money
+    return shortfall_of(budgets, bills=bills, goals=goals, income=income, spare=spare)
 
 
 def month_commitments(

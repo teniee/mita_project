@@ -739,18 +739,19 @@ async def test_fuel_about_once_a_week_gets_proposed_dates(mcp, seed, connection)
 async def test_flexible_budgets_keep_a_daily_guide_and_flag_fast_spending(
     mcp, seed, connection
 ):
-    """Cigarettes €200 and Coffee and walks €100, both flexible. By 5 Nov the
-    user spent €90 on cigarettes: within the month's €200, but at 90 / 5 =
-    18.00 a day against 200 / 30 = 6.67 planned (2.70× the pace) — faster
-    than its pace, not over its limit. The day's guide is what is left of
-    each envelope over the 26 days left (5-30 Nov)."""
+    """Art supplies €200 and Coffee and walks €100, both flexible, saved on 2
+    Nov. By 5 Nov the user spent €90 on art supplies: within the month's €200,
+    but at 90 / 4 = 22.50 a day against 200 / 29 = 6.90 (3.26× the pace, both
+    over the plan's own days since 2.14.0) — faster than its pace, not over
+    its limit. The day's guide is what is left of each envelope over the 26
+    days left (5-30 Nov)."""
     user, token = await person(mcp, seed)
     m2 = mcp.at(at(2))
     draft = await preview(
         m2,
         token,
         budget_lines=[
-            {"label": "Cigarettes", "amount": 200},
+            {"label": "Art supplies", "amount": 200},
             {"label": "Coffee and walks", "amount": 100},
         ],
     )
@@ -760,29 +761,29 @@ async def test_flexible_budgets_keep_a_daily_guide_and_flag_fast_spending(
         m5,
         token,
         "add_transaction",
-        {"amount": "90.00", "budget_line": "Cigarettes", "idempotency_key": key()},
+        {"amount": "90.00", "budget_line": "Art supplies", "idempotency_key": key()},
     )
     seen = await look(m5, token, connection, user, month=11, today=date(2026, 11, 5))
-    cig = seen.line("my:Cigarettes")
-    assert (cig["spent"], cig["remaining"]) == ("90.00", "110.00")
-    assert (cig["pace_per_day"], cig["planned_per_day"]) == ("18.00", "6.67")
-    assert cig["pace_status"] == "faster_than_pace"
-    assert cig["left_per_day"] == "4.23"  # 110.00 / 26 days, the revised safe pace
-    assert cig["days_until_exhausted"] == 6  # 110 / 18 at this pace
+    supplies = seen.line("my:Art supplies")
+    assert (supplies["spent"], supplies["remaining"]) == ("90.00", "110.00")
+    assert (supplies["pace_per_day"], supplies["planned_per_day"]) == ("22.50", "6.90")
+    assert supplies["pace_status"] == "faster_than_pace"
+    assert supplies["left_per_day"] == "4.23"  # 110.00 / 26 days, the revised safe pace
+    assert supplies["days_until_exhausted"] == 5  # 110 / 22.50 = 4.9 at this pace
     coffee = seen.line("my:Coffee and walks")
     assert (coffee["pace_status"], coffee["left_per_day"]) == ("not_started", "3.85")
     # One source: the forecast's at-risk list names the same line, same pace.
     risk = {c["category"]: c for c in seen.forecast["categories_at_risk"]}
-    assert risk["my:Cigarettes"]["daily_pace"] == "18.00"
+    assert risk["my:Art supplies"]["daily_pace"] == "22.50"
     # The day's guide for flexible spending, shown on dates with no purchase.
     summary = seen.summary
-    assert D(summary["flexible_left"]) == D(cig["remaining"]) + D(
+    assert D(summary["flexible_left"]) == D(supplies["remaining"]) + D(
         coffee["remaining"]
     ) + sum(
         D(x["remaining"])
         for x in seen.cal["categories"]
         if x["spending_type"] == "flexible"
-        and x["category"] not in ("my:Cigarettes", "my:Coffee and walks")
+        and x["category"] not in ("my:Art supplies", "my:Coffee and walks")
     )
     per_day = sum(
         D(x["left_per_day"])
@@ -800,12 +801,12 @@ async def test_flexible_budgets_keep_a_daily_guide_and_flag_fast_spending(
         m5,
         token,
         "add_transaction",
-        {"amount": "120.00", "budget_line": "Cigarettes", "idempotency_key": key()},
+        {"amount": "120.00", "budget_line": "Art supplies", "idempotency_key": key()},
     )
     seen = await look(m5, token, connection, user, month=11, today=date(2026, 11, 5))
-    cig = seen.line("my:Cigarettes")
-    assert (cig["remaining"], cig["pace_status"]) == ("-10.00", "over_limit")
-    assert cig["left_per_day"] == "0.00"
+    supplies = seen.line("my:Art supplies")
+    assert (supplies["remaining"], supplies["pace_status"]) == ("-10.00", "over_limit")
+    assert supplies["left_per_day"] == "0.00"
 
 
 # --- F-12: money of a line that does not apply is shown, never moved silently --------

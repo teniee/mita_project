@@ -22,6 +22,7 @@ from app.regional import income_position as position_engine
 from app.regional import reference as reference_engine
 from app.regional import us_spending
 from app.services.core.engine import spending_rhythm as rhythm_engine
+from app.services.core.engine.counted_purchases import MonthCost
 from app.services.core.engine.spending_schedule import (
     KIND_PLANNED,
     SpendingPattern,
@@ -125,10 +126,11 @@ def _lines_words(lines) -> str:
     return ", ".join(category_label(code) for code in sorted(lines))
 
 
-def position_words(position, statistics_lines=()) -> str:
+def position_words(position, statistics_lines=(), *, evidence_first=False) -> str:
     """One sentence for the assumptions list. ``statistics_lines``: MITA's
     lines whose amount official figures set in this draft."""
     where = country_name(position.country) if position.country else "the country"
+    other_lines = "ask for amounts without evidence" if evidence_first else OTHER_LINES
     if getattr(position, "area", None) and position.quintile is not None:
         span = FIFTH_WORDS[position.quintile]
         if position.quintile_high:
@@ -147,8 +149,12 @@ def position_words(position, statistics_lines=()) -> str:
                 f"state position), adjusted to {position.area_name}'s price level "
                 "(BEA) and the household's size, set "
                 f"{_lines_words(statistics_lines)} (amount_basis "
-                "regional_statistics); the other lines keep MITA's generic "
-                "shares."
+                "regional_statistics)."
+                + (
+                    ""
+                    if evidence_first
+                    else " The other lines keep MITA's generic shares."
+                )
             )
         if position.status == position_engine.PROVISIONAL:
             text += (
@@ -167,7 +173,7 @@ def position_words(position, statistics_lines=()) -> str:
         if statistics_lines:
             text += (
                 f" Official spending figures set {_lines_words(statistics_lines)};"
-                f" {OTHER_LINES}."
+                f" {other_lines}."
             )
         if position.status == position_engine.PROVISIONAL:
             text += (
@@ -186,6 +192,8 @@ def position_words(position, statistics_lines=()) -> str:
             )
         return text
     if position.tier is not None:
+        if evidence_first:
+            return "A provisional income label does not determine a spending amount."
         return (
             f"Income class: {position.tier.replace('_', ' ')}, provisional — "
             f"{personalization.PROFILE_REASON}; a label only: no class changes an "
@@ -198,7 +206,7 @@ def position_words(position, statistics_lines=()) -> str:
     if statistics_lines:
         text += (
             f" Official national figures for {where} set "
-            f"{_lines_words(statistics_lines)}; {OTHER_LINES}."
+            f"{_lines_words(statistics_lines)}; {other_lines}."
         )
     return text + " Never tell the user they have an income class."
 
@@ -323,10 +331,21 @@ def amount_basis_out(
     evidence: Optional[personalization.LineEvidence],
     position,
     requested: Optional[Decimal] = None,
+    counted: Optional[MonthCost] = None,
 ) -> AmountBasisOut:
     """``requested``: what the engine asked for the line before fitting the
     money left (``ProfileAllocation.requested``) — for every MITA line, so a
-    generic share cut to fit says so too."""
+    generic share cut to fit says so too. ``counted``: the month's purchases a
+    line of the user's own is the cost of (``own_amounts``)."""
+    if user_set and counted is not None:
+        return AmountBasisOut(
+            basis=personalization.BASIS_PATTERN,
+            requested=money(amount),
+            scaled_to_fit=False,
+            detail=BASIS_DETAIL[personalization.BASIS_PATTERN].format(
+                purchases=counted.purchases, typical=money(counted.price)
+            ),
+        )
     if user_set:
         return AmountBasisOut(
             basis="user_amount",

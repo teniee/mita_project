@@ -92,7 +92,7 @@ These were the actual production JWT signing secrets. With these, **anyone could
 > **CRITICAL:** The old secrets remain in git history. You MUST:
 > 1. **Generate completely new secrets immediately:**
 >    ```bash
->    openssl rand -base64 32   # Run 3 times for SECRET_KEY, JWT_SECRET, JWT_PREVIOUS_SECRET
+>    openssl rand -base64 32   # Run twice: SECRET_KEY, JWT_SECRET. JWT_PREVIOUS_SECRET stays unset
 >    ```
 > 2. **Update the new secrets in the Render Dashboard** (Environment → Service Variables)
 > 3. Consider the old secrets permanently compromised — rotate them regardless of repo visibility
@@ -1217,25 +1217,17 @@ Production now defaults to the production APNS gateway. Developers should set `A
 
 #### Description
 
-`FEATURE_FLAGS_JWT_ROTATION` is set to `true` in Railway, but `JWT_PREVIOUS_SECRET` is **not configured**. JWT rotation requires two secrets:
-- `JWT_SECRET` — the current signing key (set: `oPh-TW4BNM9v...`)
-- `JWT_PREVIOUS_SECRET` — the previous key used to verify tokens signed before rotation (missing)
+**Superseded on 2026-12-22 by `docs/release/credential-rotation-checklist.md`.**
 
-When the app tries to verify a token with the previous secret and it's `None` or empty, the verification will either:
-- Raise an exception (crash on auth)
-- Silently fail, invalidating all tokens issued before the last rotation
+`JWT_PREVIOUS_SECRET` is only for a planned change of the signing key, and it is
+right that it is not set: the API accepts tokens signed with it. Nothing fails
+without it.
 
 #### How to fix
 
-In Railway Dashboard, set `JWT_PREVIOUS_SECRET` to the same value as `JWT_SECRET` (if no rotation has happened yet):
-```
-JWT_PREVIOUS_SECRET = 
-```
-
-Or, if JWT rotation is not actually needed yet, disable it:
-```
-FEATURE_FLAGS_JWT_ROTATION = false
-```
+Nothing to set. This page used to say: set it to the same value as `JWT_SECRET`.
+**Do not.** The keys of that time are known to the public and have to be
+replaced, not kept. The key that signs is `SECRET_KEY`.
 
 ---
 
@@ -1322,7 +1314,7 @@ If a service is not yet needed, ensure the code gracefully handles the missing v
 | ~~**P1**~~ | ~~H-05~~ | ~~Fail startup on migration failure in production~~ | ~~5 min~~ | **FIXED** |
 | ~~**P1**~~ | ~~H-07~~ | ~~Reduce auth logging to WARNING/ERROR only~~ | ~~30 min~~ | **FIXED** |
 | ~~**P1**~~ | ~~H-08~~ | ~~Use WEB_CONCURRENCY env var for workers (both start.sh files)~~ | ~~5 min~~ | **FIXED** |
-| **P1** | R-01 | Set `JWT_PREVIOUS_SECRET` in Railway (or disable rotation) | 5 min | |
+| ~~**P1**~~ | ~~R-01~~ | ~~Set `JWT_PREVIOUS_SECRET` in Railway~~ | – | **Do not**: `docs/release/credential-rotation-checklist.md` |
 | **P1** | R-02 | Fix `PYTHONPATH` from Render path to `/app` in Railway | 5 min | |
 | **P2** | R-03 | Set missing env vars in Railway (Sentry, Redis, SMTP) | 15 min | |
 | ~~**P2**~~ | ~~C-02~~ | ~~Restrict Firebase API keys, enable App Check~~ | ~~1 hr~~ | **FIXED** |

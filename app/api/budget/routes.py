@@ -1,5 +1,4 @@
 import logging
-from calendar import monthrange
 from datetime import datetime, timezone
 from decimal import Decimal
 from typing import Any, Dict, Optional
@@ -7,11 +6,12 @@ from typing import Any, Dict, Optional
 logger = logging.getLogger(__name__)
 
 from fastapi import APIRouter, Body, Depends
-from sqlalchemy import func, or_, select
+from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.dependencies import get_current_user
 from app.core.async_session import get_async_db
+from app.core.category_priority import is_set_aside
 from app.db.models.daily_plan import DailyPlan
 from app.db.models.goal import Goal
 
@@ -23,25 +23,14 @@ from app.services.core.behavior.behavioral_budget_allocator import (
     allocate_behavioral_budget,
 )
 from app.services.core.engine.budget_auto_adapter import adapt_category_weights
-from app.services.core.engine.budget_forecast_engine import (
-    DailyPlanData,
-    GoalData,
-    compute_forecast,
-)
+from app.services.core.engine.budget_forecast_engine import GoalData
 from app.services.core.engine.budget_logic import generate_budget_from_answers
 from app.services.core.engine.budget_mode_selector import resolve_budget_mode
 from app.services.core.engine.budget_suggestion_engine import suggest_budget_adjustments
 from app.services.core.engine.user_budget_lines import PlanDoesNotFit
 from app.services.core.income_classification_service import IncomeClassificationService
-from app.services.monthly_plan_service import (
-    base_totals_by_category,
-    ensure_month_plan_async,
-)
-from app.services.obligation_lines import (
-    month_commitments,
-    month_is_keyed,
-    paid_without_linking,
-)
+from app.services.month_forecast import app_month
+from app.services.monthly_plan_service import ensure_month_plan_async
 from app.utils.response_wrapper import success_response
 
 from app.api.budget.services import fetch_remaining_budget  # isort:skip
@@ -368,7 +357,9 @@ async def get_budget_forecast(
     - safe_daily_limit: max spend per remaining day to finish at zero; null
       when no day is left after today (a month's last day, an ended month)
     - left_to_spend: what is left after savings and bills held (today, on
-      the month's last day)
+      the month's last day), never more than the monthly income leaves
+    - income_shortfall: what the month's plan asks for beyond the income on
+      file, null when it fits; such a plan is never "on_track"
     - projected_month_end_balance: positive = surplus, negative = overshoot
     - status: "on_track" | "warning" | "danger" | "no_data"
     - categories_at_risk: categories burning > 120% of planned daily rate
@@ -396,23 +387,9 @@ async def get_budget_forecast(
             status_code=422, detail="year must be between 2020 and 2030"
         )
 
-    days_in_month = monthrange(target_year, target_month)[1]
-    month_start_dt = datetime(target_year, target_month, 1, 0, 0, 0)
-    month_end_dt = datetime(target_year, target_month, days_in_month, 23, 59, 59)
-
-    # ── Fetch DailyPlan rows for the month ───────────────────────────────────
     # With no rows compute_forecast short-circuits to status="no_data"; give it
     # the month first.
     await ensure_month_plan_async(db, user.id, target_year, target_month)
-
-    result = await db.execute(
-        select(DailyPlan).where(
-            DailyPlan.user_id == user.id,
-            DailyPlan.date >= month_start_dt,
-            DailyPlan.date <= month_end_dt,
-        )
-    )
-    plans = result.scalars().all()
 
     # ── Fetch active goals ───────────────────────────────────────────────────
     result = await db.execute(
@@ -423,17 +400,6 @@ async def get_budget_forecast(
         )
     )
     goals = result.scalars().all()
-
-    # ── Build engine inputs (convert ORM objects to plain data classes) ──────
-    plan_data = [
-        DailyPlanData(
-            date=(p.date.date() if isinstance(p.date, datetime) else p.date),
-            category=p.category or "other",
-            planned_amount=Decimal(str(p.planned_amount or 0)),
-            spent_amount=Decimal(str(p.spent_amount or 0)),
-        )
-        for p in plans
-    ]
 
     goal_data = [
         GoalData(
@@ -451,50 +417,15 @@ async def get_budget_forecast(
         for g in goals
     ]
 
-    # ── What the month's bills still need (owner decision 2026-10-25) ────────
-    # ChatGPT's get_budget_forecast rule (obligation_lines): each saved
-    # payment's due dates this month and what the expenses linked to it paid,
-    # and rent / utilities lines without a saved payment by category. Unpaid
-    # bills are kept out of the safe daily limit. This app cannot link an
-    # expense to a saved payment, and only a link pays one: spending recorded
-    # on a bill's line uses only the line's money that is not a bill
-    # (paid_without_linking), so it is never held twice and never releases a
-    # bill. A bill paid in the app stays held until the user links that
-    # expense in ChatGPT (owner decision 2026-11-21 on PR #288 review G0-01,
-    # option 1).
-    keyed = month_is_keyed(p.category for p in plans)
-    commitments = await db.run_sync(
-        lambda sync_session: month_commitments(
-            sync_session,
-            user.id,
-            target_year,
-            target_month,
-            base_totals_by_category(plans),
-            keyed,
+    # What the month's bills still need (owner decision 2026-10-25) and what the
+    # income leaves (2026-12-23): ChatGPT's get_budget_forecast rule
+    found = await db.run_sync(
+        lambda sync_session: app_month(
+            sync_session, user.id, target_year, target_month, today_local, goal_data
         )
     )
 
-    # ── Run pure computation ──────────────────────────────────────────────────
-    forecast = compute_forecast(
-        daily_plans=plan_data,
-        goals=goal_data,
-        year=target_year,
-        month=target_month,
-        today=today_local,
-        commitments=commitments.needs,
-        commitments_paid=paid_without_linking(
-            commitments,
-            {
-                line: sum(
-                    (p.spent_amount for p in plan_data if p.category == line),
-                    Decimal("0"),
-                )
-                for line in commitments.paid
-            },
-        ),
-    )
-
-    return success_response(forecast.to_dict())
+    return success_response(found.forecast.to_dict())
 
 
 @router.get("/daily")
@@ -505,6 +436,8 @@ async def get_daily_budgets(
     db: AsyncSession = Depends(get_async_db),  # noqa: B008
 ):
     """Get daily budget breakdown for the month"""
+    from app.services.core.engine.expense_tracker import local_day_of
+
     now = datetime.now(timezone.utc)
     year = year or now.year
     month = month or now.month
@@ -529,14 +462,23 @@ async def get_daily_budgets(
         .order_by(DailyPlan.date)
     )
     daily_plans = result.scalars().all()
+    found = await db.run_sync(
+        lambda sync_session: app_month(
+            sync_session, user.id, year, month, local_day_of(now, user.timezone)
+        )
+    )
 
     daily_budgets = [
         {
             "date": plan.date.isoformat(),
             "budget": float(plan.daily_budget) if plan.daily_budget else 0.0,
             "spent": float(plan.spent_amount) if plan.spent_amount else 0.0,
+            # never more than the month has left, when the income does not
+            # cover it (owner decision 2026-12-23)
             "remaining": (
-                float(plan.daily_budget - plan.spent_amount)
+                float(
+                    found.left_of(plan.category, plan.daily_budget, plan.spent_amount)
+                )
                 if plan.daily_budget and plan.spent_amount
                 else 0.0
             ),
@@ -737,7 +679,6 @@ async def get_live_budget_status(
     db: AsyncSession = Depends(get_async_db),  # noqa: B008
 ):
     """Get real-time budget status"""
-    from app.core.category_priority import SET_ASIDE_CATEGORIES
     from app.core.date_utils import day_to_range
     from app.db.models import Transaction
     from app.services.core.engine.expense_tracker import (
@@ -763,24 +704,34 @@ async def get_live_budget_status(
     # Today's spending plan: a line that sets money aside (savings, goal
     # reservations, investments) is not something to spend today — the same
     # rule as ChatGPT's get_budget_status.today (owner decision 2026-10-23, F-9).
-    spending_line = or_(
-        DailyPlan.category.is_(None),
-        func.lower(func.trim(DailyPlan.category)).notin_(sorted(SET_ASIDE_CATEGORIES)),
-    )
     result = await db.execute(
         select(
-            func.coalesce(func.sum(DailyPlan.daily_budget), 0),
-            func.coalesce(func.sum(DailyPlan.spent_amount), 0),
+            DailyPlan.category, DailyPlan.daily_budget, DailyPlan.spent_amount
         ).where(
             DailyPlan.user_id == user.id,
             DailyPlan.date >= day_start,
             DailyPlan.date <= day_end,
-            spending_line,
         )
     )
-    daily_budget_total, spent_today_total = result.one()
-    daily_budget_val = float(daily_budget_total or 0)
-    spent_today_val = float(spent_today_total or 0)
+    found = await db.run_sync(
+        lambda sync_session: app_month(
+            sync_session,
+            user.id,
+            today_local.year,
+            today_local.month,
+            today_local,
+        )
+    )
+    today_rows = [
+        (category, Decimal(budget or 0), Decimal(spent_amount or 0))
+        for category, budget, spent_amount in result.all()
+        if not is_set_aside(category or "")
+    ]
+    # In a month the income does not cover, never more for today than the month
+    # has left (owner decision 2026-12-23).
+    daily_budget_val = float(found.day_budget(today_rows))
+    spent_today_val = float(sum((spent for _, _, spent in today_rows), Decimal("0")))
+    month = found.forecast.to_dict()
 
     # Overall day status: worst category status for today (over > warning > good)
     status_result = await db.execute(
@@ -823,6 +774,10 @@ async def get_live_budget_status(
         if monthly_budget > 0
         else True
     )
+    # a plan that asks for more than the income does not work as it is
+    if month["income_shortfall"] is not None:
+        on_track = False
+        day_status = "warning" if day_status == "good" else day_status
 
     status_data = {
         "date": today_local.isoformat(),
@@ -834,6 +789,7 @@ async def get_live_budget_status(
         "monthly_spent": round(float(monthly_spent), 2),
         "transaction_count": int(transaction_count or 0),
         "on_track": on_track,
+        "income_shortfall": month["income_shortfall"],
     }
 
     return success_response(status_data)

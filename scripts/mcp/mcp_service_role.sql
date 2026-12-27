@@ -60,6 +60,12 @@ GRANT SELECT, INSERT, UPDATE, DELETE ON spending_patterns TO mita_mcp;
 GRANT SELECT, INSERT, UPDATE ON mcp_obligation_reviews TO mita_mcp;
 GRANT SELECT, INSERT, UPDATE, DELETE ON mcp_window_decisions TO mita_mcp;
 
+-- Optional financial records. Cancellation retains the original event.
+GRANT SELECT, INSERT, UPDATE, DELETE ON mcp_month_rules TO mita_mcp;
+GRANT SELECT, INSERT ON mcp_money_requests, mcp_balance_checkpoints, mcp_income_receipts TO mita_mcp;
+GRANT UPDATE (version, cancelled_at) ON mcp_balance_checkpoints TO mita_mcp;
+GRANT UPDATE (version, cancelled_at, day, amount, kind, received_at, boundary_id, included) ON mcp_income_receipts TO mita_mcp;
+
 -- The MCP service's own tables (0037-0040, 0043).
 GRANT SELECT, INSERT, UPDATE, DELETE ON
   mcp_oauth_clients, mcp_oauth_authorization_codes, mcp_oauth_refresh_tokens,

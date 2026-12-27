@@ -1,5 +1,12 @@
 # Deploying the MITA MCP service (Railway)
 
+> **Since 2026-12-24 the plan is
+> [`../release/production-own-project.md`](../release/production-own-project.md)**:
+> a Railway project of its own, with its own database. The two sections right
+> below put the service into the app's project; they are history. The list of
+> variables stays right, except for `DATABASE_URL`: the new project's own
+> database.
+
 The MCP service is a **second Railway service** in project "Mita Finance",
 built from the same repository and branch as `mita-production`. It does not
 replace or change the API service.

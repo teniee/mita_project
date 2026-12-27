@@ -124,6 +124,7 @@ async def connect(
         form["action"] = "register" if register else "allow"
         if register:
             form["password_confirm"] = password
+            form["terms"] = "1"  # asked for by a server that has MCP_TERMS_URL
         done = await http.post("/oauth/login", data=form, headers={"cookie": cookie})
         check(
             (

@@ -39,7 +39,14 @@ async def _login_url(http, *, state="st-reg"):
 
 
 async def _sign_up(
-    http, login_url, email, password=NEW_PASSWORD, *, confirm=None, usage="1"
+    http,
+    login_url,
+    email,
+    password=NEW_PASSWORD,
+    *,
+    confirm=None,
+    usage="1",
+    terms="1",
 ):
     page = await http.get(login_url + "&mode=register")
     assert page.status_code == 200, page.text
@@ -54,6 +61,8 @@ async def _sign_up(
     }
     if usage:
         data["usage_stats"] = usage
+    if terms is not None:
+        data["terms"] = terms
     return page, await http.post("/oauth/login", data=data)
 
 
@@ -130,6 +139,7 @@ async def test_new_user_registers_and_continues_the_same_authorization(
         "income_regularity": None,
         "pay_frequency": None,
         "pay_days": [],
+        "next_income_date": None,
         "minimum_monthly_income": None,
         # 2.12 (0047, changed deliberately): a new account states no US state
         # and no household gross income either — never assumed

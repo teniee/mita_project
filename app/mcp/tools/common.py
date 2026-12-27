@@ -2,9 +2,15 @@
 
 from __future__ import annotations
 
-from typing import Any, Dict
+from typing import Any, Dict, Optional
 
 from mcp_types import ToolAnnotations
+from sqlalchemy.orm import Session
+
+from app.mcp.queries import plan as plan_queries
+from app.mcp.queries.periods import UserContext
+from app.mcp.schemas import IncomeShortfallOut
+from app.mcp.serializers import income_shortfall_out
 
 # Stated on every tool: a fact about MITA, not an instruction about any other
 # service (OpenAI forbids metadata that steers the model elsewhere).
@@ -16,6 +22,24 @@ READ_ONLY_DISCLAIMER = (
     "Read-only: this tool cannot create, change or delete anything, and MITA cannot "
     "initiate, execute or facilitate payments or money transfers."
 )
+
+
+# The one rule of every answer that says what is left (owner decision
+# 2026-12-23): a budget the income does not cover is never shown as one that
+# works.
+SHORTFALL_FIRST = (
+    "When income_shortfall is not null, the month's budget asks for more than "
+    "the monthly income: say its sentence first and offer to review the "
+    "budget; never present that budget as one that works. "
+)
+
+
+def month_shortfall(db: Session, ctx: UserContext) -> Optional[IncomeShortfallOut]:
+    """What this month's saved budget lacks as things are now: said with every
+    change of an income, a payment or a goal, and when a chat begins."""
+    year, month = ctx.today.year, ctx.today.month
+    found = plan_queries.month_forecast(db, ctx, year, month)
+    return income_shortfall_out(ctx, found.result, year, month)
 
 
 def read_only_annotations(title: str) -> ToolAnnotations:

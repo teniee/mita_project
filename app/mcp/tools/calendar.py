@@ -21,8 +21,10 @@ from mcp_types import CallToolResult
 from pydantic import Field
 
 from app.mcp.auth.scopes import FINANCE_READ
+from app.mcp.categories import label as category_label
 from app.mcp.errors import ValidationError
 from app.mcp.queries import calendar as calendar_queries
+from app.mcp.queries.outlook import RUNS_OUT, highlights
 from app.mcp.queries.periods import UserContext, resolve_month
 from app.mcp.runtime import McpRuntime, ToolOutput
 from app.mcp.schemas import CalendarMonthOut, CalendarViewOut
@@ -33,8 +35,13 @@ from app.mcp.serializers import (
     money,
     obligation_refs,
 )
-from app.mcp.today_words import month_sentences, today_sentences
-from app.mcp.tools.common import READ_ONLY_DISCLAIMER, read_only_annotations, tool_meta
+from app.mcp.today_words import before_start, month_sentences, today_sentences
+from app.mcp.tools.common import (
+    READ_ONLY_DISCLAIMER,
+    SHORTFALL_FIRST,
+    read_only_annotations,
+    tool_meta,
+)
 from app.mcp.ui import component_callable_meta, render_tool_meta
 
 # Keys of the component-only ``_meta`` (namespaced; never shown to the model).
@@ -59,10 +66,19 @@ Month = Annotated[
 ]
 
 TERMS = (
+    "One amount per budget: what can still be spent on it is available, on its "
+    "line in categories — the amount to give, never remaining or limit. limit - "
+    "spent + adjustment = available, and summary.used_elsewhere_say says once, in "
+    "one sentence, why the budgets have less than their own amounts; say it at "
+    "most once and give no other reason. "
     "A date holds only what belongs to it: recorded spending once it has begun, "
     "and what is scheduled for it — planned_scheduled: the planned purchases the "
     "user's stated pattern puts on it (purchases) and the saved bills due on it "
-    "(bills). A flexible budget is a monthly limit with no dates: it is on no "
+    "(bills). A purchase stays on the date it was planned for, whenever it was "
+    "paid: its paid and paid_on say when and how much, and the date of the "
+    "payment lists it in paid_here (planned for another date — never say it was "
+    "planned for the day it was paid). A flexible budget is a monthly limit with "
+    "no dates: it is on no "
     "date, its amount, spending and remainder are on its line in categories, and "
     "left_per_day / flexible_per_day are averages — what is left ÷ the days "
     "left — not personalized recommendations (an average weighs no day by the "
@@ -70,9 +86,9 @@ TERMS = (
     "purchase, a bill or a limit for a date; the calendar shows that average on "
     "today and each date ahead only when the user turns on its daily average "
     "(off by default), apart from what is scheduled, and it is never added to "
-    "planned_scheduled. planned and "
-    "planned_everyday are what the stored plan rows hold on a date and include "
-    "planned_flexible, the share of the flexible budgets' money kept there: "
+    "planned_scheduled. planned, "
+    "planned_everyday, planned_flexible and moved_by_payments are what the "
+    "stored plan rows hold on a date: "
     "bookkeeping, never to be presented as planned or due on that date. A day's "
     "state compares everyday spending with what is scheduled on the date (over, "
     "within, unplanned, quiet; future dates planned or free — never a forecast). "
@@ -80,8 +96,12 @@ TERMS = (
     "utilities lines and the categories of the user's saved regular payments that "
     "belong to the month), money set aside (savings, goals, "
     "investments — never spendable) and everyday spending, which add up to the "
-    "plan; average_per_day is the safe daily figure of get_budget_forecast, an "
-    "average for each remaining day — not a budget for a particular date. bills "
+    "plan; income_say explains the plan beside the stated income: what is in no "
+    "budget is not money MITA knows to be there. Two averages, never mixed up: "
+    "average_from_today spreads left_to_spend over the days_left, today "
+    "included — the one to give; average_per_day is get_budget_forecast's "
+    "safe_daily_limit, the same money over the days after today: what each of "
+    "them could cost if nothing more is spent today. bills "
     "are the dates the user's saved payments fall on this month: the plan holds "
     "each bill's full amount on its due date, and each bill has a state (paid, "
     "overdue = past due and not paid in MITA, due_today, upcoming = due within "
@@ -92,14 +112,21 @@ TERMS = (
 )
 
 GET_DESCRIPTION = (
-    "The user's month in MITA as data, date by date: what is scheduled on each date "
+    "The user's month in MITA as data: what each budget still has, what is coming, "
+    "and date by date what is scheduled "
     "(planned purchases and bills due), its recorded spending and state, the "
     "month's budget lines with their group and kind (a flexible budget is a "
     "monthly limit, on no date), saved bills by date and a summary (plan, "
     "commitments, money set aside, everyday "
-    "budget, spent, left, average a day, days left). Use it to answer questions "
+    "budget, spent, left, days left). Use it to answer questions "
     "about particular days ('which days was I over?', 'what is planned for "
-    "Friday?') or before show_financial_calendar. suggestions (from today; 'when "
+    "Friday?') or before show_financial_calendar. highlights is what matters now, "
+    "budget by budget, in the order to say it: what can be spent and why it is "
+    "worth a look (dated today, going faster than planned, a period, left for "
+    "the month); at most one of them has a question — ask it only when it helps "
+    "the user now. ahead is what is coming: today, tomorrow, the rest of the "
+    "week and the next bills, purchases and paydays; an empty day is a day with "
+    "nothing planned, never something to fill in. suggestions (from today; 'when "
     "could I buy groceries this week, and how much?', 'what can I spend this "
     "weekend?'): "
     "how much of each everyday line's remaining money could go on which date, "
@@ -113,7 +140,7 @@ GET_DESCRIPTION = (
     "this Saturday, and on what?': the suggestions on those dates (each "
     "line's label and amount), the periods open then (windows), "
     "summary.left_to_spend for the month and the bills due; for a line with no "
-    "date or period, what is left of it this month and its cadence.question. "
+    "date or period, its available amount and its cadence.question. "
     "today_summary is what MITA says about today — the same sentences as "
     "show_financial_calendar and get_spending_now: a period's amount is what is "
     "left in it until its last date, said with the budget's monthly limit "
@@ -122,6 +149,7 @@ GET_DESCRIPTION = (
     "added to that limit. Never divide a line's money by days: the averages a "
     "day are null unless the user asks for an average (include_averages), and "
     "even then they are analytics, never what to spend on a date. "
+    + SHORTFALL_FIRST
     + TERMS
     + " Months follow the user's timezone; default is the current month; a month "
     "MITA has no plan for has plan_status 'not_generated' and no plan figures. "
@@ -134,11 +162,16 @@ SHOW_DESCRIPTION = (
     "or daily plan ('show my financial calendar for November'). MITA fills every "
     "figure from the signed-in user's own account; the arguments only choose the "
     "month, an optional date to open on and an optional category filter, so never "
-    "pass amounts. The user can pick dates, filter categories, move between months "
+    "pass amounts. It opens with what is left to spend, what each budget still "
+    "has and what is coming; the user can pick dates, filter categories, move "
+    "between months "
     "and save the month as an image; a date with MITA's suggestions is marked, and "
     "picking it lists how much of which budget could go on it and why ('show me "
     "when I could buy groceries this month'). Showing it saves nothing. "
-    "Afterwards, add at most a short comment from today_summary. MITA cannot "
+    "Afterwards, add at most a short comment from today_summary — the calendar "
+    "already shows every budget, so don't list them again. "
+    + SHORTFALL_FIRST
+    + "MITA cannot "
     "see whether the chat drew the calendar: if it does not appear, show it "
     "again or read get_calendar_month — never save again, and never draw a "
     "calendar or table of your own instead. For the data without the "
@@ -218,6 +251,7 @@ def _shown_text(ctx: UserContext, cal, line) -> str:
             for amount, what in (
                 (cal.forecast.savings_set_aside, "set aside for savings"),
                 (cal.forecast.commitments_reserved, "held for bills not paid yet"),
+                (cal.forecast.not_covered, "not covered by the monthly income"),
             )
             if amount > Decimal("0")
         ]
@@ -228,7 +262,12 @@ def _shown_text(ctx: UserContext, cal, line) -> str:
         if cal.position != "past" and cal.forecast.left_to_spend is not None:
             parts.append(
                 f"Available to spend: {money(cal.forecast.left_to_spend)} "
-                "(after savings and bills not paid yet)."
+                "(after savings"
+                + (
+                    ", bills not paid yet and what the income does not cover)."
+                    if cal.forecast.not_covered > Decimal("0")
+                    else " and bills not paid yet)."
+                )
             )
         if cal.position == "current" and cal.total_spent == Decimal("0"):
             parts.append("Nothing is recorded this month yet.")
@@ -266,13 +305,18 @@ def _shown_text(ctx: UserContext, cal, line) -> str:
                     else ""
                 )
             )
-        fast = [
-            line.label
-            for line in cal.flexible_lines
-            if line.pace_status in ("faster_than_pace", "over_limit")
-        ]
-        if fast and cal.position != "past":
-            parts.append("Spending faster than its pace: " + ", ".join(fast) + ".")
+        matters = highlights(cal, ctx.currency)
+        parts.extend(
+            f"{category_label(h.line)}: {h.detail}"
+            for h in matters
+            if h.kind == RUNS_OUT
+        )
+        parts.extend(
+            f"One question, only if it helps now: {h.question}"
+            for h in matters
+            # dates from before the plan began are asked about above, in full
+            if h.question and not before_start(cal)
+        )
         if cal.position != "past":
             parts.append(
                 "Say what the user could spend only from these periods, dated "

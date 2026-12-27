@@ -1,5 +1,13 @@
 # MITA 2.12.0 — spending periods and today's answer
 
+> **Update 2026-12-25 (2.14.0, `../release-2.14/` §7).** Three rules changed,
+> marked in the text below: a payday that would leave fewer than four days on
+> either side starts no period, and paydays divide only money for outings; the
+> month's last period holds everything that is left of its budget; the reason a
+> period has less names what took the money. Saved decisions stay in the
+> database. A split at a payday that MITA would not propose any more is shown as
+> its proposal again.
+
 Owner briefs 2026-12-18 (§7, §8) and 2026-12-19 (§3). Engine:
 `app/services/core/engine/spending_windows.py` (pure, integer cents,
 deterministic). Tools: `get_spending_now` (read), `set_spending_windows`
@@ -18,7 +26,7 @@ deterministic). Tools: `get_spending_now` (read), `set_spending_windows`
   | Kind (`rationale_code`) | Lines | Proposal |
   |---|---|---|
   | `weekly_staple` | groceries, fuel, public transport and other staples bought again and again | a period a week from the plan's start; fewer than 4 days left join the week before |
-  | `until_next_payday` | spending a few times a month, for a user paid **twice a month** (stated paydays) with a payday still ahead | one period per paycheck, each lasting until the next payday |
+  | `until_next_payday` | spending a few times a month, for a user paid **twice a month** (stated paydays) with a payday still ahead | one period per paycheck, each lasting until the next payday. Since 2.14.0 no period is shorter than 4 days (`MIN_PERIOD_DAYS`): paid on the 15th and the last day, the last day alone was a period with a third of the money. A budget MITA cannot place (car maintenance, home) is not divided by paydays: it is one amount for the month |
   | `flexible_until_month_end` | spending a few times a month otherwise | one period to the month's end |
   | `occasional_one_period` | occasional purchases (clothing, hobbies) | one longer period |
   | `user_windows` | the user's own | kept exactly, to the cent (they must add up to the line) |
@@ -42,9 +50,18 @@ deterministic). Tools: `get_spending_now` (read), `set_spending_windows`
   If you already spent on … tell me roughly how much and I'll record it");
   the answer is recorded as expenses. A month the rollover or the app laid
   out has no stamp: its periods run from the 1st and the money of ended
-  periods is **held** and asked about, never assumed still on hand.
+  periods is **held** and asked about, never assumed still on hand. Since
+  2.14.0 the month's **last** period has it as part of what is left
+  (`from_ended_periods`), because no later one is left to keep it for: one
+  budget had said "86.30 through Dec 31" and 220.50 left. MITA still asks once
+  whether any of it went on something not recorded.
 * **Spending** in a period comes out of it first; beyond it, from money held
   from ended periods, then proportionally from the open periods.
+* **When the month has less than the budgets hold** (since 2.14.0), the open
+  periods give way in proportion, and `limiting_factor` names the cause:
+  `spending_elsewhere` (a budget went over, or spending was in none),
+  `income_does_not_cover`, or `bills_and_savings_first`, which until 2.13.2 was
+  said whatever the cause was.
 * **Today's answer** (`get_spending_now`): today's periods with what is left
   and the date each has to last until, suggested purchases for today, what
   is held from ended periods (a question, never assumed on hand), what is
@@ -75,7 +92,8 @@ deterministic). Tools: `get_spending_now` (read), `set_spending_windows`
 ## Limits (stated, not hidden)
 
 * Paydays split a line only for users paid twice a month; a monthly payday
-  does not change the proposal (the kind of spending decides).
+  does not change the proposal (the kind of spending decides). Weekly pay has
+  no stated days, so it divides nothing.
 * Category-specific proposals use the kind of spending, the stated pattern,
   the user's own records and the paydays; MITA does not see a bank balance,
   so "money available now" is MITA's plan minus what is recorded, held and

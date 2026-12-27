@@ -1,6 +1,6 @@
 # Handoff — MITA in ChatGPT (MCP), 2026-11-03
 
-> **History.** The current state is in `release-2.13/README.md` and
+> **History.** The current state is in `../release/README.md` and
 > `staging.md`. The "current state" sections below are of November 2026.
 
 ## Current state: the redesigned calendar live on staging, waiting for the owner's real-ChatGPT run (MCP 2.6.0)
