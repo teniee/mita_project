@@ -175,8 +175,10 @@ PREVIEW_DESCRIPTION = (
     "(amount_basis) — purchases the user described with their usual amount, then "
     "their own history on the line (at least two purchase days in each of at "
     "least two fully recorded months), then official "
-    "figures for their income group (income_position), then MITA's "
-    "generic share. When the user states their own monthly "
+    "figures for their income group (income_position). Ask about missing "
+    "amounts. Treat any legacy generic share as unconfirmed. "
+    "Unallocated income is outside the plan. Never count it as cash. "
+    "When the user states their own monthly "
     "amount for something ('fuel <amount>', 'cigarettes <amount>'), pass "
     "it in budget_lines with the user's own name for it as label: MITA keeps it "
     "exactly as a line of the user's (source set_by_you, category 'my:<label>') "
@@ -800,9 +802,17 @@ def preview_out(
         "fifth, then MITA's generic share. A starting plan, not an assessment "
         "of the user.",
     ]
+    if draft.evidence_first:
+        assumptions = [
+            "Keep the user's amounts. For other lines use their stated purchases, "
+            "then their recorded history, then relevant official spending figures. "
+            "Ask about missing amounts one at a time. Never use a share of income."
+        ]
     if position is not None:
         assumptions.append(
-            personalization_tools.position_words(position, statistics_lines)
+            personalization_tools.position_words(
+                position, statistics_lines, evidence_first=draft.evidence_first
+            )
         )
     provisional_years = sorted(
         {
@@ -819,9 +829,13 @@ def preview_out(
         assumptions.append(
             us_spending.PROVISIONAL_NOTE.format(survey=survey, year=year)
         )
-    if (position is None or position.tier is None) and not statistics_lines:
+    if (
+        not draft.evidence_first
+        and (position is None or position.tier is None)
+        and not statistics_lines
+    ):
         assumptions.append(INCOME_BANDS_NOTE)
-    elif position is None or position.tier is None:
+    elif not draft.evidence_first and (position is None or position.tier is None):
         assumptions.append(NATIONAL_FIGURES_NOTE)
     assumptions += [
         "Each saved bill is planned in full on its due date. A line the user "
@@ -846,7 +860,7 @@ def preview_out(
             "Personalized: MITA budgets only the lines the user confirmed (their "
             "own lines and the spending they described). Lines they never "
             "mentioned are in not_included, not budgeted; their money stays "
-            "unallocated and free to spend."
+            "outside the plan."
         )
     else:
         open_parts = [
@@ -860,7 +874,7 @@ def preview_out(
         assumptions.append(
             "Preliminary: not confirmed yet — "
             + "; ".join(open_parts)
-            + ". Lines marked mita_suggested are MITA's default lines, not the "
+            + ". Lines marked mita_suggested are estimates, not the "
             "user's choices; ask which apply."
         )
     if ctx.income_regularity == "variable":
@@ -909,15 +923,15 @@ def preview_out(
                 else ""
             )
         )
-    elif ctx.household_size is not None:
+    elif ctx.household_size is not None and not draft.evidence_first:
         assumptions.append(
             f"Household size ({ctx.household_size}) is recorded; without official "
             "income figures for the country MITA's own shares do not change with it."
         )
     if alloc.unallocated > 0:
         assumptions.append(
-            f"{money(alloc.unallocated)} is left unallocated by MITA's rules and is "
-            "free to spend."
+            f"{money(alloc.unallocated)} is unallocated income outside the calendar. "
+            "It does not establish a cash balance or spending limit."
         )
     warnings: List[str] = []
     if (
@@ -956,7 +970,9 @@ def preview_out(
     for code, average in history.category_averages.items():
         key = lines_rule.line_of(code)
         recorded[key] = recorded.get(key, Decimal("0.00")) + average
-    spendable = draft.plan_total - alloc.savings + alloc.unallocated
+    spendable = draft.plan_total - alloc.savings
+    if not draft.evidence_first:
+        spendable += alloc.unallocated
     if (
         history.average_monthly_spending is not None
         and history.average_monthly_spending > spendable
@@ -988,6 +1004,10 @@ def preview_out(
     assumptions.extend(draft.assumed)
     not_budgeted = [described_out(item, ctx.currency) for item in draft.described]
     warnings.extend(item.question for item in not_budgeted)
+    if draft.evidence_first and not alloc.allocations and not not_budgeted:
+        warnings.append(
+            "Nothing is budgeted yet. Ask for one monthly cost before saving."
+        )
     if draft.as_payments:
         assumptions.append(described.say_payments(draft.as_payments))
     if not setup_queries.savings_set(ctx):
@@ -1352,7 +1372,7 @@ def preview_out(
         ),
         user_set_total=money(draft.user_set_total),
         unallocated=money(alloc.unallocated),
-        flexible_total=money(alloc.discretionary_total),
+        flexible_total=money(draft.flexible_total),
         plan_total=money(draft.plan_total),
         daily_flexible_average=money(draft.daily_flexible_average),
         days_in_month=draft.days_in_month,

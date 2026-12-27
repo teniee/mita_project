@@ -1,4 +1,14 @@
-# MITA 2.15.0 financial model pilot
+# MITA 2.15.1 for ChatGPT
+
+## 2.15.1 launch settings
+
+Set `MITA_EVIDENCE_FIRST=1` on the MCP service before deploying the approved commit. No schema change from 2.15.0 (0050). For new budgets MITA uses stated amounts, purchases, recorded spending and applicable official statistics. Unsupported costs need a user answer. Unassigned income stays outside the calendar and the monthly spending average. Existing months with unsupported saved categories retain the legacy calculation on re-preview.
+
+Use `tests_mcp/test_evidence_first_budget.py` for the six synthetic households in five situations each and the boundary cases. Run `tests_mcp/test_review_account.py` with the switch enabled for the listing checks. Check the version and tool fingerprint after deployment. A staging service lists 35 tools. Public deployments list the 30 tools used by the submission package and omit the five cash pilot calls.
+
+The pilot controls below apply separately. No public release of balance or income tracking is included.
+
+## MITA 2.15.0 financial model pilot
 
 ## Scope and controls
 

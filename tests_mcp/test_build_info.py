@@ -91,3 +91,21 @@ async def test_what_a_client_receives_is_what_health_names(make_service, seed):
     assert build["commit"] is None
     calendar = next(t for t in tools if t.name == "show_financial_calendar")
     assert (calendar.meta or {})["ui"]["resourceUri"] == build["component_uri"]
+
+
+async def test_public_server_matches_submission_without_synthetic_tools(make_service):
+    from app.mcp.tools import PUBLISHED_TOOLS, RELEASE_TOOLS
+    from tests_mcp.conftest import make_settings
+
+    assert set(PUBLISHED_TOOLS) - set(RELEASE_TOOLS) == {
+        "get_money_history",
+        "set_money_on_hand",
+        "record_income",
+        "correct_income",
+        "cancel_balance_check",
+    }
+    assert len(RELEASE_TOOLS) == 30
+    for env in ("prod", "production", "staging"):
+        service = make_service(make_settings(environment=env))
+        names = {tool.name for tool in await service.server.list_tools()}
+        assert names == set(PUBLISHED_TOOLS if env == "staging" else RELEASE_TOOLS)

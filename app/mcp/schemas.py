@@ -2305,7 +2305,7 @@ class UnconfirmedMoneyOut(_Out):
         )
     )
     unallocated: Money = money_field(
-        "What stayed unallocated: still free to spend and inside the daily figure."
+        "Unassigned income outside the calendar. This does not establish a cash balance."
     )
 
 
@@ -2528,11 +2528,11 @@ class BudgetPreviewOut(_Out):
         "Sum of the user's own budget lines (source set_by_you)."
     )
     unallocated: Money = money_field(
-        "Money MITA's rules leave unassigned to any line (free to spend)."
+        "Income outside all plan lines. Never infer available cash from this amount."
     )
     flexible_total: Money = money_field(
-        "Income minus fixed obligations, savings, goal_reservations and the "
-        "user's own lines: MITA's lines plus unallocated."
+        "MITA's funded spending lines. Legacy percentage budgets also include "
+        "unallocated income here. Use plan_total for the calendar."
     )
     plan_total: Money = money_field(
         "Everything the saved plan lays out over the month's days."

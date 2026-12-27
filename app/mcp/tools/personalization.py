@@ -126,10 +126,11 @@ def _lines_words(lines) -> str:
     return ", ".join(category_label(code) for code in sorted(lines))
 
 
-def position_words(position, statistics_lines=()) -> str:
+def position_words(position, statistics_lines=(), *, evidence_first=False) -> str:
     """One sentence for the assumptions list. ``statistics_lines``: MITA's
     lines whose amount official figures set in this draft."""
     where = country_name(position.country) if position.country else "the country"
+    other_lines = "ask for amounts without evidence" if evidence_first else OTHER_LINES
     if getattr(position, "area", None) and position.quintile is not None:
         span = FIFTH_WORDS[position.quintile]
         if position.quintile_high:
@@ -148,8 +149,12 @@ def position_words(position, statistics_lines=()) -> str:
                 f"state position), adjusted to {position.area_name}'s price level "
                 "(BEA) and the household's size, set "
                 f"{_lines_words(statistics_lines)} (amount_basis "
-                "regional_statistics); the other lines keep MITA's generic "
-                "shares."
+                "regional_statistics)."
+                + (
+                    ""
+                    if evidence_first
+                    else " The other lines keep MITA's generic shares."
+                )
             )
         if position.status == position_engine.PROVISIONAL:
             text += (
@@ -168,7 +173,7 @@ def position_words(position, statistics_lines=()) -> str:
         if statistics_lines:
             text += (
                 f" Official spending figures set {_lines_words(statistics_lines)};"
-                f" {OTHER_LINES}."
+                f" {other_lines}."
             )
         if position.status == position_engine.PROVISIONAL:
             text += (
@@ -187,6 +192,8 @@ def position_words(position, statistics_lines=()) -> str:
             )
         return text
     if position.tier is not None:
+        if evidence_first:
+            return "A provisional income label does not determine a spending amount."
         return (
             f"Income class: {position.tier.replace('_', ' ')}, provisional — "
             f"{personalization.PROFILE_REASON}; a label only: no class changes an "
@@ -199,7 +206,7 @@ def position_words(position, statistics_lines=()) -> str:
     if statistics_lines:
         text += (
             f" Official national figures for {where} set "
-            f"{_lines_words(statistics_lines)}; {OTHER_LINES}."
+            f"{_lines_words(statistics_lines)}; {other_lines}."
         )
     return text + " Never tell the user they have an income class."
 

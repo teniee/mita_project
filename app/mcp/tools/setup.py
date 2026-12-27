@@ -312,12 +312,12 @@ TOPIC_QUESTIONS: Dict[str, str] = {
         "every month?"
     ),
     setup_queries.TOPIC_REGULAR_PAYMENTS: (
-        "Which regular payments do you have — rent, utilities, loans, "
-        "subscriptions — with amounts and due days? Or none?"
+        "Do you pay rent or a mortgage, or have regular bills or loans? "
+        "What amounts and due days should I plan for, if any?"
     ),
     setup_queries.TOPIC_EVERYDAY_SPENDING: (
-        "What do you spend on in a normal month — groceries, getting around, "
-        "eating out, anything else — roughly how much, and is that everything?"
+        "How do you usually get around (car, public transport or something else) "
+        "and eat (cooking at home or eating out)? What do those typically cost?"
     ),
     setup_queries.TOPIC_IRREGULAR_EXPENSES: (
         "Any irregular costs ahead — yearly bills, repairs, gifts, travel?"
@@ -327,8 +327,7 @@ TOPIC_QUESTIONS: Dict[str, str] = {
 # again (owner brief 2026-12-19, §4: do not repeat what was answered).
 PARTIAL_QUESTIONS: Dict[str, str] = {
     setup_queries.TOPIC_REGULAR_PAYMENTS: (
-        "Besides the regular payments already saved, are there any others — "
-        "rent, utilities, loans, subscriptions? Or is that all?"
+        "Besides the regular payments already saved, are there any others?"
     ),
     setup_queries.TOPIC_EVERYDAY_SPENDING: (
         "Besides what you already told me, is there anything else you spend on "
@@ -396,6 +395,30 @@ def next_step(
     return step
 
 
+def _next_question(state: setup_queries.SetupState, topic: str) -> str:
+    if topic == setup_queries.TOPIC_PROFILE:
+        missing = [
+            name
+            for known, name in (
+                (state.income_set, "monthly income after tax"),
+                (state.currency_set, "currency"),
+                (state.timezone_set, "time zone"),
+                (state.household_size_set, "household size"),
+            )
+            if not known
+        ]
+        return "What should I use for your " + ", ".join(missing[:3]) + "?"
+    if state.topic_state(topic) == setup_queries.STATE_PARTIAL:
+        return PARTIAL_QUESTIONS.get(topic, TOPIC_QUESTIONS[topic])
+    question = TOPIC_QUESTIONS[topic]
+    if (
+        topic == setup_queries.TOPIC_REGULAR_PAYMENTS
+        and not state.savings_preference_set
+    ):
+        question += " How much would you like to set aside each month, if anything?"
+    return question
+
+
 def setup_state_out(
     state: setup_queries.SetupState,
     conflicts: Sequence[SetupConflictOut] = (),
@@ -425,11 +448,7 @@ def setup_state_out(
     questions = [
         SetupQuestionOut(
             topic=topic,
-            question=(
-                PARTIAL_QUESTIONS.get(topic, TOPIC_QUESTIONS[topic])
-                if state.topic_state(topic) == setup_queries.STATE_PARTIAL
-                else TOPIC_QUESTIONS[topic]
-            ),
+            question=_next_question(state, topic),
         )
         for topic in next_questions
     ][:MAX_QUESTIONS]

@@ -8,10 +8,10 @@ Owner brief 2026-12-19 (§3–§6): with TWO new fictional US accounts and real
 OAuth sign-ups (no account is ever looked up or touched by another path),
 through the public endpoints:
 
-* the build: ``/health`` ok, version 2.15.0, schema revision 0050, the
+* the build: ``/health`` ok, version 2.15.1, schema revision 0050, the
   component URI v11 and its SHA-256 equal to this checkout's, the tool list's
   digest equal to this checkout's AND to the digest of the list a client
-  receives, ``initialize.serverInfo`` 2.15.0, the four new tools with their
+  receives, ``initialize.serverInfo`` 2.15.1, the four new tools with their
   annotations, the arguments ``only_this_month`` and ``forget_us_state`` as a
   client is offered them, the v11 component plus the earlier v10 / v9 / v8 / v7 / v5
   addresses (serving the same component), ``show_financial_calendar`` bound to
@@ -112,7 +112,7 @@ from e2e_v2 import PASSED, Session, check, cleanup, connect  # noqa: E402
 
 from app.mcp.build_info import tools_digest  # noqa: E402
 
-VERSION = "2.15.0"
+VERSION = "2.15.1"
 SCHEMA = "0050"
 COMPONENT = "ui://mita/financial-calendar-v11.html"
 LEGACY = (

@@ -153,7 +153,8 @@ LIMITATION_US = (
     "position itself sets no amount: MITA's groceries, dining out and clothing "
     "take national BLS spending of the household's NATIONAL income fifth, at "
     "the state's price level, for its size (amount_basis regional_statistics); "
-    "fuel and every other line keep MITA's generic shares (no verified figure)."
+    "fuel can use an estimate only when the household confirms that expense. "
+    "Check amount_basis for the source used on each line."
 )
 
 METHOD = (

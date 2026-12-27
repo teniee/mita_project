@@ -95,6 +95,10 @@ def save(
     """Write the draft as the month's base plan, with the spending patterns
     the preview asked for. Does not commit."""
     now = now or datetime.now(timezone.utc)
+    if draft.evidence_first and not draft.allocation.allocations:
+        raise ValidationError(
+            "There is nothing to save yet. Ask for one monthly amount and preview again."
+        )
     if draft.moves and not draft.request.apply_existing:
         raise ValidationError(
             "Existing purchases would move. Confirm those changes and preview with apply_existing=true before saving."

@@ -9,8 +9,8 @@ with the one this checkout would publish, without signing in.
 Owner brief 2026-12-18 (§2) and 2026-12-19 (§6): a connection's name proves
 nothing — the build does. The local fingerprint is computed by the same code
 the server runs (``app/mcp/build_info.py``) on a service built in process
-with throwaway settings (the published tool list does not depend on
-settings; nothing connects to a database). ``commit`` is compared with
+with throwaway settings for the target environment. Production omits the
+five synthetic cash pilot tools. Nothing connects to a database. ``commit`` is compared with
 ``--expect-commit`` (default: ``git rev-parse HEAD``), ``environment`` is
 only printed. Prints field names and digests only; exit 1 on any mismatch.
 """
@@ -42,7 +42,7 @@ COMPARED = (
 )
 
 
-async def local_build() -> Dict[str, Any]:
+async def local_build(environment: str = "test") -> Dict[str, Any]:
     from app.mcp.auth.keys import generate_private_key_pem
     from app.mcp.build_info import build_info
     from app.mcp.config import McpSettings
@@ -51,7 +51,7 @@ async def local_build() -> Dict[str, Any]:
 
     secret = "x" * 48
     settings = McpSettings(
-        environment="test",
+        environment=environment,
         public_url="https://fingerprint.invalid",
         auth_mode="builtin",
         private_key_pem=generate_private_key_pem(2048),
@@ -87,8 +87,8 @@ def main() -> int:
     parser.add_argument("--expect-commit")
     args = parser.parse_args()
 
-    local = asyncio.run(local_build())
     if not args.base_url:
+        local = asyncio.run(local_build())
         local["commit"] = head_commit()
         print(json.dumps(local, indent=2, sort_keys=True))
         return 0
@@ -96,6 +96,7 @@ def main() -> int:
     response = httpx2.get(args.base_url.rstrip("/") + "/health", timeout=30)
     body = response.json()
     remote = body.get("build") or {}
+    local = asyncio.run(local_build(remote.get("environment", "test")))
     print(f"/health HTTP {response.status_code} status={body.get('status')}")
     failures = 0
     for field in COMPARED:

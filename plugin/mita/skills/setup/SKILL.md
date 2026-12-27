@@ -116,7 +116,9 @@ facts the user confirmed are saved.
    `budget_lines` (`replaces: ["transport gas"]` for their fuel,
    `["transport public"]` for their pass); MITA's transport lines they do not
    have are `not_applicable` (`save_spending_patterns`).
-7. **Everyday spending.** In one short message: what they regularly spend on
+7. **Everyday spending.** Ask one short follow-up at a time. For food,
+   ask how often they cook or eat out and what that usually costs. Use
+   answers already given. Ask only about missing spending that matters
    — groceries, eating out, coffee, household things, clothes, personal care,
    pets, hobbies, gifts, anything else of their own — roughly how much a
    month, and how they buy: on known days ("groceries every Saturday", "fuel
@@ -180,9 +182,10 @@ facts the user confirmed are saved.
    groceries, for one person at California's prices — BLS 2025 survey, in
    2025 dollars"; BLS's own income groups, chosen apart from the state
    position; an average that includes households that spend little or
-   nothing on it — an estimate, never what people in their state spend), or
-   MITA's generic share (say it is not about them and ask what they really
-   spend). In 2027 these US estimates are marked provisional: say they are
+   nothing on it — an estimate, never what people in their state spend).
+   Ask for a missing cost. Never assign a percentage of income. If an older
+   budget uses a generic share, ask what they really spend. Keep unassigned
+   income outside the calendar and never present it as cash. In 2027 these US estimates are marked provisional: say they are
    2025 dollars, not this year's prices. Fuel gets an estimate only on a fuel
    line the user confirmed (they drive): BLS's "Gasoline and other fuels",
    which includes households that bought none — ask what they really spend;

@@ -119,9 +119,9 @@ def test_release_notes_describe_the_package_version():
 
 
 def test_test_cases_reference_only_published_tools():
-    from app.mcp.tools import PUBLISHED_TOOLS
+    from app.mcp.tools import RELEASE_TOOLS
 
-    assert build_plugin.published_tools() == list(PUBLISHED_TOOLS)
+    assert build_plugin.published_tools() == list(RELEASE_TOOLS)
 
 
 @pytest.mark.parametrize(
@@ -376,7 +376,7 @@ def test_the_icons_are_the_master_logomark():
 def test_skill_names_only_published_tools():
     import re
 
-    from app.mcp.tools import PUBLISHED_TOOLS
+    from app.mcp.tools import RELEASE_TOOLS
 
     text = (build_plugin.PLUGIN_DIR / "skills/setup/SKILL.md").read_text()
     named = set(re.findall(r"`([a-z_]+)`", text)) - {
@@ -456,7 +456,7 @@ def test_skill_names_only_published_tools():
         "average_from_today",  # what is left ÷ the days left, today included
         "counts_on_label",  # a field of a recorded expense
     }
-    assert named and named <= set(PUBLISHED_TOOLS), named - set(PUBLISHED_TOOLS)
+    assert named and named <= set(RELEASE_TOOLS), named - set(RELEASE_TOOLS)
 
 
 def test_starter_prompts_are_the_planned_three():

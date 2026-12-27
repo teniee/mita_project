@@ -27,7 +27,7 @@ Personalized onboarding (2.8): when the user said the spending they described
 is what they regularly spend on (``mcp_setup_answers.everyday_spending =
 described``), MITA's lines they never confirmed are ``unknown`` and left out —
 the same engine run, with those lines among the replaced buckets — and their
-money stays unallocated (spendable, inside the daily figure). They are listed
+money stays unallocated (outside the calendar). They are listed
 with what MITA would suggest, so the user can add them. Without that answer a
 draft is computed exactly as before (every MITA line suggested).
 
@@ -68,6 +68,7 @@ from __future__ import annotations
 import calendar
 import hashlib
 import json
+import os
 from collections import defaultdict
 from dataclasses import dataclass, field, replace
 from datetime import date, timedelta
@@ -428,6 +429,7 @@ class BudgetDraft:
     starts_later: Tuple[Tuple[str, date], ...] = ()
     # 2.11: the household's income position and each MITA line's evidence
     evidence: Optional["personalization.Evidence"] = None
+    evidence_first: bool = False
     # 2.13 (owner brief 2026-12-22): lines whose schedule differs from the
     # saved plan's; the lines continued from an earlier month; the lines for
     # this month only, with how each is bought; the day a line was first
@@ -481,9 +483,16 @@ class BudgetDraft:
         return calendar.monthrange(self.year, self.month)[1]
 
     @property
+    def flexible_total(self) -> Decimal:
+        """Only funded suggestions in the new preview. Older services include the reserve."""
+        if self.evidence_first:
+            return sum(self.allocation.discretionary.values(), ZERO)
+        return self.allocation.discretionary_total
+
+    @property
     def daily_flexible_average(self) -> Decimal:
         """Spending money a day: MITA's flexible part and the user's own lines."""
-        flexible = self.allocation.discretionary_total + self.user_set_total
+        flexible = self.flexible_total + self.user_set_total
         return (flexible / self.days_in_month).quantize(CENT, rounding=ROUND_HALF_UP)
 
     def calendar_entries(self) -> Dict[Tuple[date, str], Decimal]:
@@ -1263,6 +1272,18 @@ def build_draft(
         # is the user's own Fuel line's history when it replaces MITA's
         line_map=line_map(mita_lines | set(lines), replaces, counts),
     )
+    # Opt in per MCP deployment. Keep a month already built with generic
+    # shares editable under its original rules. A new month starts fresh.
+    # Exclude unsupported lines from both comparison runs as well as the
+    # draft so they cannot come back as fictitious "freed" money.
+    unsupported = mita_lines - found.line_amounts.keys()
+    evidence_first = os.getenv("MITA_EVIDENCE_FIRST", "").strip().lower() in {
+        "1",
+        "on",
+        "true",
+    } and unsupported.isdisjoint(saved_totals)
+    if evidence_first:
+        elsewhere = elsewhere | unsupported
     engine_inputs = dict(
         monthly_income=income,
         savings_goal=savings,
@@ -1304,7 +1325,7 @@ def build_draft(
             "Leaving out "
             + ", ".join(label(c) for c in sorted(freed.excluded))
             + f" freed {format(freed.total, 'f')}: MITA's other lines got "
-            f"{format(gained, 'f')} by its usual shares and "
+            f"{format(gained, 'f')} in total and "
             f"{format(freed.unallocated, 'f')} stays unallocated (freed_money). "
             "Show the user; to give it to particular lines instead, set their "
             "amounts with budget_lines (kept exactly) and preview again."
@@ -1493,6 +1514,7 @@ def build_draft(
         open_topics=tuple(state.unknown_required_topics),
         starts_later=starts_later,
         evidence=found,
+        evidence_first=evidence_first,
         schedule_changes=schedule_changes,
         carried_over=carried,
         once=once,

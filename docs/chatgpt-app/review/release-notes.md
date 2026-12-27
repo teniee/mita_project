@@ -2,18 +2,18 @@
 
 ## Submitted text (`plugin.template.json` → `publication.release_notes`)
 
-Plugin package **2.14.0** is the first public submission: no earlier version
+Plugin package **2.15.1** is the first public submission: no earlier version
 was ever submitted to OpenAI. OpenAI asks for notes that "summarize the package
 version being submitted". Shortened on 2026-12-22 from 692 words to a summary:
-every claim below was already in the longer text and is something the 2.14.0
+every claim below was already in the longer text and is something the 2.15.1
 build serves (`docs/chatgpt-app/release-2.13/evidence-matrix.md`,
 `docs/chatgpt-app/release-2.12/evidence-matrix.md`). Publication country: the
 United States only (`publication.countries`). The text below is the package's,
 word for word (tested).
 
-> 2.14.0 — First public release of MITA Finance in ChatGPT, for the United States, in English.
+> 2.15.1 | First public release of MITA Finance in ChatGPT, for the United States, in English.
 >
-> What it does:
+> Features
 > • Sign in to your MITA account, or create one, on MITA's own page.
 > • Record expenses in plain language, one or several at once, or from a receipt photo that ChatGPT reads (MITA never receives the image). Correct or delete them.
 > • Build a monthly budget from your own income, bills, savings target and spending habits. The amounts you set stay exact, and a budget is saved only after you review it.
@@ -21,12 +21,17 @@ word for word (tested).
 > • Open your month as an interactive calendar in the chat and save it as an image.
 > • Keep recurring expenses and savings goals, compare months and see up to twelve months of history.
 >
-> Good to know:
+> How estimates work
 > • If you name your state, MITA's own suggestions for everyday spending such as groceries are estimates from public U.S. statistics for 2025. Your own amounts always come first. MITA forgets your state or your household income whenever you ask.
 > • Usage statistics stay off unless you turn them on.
 > • MITA makes no payments, transfers or trades and is not connected to a bank.
 
 ## History (internal)
+
+**2.15.1**
+
+New budgets on deployments with `MITA_EVIDENCE_FIRST=1` use stated amounts, recorded spending and applicable public statistics. Unassigned income stays outside the spending average.
+
 
 **2.14.0 — one amount per budget, and a calendar that starts with it** (draft PR #294,
 no migration,
