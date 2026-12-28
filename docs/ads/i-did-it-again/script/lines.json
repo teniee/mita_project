@@ -1,0 +1,10 @@
+{
+ "s1": {"file": "voice/s1.wav", "text": "I did it again. A whole month's pay, gone in twenty days."},
+ "s2": {"file": "voice/s2.wav", "text": "And I can't even tell you on what! No trip, nothing crazy. Just coffee, takeout, “eh, it's only twelve bucks.”"},
+ "s3": {"file": "voice/s3.wav", "text": "And I do make a budget! It lasts, like, four days."},
+ "s4": {"file": "voice/s4.wav", "text": "So what is actually gonna stop me?"},
+ "s5": {"file": "voice/s5.wav", "text": "Okay. So there's a plugin in ChatGPT, MITA. You tell it what you make, your bills, what you wanna save. It splits the rest into days."},
+ "s6": {"file": "voice/s6.wav", "text": "So it's not “eight hundred something for the month.” It's “coffee, today, six bucks.” Go over on Saturday? It takes it out of next Saturday."},
+ "s7": {"file": "voice/s7.wav", "text": "And it's free. Like, actually free. You've probably got ChatGPT already, so trying it costs you nothing."},
+ "s8": {"file": "voice/s8.wav", "text": "Open Plugins, find MITA Finance."}
+}

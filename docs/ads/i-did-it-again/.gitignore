@@ -1,0 +1,12 @@
+/out
+/takes
+/frames
+/jobs
+/voice
+/look
+/film/fonts
+/film/data.js
+*.mp4
+*.mkv
+*.wav
+__pycache__/
