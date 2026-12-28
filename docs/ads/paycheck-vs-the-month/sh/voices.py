@@ -20,8 +20,10 @@ if which == 'announcer':
     for k, (ph, sp, pt, ex, fo, stx, cu) in A.items():
         a = v.say(ph, "am_fenrir", sp); a = np.concatenate([np.zeros(600, np.float32), a, np.zeros(1200, np.float32)]); i, j = loud(a); b = trim(shape(a, pt, ex, fo, [(i, j, stx)] if stx != 1 else (), cu)); b = up(b / np.abs(b).max() * .9); sf.write(OUT + f"a_{k}.wav", b, 48000); print(k, round(len(b) / 48000, 2), 's')
 elif which == 'friend':
-    F = {"beat": ("nˈObˌɑdi bˈits ə hˈOl mˈʌnθ. bˌʌt ˈɛniwˌʌn kæn bˈit, wˈʌn dˈA.", 1.0), "plan": ("bˈɪlz ænd sˈAvɪŋz fˈɜɹst. ðˈɛn, ə plˈæn fɔɹ ˈɛvɹi dˈA.", 1.05), "rent": ("ɹˈɛnt? ɔlɹˈɛdi sˈɛt əsˈId.", 1.0), "dinner": ("bˈɪɡ dˈɪnəɹ? nˈɛkst sˈæɾəɹdˌA kˈʌvəɹz ɪt.", 1.0), "cta": ("mˈitə. kəntɹˈOl jʊɹ mˈʌni, dˈAli. ʤˈYn ðə wˈAtlˌɪst.", .98)}
-    for k, (ph, sp) in F.items(): a = trim(v.say(ph, "af_heart", sp)); a = up(a / np.abs(a).max() * .9); sf.write(OUT + f"f_{k}.wav", a, 48000); print(k, round(len(a) / 48000, 2), 's')
+    F = {"beat": ("nˈObˌɑdi bˈits ə hˈOl mˈʌnθ. bˌʌt ˈɛniwˌʌn kæn bˈit, wˈʌn dˈA.", 1.0), "plan": ("bˈɪlz ænd sˈAvɪŋz fˈɜɹst. ðˈɛn, ə plˈæn fɔɹ ˈɛvɹi dˈA.", 1.05), "rent": ("ɹˈɛnt? ɔlɹˈɛdi sˈɛt əsˈId.", 1.0), "dinner": ("bˈɪɡ dˈɪnəɹ? nˈɛkst sˈæɾəɹdˌA kˈʌvəɹz ɪt.", 1.0), "cta": ("kəntɹˈOl jʊɹ mˈʌni, dˈAli. tɹˈI ðə mˈitə plˈʌɡˌɪn ɪn ʧˈæt ʤˌi pˌi tˈi.", 1.05)}
+    for k, (ph, sp) in F.items():
+        if sys.argv[2:] and k not in sys.argv[2:]: continue
+        a = trim(v.say(ph, "af_heart", sp)); a = up(a / np.abs(a).max() * .9); sf.write(OUT + f"f_{k}.wav", a, 48000); print(k, round(len(a) / 48000, 2), 's')
 else:
     rng = np.random.default_rng(5); names = "af_bella af_nova af_sarah af_sky am_adam am_eric am_liam am_michael am_onyx am_puck bf_emma bm_george bm_lewis am_fenrir".split()
     def crowd(ph, dur, n, spread, curve, seed, layers=2, st=(2.2, 3.2)):

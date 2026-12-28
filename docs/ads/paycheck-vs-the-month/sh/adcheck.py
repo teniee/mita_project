@@ -9,7 +9,7 @@ for s in p["streams"]: print({k:s.get(k) for k in ("codec_name","profile","level
 print("size %.1f MB, %.2f s"%(int(p["format"]["size"])/1e6,float(p["format"]["duration"])),'| tags',p["format"].get("tags"))
 W,H=54,96; raw=run("ffmpeg","-loglevel","error","-i",F,"-vf",f"scale={W}:{H}:flags=area,format=rgb24","-f","rawvideo","-").stdout
 v=np.frombuffer(raw,np.uint8).reshape(-1,H,W,3).astype(float); d=np.abs(np.diff(v,axis=0)).mean((1,2,3)); same=int((d<.02).sum()); flat=[i for i in range(len(v)) if v[i].std((0,1)).max()<1.2]
-print("frames",len(v),"| identical neighbours:",same,"| flat frames:",flat[:20]); (len(v)==1749) or bad.append('frame count'); same<8 or bad.append('frozen'); flat and bad.append('flat')
+print("frames",len(v),"| identical neighbours:",same,"| flat frames:",flat[:20]); (len(v)==round(json.load(open(A+'film/tl.json'))['beats']*60/140*60)) or bad.append('frame count'); same<8 or bad.append('frozen'); flat and bad.append('flat')
 for j in JO: print(f"joint {j} (beat {j/60/(60/140):.2f}) step {d[j-1]:.2f}, before {d[j-3]:.2f} {d[j-2]:.2f} | after {d[j]:.2f} {d[j+1]:.2f}")
 w=run("ffmpeg","-loglevel","error","-i",F,"-f","f32le","-ac","2","-ar","48000","-").stdout; a=np.frombuffer(w,np.float32).reshape(-1,2).astype(float); m,_=sf.read(A+"sound/master.wav"); n=min(len(a),len(m))
 c=np.fft.irfft(np.fft.rfft(a[:n].mean(1),2*n)*np.conj(np.fft.rfft(m[:n].mean(1),2*n))); k=int(np.argmax(c)); k=k-2*n if k>n else k; L=pyln.Meter(48000).integrated_loudness(a); tp=20*np.log10(np.abs(resample_poly(a,4,1,axis=0)).max())
