@@ -1,0 +1,9 @@
+/* node shot.js out.jpg cols cellwidth [safe] beat beat ...   contact sheet of single moments (beats) */
+const { chromium } = require('playwright'); const fs = require('fs');
+(async () => {
+  let [out, cols, cw, ...L] = process.argv.slice(2); const safe = L[0] === 'safe'; if (safe) L.shift(); cols = +cols; cw = +cw; const ch = Math.round(cw * 1920 / 1080);
+  const b = await chromium.launch({ args: ['--allow-file-access-from-files', '--force-color-profile=srgb', '--disable-lcd-text', '--font-render-hinting=none'] }), p = await b.newPage({ viewport: { width: 1080, height: 1920 } }); p.on('pageerror', e => console.log('ERROR', e.message)); p.on('console', m => m.type() === 'error' && console.log('CONSOLE', m.text().slice(0, 300)));
+  await p.goto('file://' + __dirname + '/ad-9x16.html' + (safe ? '?safe=1' : '')); await p.waitForFunction('window.READY', null, { timeout: 30000 }); const R = []; const t0 = Date.now();
+  for (const s of L) { const err = await p.evaluate(async q => { try { await seek(q * B); return ''; } catch (e) { return e.stack; } }, +s); if (err) console.log('beat', s, err.slice(0, 400)); R.push((await p.screenshot({ type: 'jpeg', quality: 90 })).toString('base64')); }
+  console.log('ms per moment', Math.round((Date.now() - t0) / L.length)); const q = await b.newPage({ viewport: { width: cols * cw, height: Math.ceil(L.length / cols) * ch } }); await q.setContent('<style>body{margin:0;display:flex;flex-wrap:wrap;background:#fff}div{position:relative;line-height:0}span{position:absolute;left:4px;top:4px;background:#000;color:#fff;font:14px/18px sans-serif;padding:0 5px}</style>' + R.map((r, i) => `<div><img width=${cw} height=${ch} src="data:image/jpeg;base64,${r}"><span>${L[i]}</span></div>`).join('')); await q.waitForTimeout(250); await q.screenshot({ path: out, type: 'jpeg', quality: 88 }); await b.close();
+})();

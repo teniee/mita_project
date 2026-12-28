@@ -1,0 +1,6 @@
+{"bpm":140,"beats":68,
+ "vo":[["a_payday",0.0],["a_vs",4.05],["a_fight",7.0],["a_car",8.0],["a_vet",10.0],["a_birthday",11.9],["a_wedding",16.0],["a_sale",17.0],["a_concert",18.0],["a_takeout",19.0],["a_day23",22.35],["a_ko",26.1],
+       ["f_beat",28.5],["f_plan",36.3],["a_round2",43.95],["f_rent",46.45],["f_dinner",50.5],["a_cleared",56.0],["f_cta",60.55]],
+ "scenes":{"punch":0,"title":4,"tyre":8,"cat":10,"cake":12,"flowers":16,"boxes":17,"speaker":18,"pizza":19,"crowd":20,"coffee":22,"friend":28,"plan":36,"round2":44,"dinner":50,"win":55.5,"five":57.9,"end":60},
+ "hits":[[1,"RENT",1400.00,1],[8,"CAR REPAIR",640.00,4],[10,"VET BILL",385.00,7],[13,"BIRTHDAY",180.00,11],[16,"WEDDING",250.00,14],[17,"BIG SALE",260.00,16],[18,"CONCERT",190.00,18],[19,"TAKEOUT",160.50,20],[20.5,"GROCERIES",420.00,21],[21.25,"POWER · PHONE · WI-FI",310.00,22],[25,"COFFEE",4.50,23]],
+ "boop":25,"faint":25.85,"ko":26.1,"phone":33.6,"zoom":35.2,"bills":36.35,"savings":37.35,"days0":39.6,"days1":43.5,"stop":46,"push":48.7,"catch":50.55,"bite":53.1,"next":52.2,"tick0":55.5,"tick1":56.0,"cleared":56.0,"clap5":58.88,"logo":60,"cta":65.08}

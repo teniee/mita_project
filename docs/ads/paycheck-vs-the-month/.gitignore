@@ -1,0 +1,16 @@
+/stk
+/seq
+/cut
+/spr
+/img
+/up
+/tools
+/wheels
+/sound
+/final
+/out
+/voice/cand
+/voice/final/*.wav
+*.mp4
+*.progress
+__pycache__/
