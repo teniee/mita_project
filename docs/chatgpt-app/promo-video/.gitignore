@@ -1,0 +1,5 @@
+out/
+*.mp4
+*.progress
+audio/*.wav
+__pycache__/
