@@ -1,0 +1,24 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><title>MITA film, 9:16</title>
+<style>
+@font-face{font-family:Sora;src:url(fonts/sora.woff2);font-weight:100 800}
+@font-face{font-family:Manrope;src:url(fonts/manrope.woff2);font-weight:200 800}
+@font-face{font-family:Inter;src:url(fonts/inter.woff2);font-weight:100 900}
+@font-face{font-family:"Space Mono";src:url(fonts/mono400.woff2);font-weight:400}
+@font-face{font-family:"Space Mono";src:url(fonts/mono700.woff2);font-weight:700}
+:root{--navy:#193C57;--yellow:#FFD25F;--red:#F44336;--teal:#14B8A6;--purple:#6B73FF;--tealL:#CCFBF1;--cream:#FFF9F0}
+*{box-sizing:border-box}html,body{margin:0;background:#000}
+#stage{position:relative;width:1080px;height:1920px;overflow:hidden;background:var(--cream);font-family:Manrope;color:var(--navy);-webkit-font-smoothing:antialiased;font-kerning:normal}
+.scene{position:absolute;inset:0;overflow:hidden}
+.fill{position:absolute;inset:0}.abs{position:absolute;left:0;top:0}
+.p3{transform-style:preserve-3d}
+.ico{display:block;width:100%;height:100%}
+.mark,.word{display:block}
+.wm{display:inline-block;overflow:visible}.w{display:inline-block}.ch{display:inline-block}
+.h{font-family:Sora;font-weight:800;letter-spacing:-.035em;line-height:1.02}
+.mono{font-family:"Space Mono";letter-spacing:-.02em}
+.odo{display:inline-flex;line-height:1}.od{display:inline-block;height:1em;overflow:hidden;width:.62em}.odr{display:block}.odr i{display:block;height:1em;line-height:1;font-style:normal;text-align:center}.of{display:inline-block;line-height:1}
+</style></head><body><div id="stage"></div>
+<script>/* 1080x1920; the optical centre is above the middle, because the apps cover the lower part of the frame */window.FORMAT={W:1080,H:1920,CX:540,CY:860};</script>
+<script src="timeline.js"></script><script src="widget-9x16.js"></script><script src="engine.js"></script><script src="icons.js"></script><script src="wordmark.js"></script>
+<script src="lib.js"></script><script src="lib-9x16.js"></script><script src="scenes-9x16/s1.js"></script><script src="scenes-9x16/s2.js"></script><script src="scenes-9x16/s3.js"></script><script src="scenes-9x16/s4.js"></script><script src="scenes-9x16/s6.js"></script><script src="scenes-9x16/s7.js"></script>
+<script>document.fonts.ready.then(()=>Promise.all(['800 40px Sora','700 40px Sora','600 40px Sora','800 40px Manrope','700 40px Manrope','600 40px Manrope','500 40px Manrope','700 40px "Space Mono"','400 40px "Space Mono"','700 40px Inter','400 40px Inter'].map(f=>document.fonts.load(f)))).then(()=>F.start());</script></body></html>

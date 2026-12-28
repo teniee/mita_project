@@ -48,7 +48,8 @@
   const digitsOf = (v, whole, dec) => { const out = [], n = Math.max(0, v) * 10 ** dec; for (let p = whole + dec - 1; p >= 0; p--) { const u = n / 10 ** p; const f = Math.floor(u + 1e-9); let r = 0; if (p === 0) r = u - f; else { const below = (n % 10 ** p) / 10 ** p; r = below > .9 ? (below - .9) / .1 : 0; } out.push(f % 10 + r); } return out; };
   const vo = id => TL.vo.find(v => v.id === id);
   const wt = (id, i) => vo(id).words[i].t;
-  window.F = { BPM, B, b: n => n * B, clamp, lerp, E, seg, key, rng, noise, hash, el, set, words, chars, money, Odo, digitsOf, vo, wt, scenes: [], events: [] };
+  /* the frame: size and optical centre; a page for another format sets FORMAT before this file */
+  window.F = { ...(window.FORMAT || { W: 1920, H: 1080, CX: 960, CY: 540 }), BPM, B, b: n => n * B, clamp, lerp, E, seg, key, rng, noise, hash, el, set, words, chars, money, Odo, digitsOf, vo, wt, scenes: [], events: [] };
   F.scene = (name, a, b, build) => F.scenes.push({ name, a, b, build });
   /* sound cues, read by the audio build */
   F.cue = (t, type, o = {}) => F.events.push({ t: +t.toFixed(4), type, ...o });

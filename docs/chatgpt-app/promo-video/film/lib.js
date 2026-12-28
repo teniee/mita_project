@@ -36,7 +36,7 @@
     const R0 = persp.getBoundingClientRect(), T = (x, y) => new DOMMatrix().translate(x, y, 0), box = new Map(), holders = new Set();
     const measure = n => { if (!box.has(n)) { const r = n.getBoundingClientRect(); box.set(n, { x: r.left - R0.left + r.width / 2, y: r.top - R0.top + r.height / 2, w: r.width, h: r.height }); } };
     const items = leaves.map(n => { const up = []; for (let k = n.parentElement; k !== persp; k = k.parentElement) up.unshift(k); [n, ...up].forEach(measure); up.forEach(k => holders.add(k)); if (getComputedStyle(n).position === 'static') n.style.position = 'relative'; return { n, up, group: up.filter(k => !k.classList.contains('wm')).pop() }; });
-    const eye = T(960, 540).multiply(new DOMMatrix([1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, -1 / P, 0, 0, 0, 1])).multiply(T(-960, -540));
+    const eye = T(F.CX, F.CY).multiply(new DOMMatrix([1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, -1 / P, 0, 0, 0, 1])).multiply(T(-F.CX, -F.CY));
     const own = n => { const s = n.style.transform, q = box.get(n); return !s || s === 'none' ? new DOMMatrix() : T(q.x, q.y).multiply(new DOMMatrix(s.replace(/translate\((-?[\d.]+)%, ?(-?[\d.]+)%\)/g, (_, a, b) => `translate(${q.w * a / 100}px, ${q.h * b / 100}px)`))).multiply(T(-q.x, -q.y)); };
     let on = false;
     return (active = true) => {
