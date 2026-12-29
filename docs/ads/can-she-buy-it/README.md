@@ -25,7 +25,7 @@ Needs Node with Playwright (Chromium), ffmpeg, and Python with numpy, scipy, sou
 python sh/score.py out/mix.wav out/parts                       # -14 LUFS; works from this folder alone
 node film/shot.js sheet.jpg 4 270 1.2 10.8 28.6 48             # single moments: columns, width, beats; "safe" before the beats shows the platform margins
 node film/strip.js strip.jpg 7 13 .15 14                       # small frames in a row, to judge a movement
-node film/render.js out/ad-9x16.mp4 out/mix.wav                # about 3 minutes on 4 cores, encodes in one go, no intermediate files
+node film/render.js out/ad-9x16.mp4 out/mix.wav                # about 4 minutes on 4 cores, encodes in one go, no intermediate files
 node film/render.js out/ad-4x5.mp4 out/mix.wav 45              # own layout, cropped to 1080 x 1350
 ```
 
