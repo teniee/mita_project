@@ -16,7 +16,7 @@ def voice():
 def small():
     o = np.zeros((N, 2)); prev = None
     for p in P:
-        t = p['at']; sc = p.get('scene')
+        t = p['at']; sc = p.get('scene') if 'of' not in p else None
         if p.get('mode') == 'green' and (prev is None or prev.get('mode') != 'green'): put(o, pan(whoosh(.34, 3), 0), t - .14, .10)
         if p.get('mode') != 'green' and prev is not None and prev.get('mode') == 'green': put(o, pan(whoosh(.28, 5, 300, 3600), 0), t - .12, .08)
         if sc == 'tell': [put(o, pan(bubble(5 + 4 * i), -.15 + .15 * i), when(p, w) - .08, .30) for i, w in enumerate(('make', 'bills', 'save'))]
@@ -28,7 +28,7 @@ def small():
         if sc == 'next': b = when(p, 'next') - .14; put(o, pan(whoosh(.22, 11, 500, 3200), .2), b + .04, .06); put(o, pan(ding(79), .2), b + .24, .10); put(o, pan(ding(84), .2), b + .33, .11)
         if sc == 'end': put(o, pan(whoosh(.36, 13), 0), t - .14, .08); put(o, pan(ding(77), 0), t + .34, .07); put(o, pan(ding(81), 0), t + .42, .07); put(o, pan(ding(84), 0), t + .50, .08)
         prev = p
-    for s in D.get('stickers') or []: put(o, pan(bubble(2), 0), when(P[s['p']], s['w']) - .04, .34); put(o, pan(ding(88, .7), 0), when(P[s['p']], s['w']) + .04, .06)
+    for s in D.get('stickers') or []: a = when(P[s['p']], s['w']) - .04 if 'w' in s else P[s['p']]['at'] + s['dt'] + .02; put(o, pan(bubble(2), 0), a, .34); put(o, pan(ding(88, .7), 0), a + .08, .06)
     for h in D.get('horn') or []: put(o, pan(horn(h.get('d', .42)), -.05), h['t'], h.get('g', .10))
     return room(o, .25, .10, 2, 7000)
 CH = {'F': (29, (57, 60, 64, 67)), 'Dm': (38, (53, 57, 60, 64)), 'Bb': (34, (57, 60, 62, 65)), 'C': (36, (58, 62, 64, 67)), 'Am': (33, (55, 60, 64, 67))}
@@ -47,7 +47,8 @@ def music(t0, t1, bpm=88):   # four chords and an easy beat; the last chord ring
             put(dr, shaker(.30 if b % 1 else .17, int(2 * b)), t0 + sw(b0 + b) * B)
     return filt(room(o, .9, .18, 4, 4600), 'low', 7500), room(dr, .3, .07, 5)
 if __name__ == '__main__':
-    t = np.arange(N) / SR; vo = voice(); sm = small(); a = next(p for p in P if 'plugin' in p.get('say', '') or p.get('music')); z = P[-1]; mu, dr = music(a['at'] - .02, z['at'] + .6); e = follow(vo, .012, .28); k = uniform_filter1d(np.clip(e / .09, 0, 1), int(.03 * SR))
+    t = np.arange(N) / SR; vo = voice(); sm = small(); a = next(p for p in P if 'plugin' in p.get('say', '') or p.get('music')); t0 = a['at'] - .02; t1 = D['words'][-1]['b'] + .04; bars = int(np.ceil((t1 - t0) * 88 / 240)); mu, dr = music(t0, t1 - .001, 240 * bars / (t1 - t0));   # the last chord falls right after the last word
+    e = follow(vo, .012, .28); k = uniform_filter1d(np.clip(e / .09, 0, 1), int(.03 * SR))
     duck = lambda x, d: x * (10 ** (-d * k / 20))[:, None]; dip = lambda x, d: x - filt(x, 'band', [900, 5200], 1) * (1 - 10 ** (-d * k / 20))[:, None]
     mu = dip(duck(mu, 5.), 5.) * .30; dr = dip(duck(dr, 3.), 4.) * .10; sm = dip(duck(sm, 2.), 4.) * .9; vv = np.stack([vo, vo], 1) * 1.30; bed = filt(np.random.default_rng(7).standard_normal((N, 2)), 'band', [120, 3000]) * .0011
     w = np.ones(N); f = int(.45 * SR); w[-f:] = np.cos(np.linspace(0, np.pi / 2, f)) ** 2; mix = filt(mu + dr + sm + vv + bed, 'high', 28) * w[:, None]

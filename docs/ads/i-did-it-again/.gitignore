@@ -10,3 +10,9 @@
 *.mkv
 *.wav
 __pycache__/
+/people/dl
+/people/emb
+/people/out
+*.so
+*.npz
+*.cube

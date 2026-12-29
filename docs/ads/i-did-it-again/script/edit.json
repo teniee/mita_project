@@ -3,119 +3,209 @@
  "label": "AI-generated actor",
  "pieces": [
   {
-   "take": "s1",
+   "take": "hook",
+   "t0": 0.0,
+   "t1": 1.04,
+   "zoom": 1.0,
+   "talk": 0,
+   "gain": 9
+  },
+  {
+   "take": "hook",
    "say": "I did it again.",
-   "lead": 1.5,
-   "tail": 0.25,
-   "zoom": 1.0
-  },
-  {
-   "take": "s1",
-   "say": "A whole month's pay, gone in twenty days.",
+   "lead": 0.1,
    "tail": 0.22,
-   "zoom": 1.12
-  },
-  {
-   "take": "s2",
-   "say": "And I can't even tell you on what!",
    "zoom": 1.0
   },
   {
-   "take": "s2",
-   "say": "No trip, nothing crazy.",
-   "zoom": 1.1
-  },
-  {
-   "take": "s2",
-   "say": "Just coffee, takeout, “eh, it's only twelve bucks.”",
-   "tail": 0.18,
-   "zoom": 1.0
-  },
-  {
-   "take": "s3",
-   "say": "And I do make a budget!",
+   "take": "hook",
+   "say": "A whole month's pay, gone in twenty days.",
+   "tail": 0.3,
    "zoom": 1.14
   },
   {
-   "take": "s3",
+   "take": "coffee",
+   "say": "And I can't even tell you on what!",
+   "lead": 0.1,
+   "tail": 0.14,
+   "zoom": 1.0,
+   "cy2": 404,
+   "t1": 4.5417
+  },
+  {
+   "take": "coffee",
+   "say": "No trip, nothing crazy.",
+   "lead": 0.1,
+   "tail": 0.16,
+   "zoom": 1.0,
+   "cy2": 404,
+   "t0": 4.5417
+  },
+  {
+   "take": "coffee",
+   "say": "Just coffee, takeout,",
+   "lead": 0.12,
+   "tail": 0.06,
+   "zoom": 1.06,
+   "cy2": 404,
+   "t1": 8.5,
+   "gain": 1.8
+  },
+  {
+   "take": "bucks",
+   "say": "“eh, it's only twelve bucks.”",
+   "lead": 0.08,
+   "tail": 0.16,
+   "zoom": 1.0,
+   "cy2": 404
+  },
+  {
+   "take": "bucks",
+   "t0": 5.29,
+   "t1": 6.0,
+   "talk": 0,
+   "zoom": 1.14
+  },
+  {
+   "take": "notebook",
+   "say": "And I do make a budget!",
+   "lead": 0.1,
+   "tail": 0.42,
+   "zoom": 1.0,
+   "cy2": 404
+  },
+  {
+   "take": "notebook",
    "say": "It lasts, like, four days.",
-   "tail": 0.2,
+   "lead": 0.1,
+   "tail": 0.08,
+   "zoom": 1.1,
+   "cy2": 404,
+   "t1": 7.1667,
+   "gain": 1.5
+  },
+  {
+   "take": "notebook",
+   "t0": 7.1667,
+   "t1": 7.7917,
+   "talk": 0,
    "zoom": 1.0
   },
   {
-   "take": "s4",
+   "take": "notebook",
    "say": "So what is actually gonna stop me?",
-   "lead": 0.12,
-   "tail": 0.55,
-   "zoom": 1.22
-  },
-  {
-   "take": "s5",
-   "say": "Okay. So there's a plugin in ChatGPT, MITA.",
+   "lead": 0.16,
+   "tail": 0.05,
    "zoom": 1.0,
-   "tail": 0.16
+   "cy2": 404,
+   "gain": 3.0
   },
   {
-   "take": "s5",
+   "take": "home",
+   "say": "Okay. So there's a plugin in ChatGPT, MITA.",
+   "lead": 0.04,
+   "tail": 0.16,
+   "zoom": 1.12,
+   "cy2": 404
+  },
+  {
+   "take": "home",
    "say": "You tell it what you make, your bills, what you wanna save.",
    "mode": "green",
-   "scene": "tell"
+   "scene": "tell",
+   "t0": 5.75
   },
   {
-   "take": "s5",
+   "take": "home",
    "say": "It splits the rest into days.",
    "mode": "green",
    "scene": "days",
-   "tail": 0.35
+   "tail": 0.31,
+   "gain": 1.0
   },
   {
-   "take": "s6",
+   "take": "plan",
    "say": "So it's not “eight hundred something for the month.”",
    "mode": "green",
    "scene": "month"
   },
   {
-   "take": "s6",
+   "take": "plan",
    "say": "It's “coffee, today, six bucks.”",
    "mode": "green",
    "scene": "coffee",
    "tail": 0.2
   },
   {
-   "take": "s6",
+   "take": "plan",
    "say": "Go over on Saturday?",
    "mode": "green",
    "scene": "over"
   },
   {
-   "take": "s6",
+   "take": "plan",
    "say": "It takes it out of next Saturday.",
    "mode": "green",
    "scene": "next",
-   "tail": 0.45
+   "tail": 0.45,
+   "gx": 280,
+   "t1": 11.0417
   },
   {
-   "take": "s7",
+   "take": "free",
    "say": "And it's free. Like, actually free.",
    "zoom": 1.12,
-   "tail": 0.15
+   "tail": 0.02,
+   "lead": 0.1,
+   "cy2": 404,
+   "t1": 4.75,
+   "gain": 1.2
   },
   {
-   "take": "s7",
+   "take": "free",
    "say": "You've probably got ChatGPT already, so trying it costs you nothing.",
    "zoom": 1.0,
-   "tail": 0.12
+   "lead": 0,
+   "tail": 0.62,
+   "cy2": 404,
+   "t0": 4.75
   },
   {
-   "take": "s8",
+   "take": "free",
    "say": "Open Plugins, find MITA Finance.",
    "mode": "green",
    "scene": "end",
-   "tail": 1.9
+   "tail": 0.12,
+   "win": [
+    54,
+    1190,
+    560,
+    670
+   ],
+   "gy": 1870,
+   "t1": 11.0417,
+   "gs": 0.525
+  },
+  {
+   "take": "end",
+   "t0": 2.375,
+   "t1": 4.375,
+   "talk": 0,
+   "mode": "green",
+   "scene": "end",
+   "of": 21,
+   "win": [
+    54,
+    1190,
+    560,
+    670
+   ],
+   "gy": 1870,
+   "gs": 0.525
   }
  ],
  "hook": {
-  "out": 2.46,
+  "out": 2.84,
   "y": 360,
   "lines": [
    {
@@ -129,36 +219,126 @@
  },
  "stickers": [
   {
-   "p": 15,
+   "p": 5,
+   "w": "coffee",
+   "s": "−$6",
+   "x": 190,
+   "y": 640,
+   "size": 96,
+   "rot": -0.08,
+   "until": 1,
+   "bg": "#F44336",
+   "c": "#fff",
+   "to": 7
+  },
+  {
+   "p": 5,
+   "w": "takeout",
+   "s": "−$24",
+   "x": 885,
+   "y": 660,
+   "size": 96,
+   "rot": 0.07,
+   "until": 1,
+   "bg": "#F44336",
+   "c": "#fff",
+   "to": 7
+  },
+  {
+   "p": 6,
+   "w": "twelve",
+   "s": "−$12",
+   "x": 196,
+   "y": 860,
+   "size": 96,
+   "rot": 0.05,
+   "until": 1,
+   "bg": "#F44336",
+   "c": "#fff",
+   "to": 7
+  },
+  {
+   "p": 7,
+   "dt": 0.1,
+   "s": "and it's only tuesday",
+   "y": 384,
+   "size": 64,
+   "until": 1,
+   "bg": "#fff"
+  },
+  {
+   "p": 19,
    "w": "free",
    "s": "$0",
    "size": 132,
-   "y": 560,
+   "y": 640,
    "rot": 0.07,
    "until": 1,
-   "x": 800
+   "x": 812
   }
  ],
  "src": {
-  "s5": {
-   "gx": 540,
-   "gs": 0.56,
-   "gy": 2124
+  "home": {
+   "gs": 0.62,
+   "gy": 1920,
+   "win": [
+    54,
+    1136,
+    560,
+    730
+   ],
+   "gx": 334,
+   "warp": [
+    71,
+    75,
+    84
+   ]
   },
-  "s6": {
-   "gx": 540,
-   "gs": 0.56,
-   "gy": 2124
+  "plan": {
+   "gs": 0.62,
+   "gy": 1920,
+   "win": [
+    54,
+    1136,
+    560,
+    730
+   ],
+   "gx": 334,
+   "warp": [
+    57,
+    59,
+    65
+   ]
   },
-  "s7": {
-   "gx": 540,
-   "gs": 0.56,
-   "gy": 2124
+  "free": {
+   "gs": 0.62,
+   "gy": 1920,
+   "win": [
+    54,
+    1136,
+    560,
+    730
+   ],
+   "gx": 334
   },
-  "s8": {
-   "gx": 540,
-   "gs": 0.56,
-   "gy": 2124
+  "end": {
+   "gs": 0.62,
+   "gy": 1920,
+   "win": [
+    54,
+    1136,
+    560,
+    730
+   ],
+   "gx": 334
   }
- }
+ },
+ "notes": [
+  {
+   "p": 19,
+   "to": 20,
+   "s": "ChatGPT account and free MITA account needed",
+   "y": 476
+  }
+ ]
 }
