@@ -1,5 +1,5 @@
 """cut a sheet of 3 x 2 pictures along its white gutters.  split.py name ...   img/<name>.png -> tile/c_<name>0..5.png"""
-import sys, os, numpy as np; from PIL import Image; D = os.path.dirname(os.path.dirname(os.path.abspath(__file__))) + '/'; os.makedirs(D + 'tile', exist_ok=True)
+import sys, os, numpy as np; from PIL import Image; D = os.environ.get('FILM', os.path.dirname(os.path.dirname(os.path.abspath(__file__)))) + '/'; os.makedirs(D + 'tile', exist_ok=True)
 def runs(v):
     r, s = [], None
     for i, x in enumerate(list(v) + [False]):

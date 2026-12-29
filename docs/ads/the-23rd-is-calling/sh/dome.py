@@ -1,5 +1,5 @@
 """the bun touches the upper edge of the picture: free space above, and the corners of the flat cut are taken away so that the top is round again.  dome.py name depth ...   tile/c_* -> tile/d_*"""
-import numpy as np, sys, os; from PIL import Image; D = os.path.dirname(os.path.dirname(os.path.abspath(__file__))) + '/tile'; PAD = 24
+import numpy as np, sys, os; from PIL import Image; D = os.environ.get('FILM', os.path.dirname(os.path.dirname(os.path.abspath(__file__)))) + '/tile'; PAD = 24
 def save(o, n): o = o[:, ::-1] if n == 'hook2' else o; Image.fromarray(o.clip(0, 255).astype(np.uint8)).save(f'{D}/d_{n}.png')      # hook2 is mirrored: the phone comes to the side of the ear that she uses later
 for name, depth in zip(sys.argv[1::2], map(float, sys.argv[2::2])):
     for k in range(6):

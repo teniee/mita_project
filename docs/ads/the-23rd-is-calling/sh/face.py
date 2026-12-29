@@ -1,5 +1,5 @@
 """478 points of the face (MediaPipe Face Landmarker) of every picture -> face/<name>.npy, plus out/face.jpg to look at them.  face.py face_landmarker.task name ..."""
-import sys, os, numpy as np, cv2, mediapipe as mp; from mediapipe.tasks.python import vision; from mediapipe.tasks.python.core.base_options import BaseOptions; H = os.path.dirname(os.path.dirname(os.path.abspath(__file__))) + '/'; [os.makedirs(H + d, exist_ok=True) for d in ('face', 'out')]
+import sys, os, numpy as np, cv2, mediapipe as mp; from mediapipe.tasks.python import vision; from mediapipe.tasks.python.core.base_options import BaseOptions; H = os.environ.get('FILM', os.path.dirname(os.path.dirname(os.path.abspath(__file__)))) + '/'; [os.makedirs(H + d, exist_ok=True) for d in ('face', 'out')]
 F = vision.FaceLandmarker.create_from_options(vision.FaceLandmarkerOptions(base_options=BaseOptions(model_asset_path=sys.argv[1]), num_faces=1, min_face_detection_confidence=.2, min_face_presence_confidence=.2))
 S = []
 for n in sys.argv[2:]:

@@ -1,0 +1,24 @@
+/* node render.js out.mp4 sound.wav|- [45] [ads] [firstFrame lastFrame]
+   Draws the film in several browsers at once and encodes it in one go, so nothing big has to lie on the disk in between.
+   A frame is the mean of several moments within a 180 degree shutter: 4 where little moves, 16 in the quickest moves, else 8.
+   45: the 4:5 layout, 1080 x 1350.  ads: the paid version, without a word about death */
+'use strict';
+const { chromium } = require('playwright'), { spawn } = require('child_process'), fs = require('fs');
+const FPS = 60, CHUNK = 5, WORK = +(process.env.WORK || 5), AHEAD = 3 * WORK, TL = new Function(fs.readFileSync(__dirname + '/tl.js', 'utf8') + ';return TL')(), U = TL.cut, SAY = new Function(fs.readFileSync(__dirname + '/say.js', 'utf8') + ';return SAY')(), word = (l, i) => TL.vo[l] + SAY[l].w[i][1];
+const QUIET = [[.5, .9], [3.25, 3.4], [7.2, 7.5], [10.3, 10.85], [12.3, 12.7], [21.9, 22.1], [31.3, 32.2], [33.3, TL.dur]];      // seconds
+const FAST = [[0, .15], ...['f1', 'she', 'card', 'f2'].map(k => [U[k] - .06, U[k] + .34]), [U.boots - .02, U.boots + .36], [U.she2 - .14, U.she2 + .34], ...U.knock.map(k => [k - .02, k + .2]), [U.open - .02, U.open + .85], [TL.vo.b2 - .12, TL.vo.b2 + .3], [word('b2', 1) - .04, word('b2', 1) + .2], [TL.vo.b3 - .1, TL.vo.b3 + .25], [U.plan - .02, U.plan + .9], [word('v1', 5), word('v1', 5) + .6], [word('v1', 6) - .1, word('v1', 6) + .3], [U.party - .36, U.stop + .45], [U.back - .05, U.back + .3], [U.lid - .55, U.lid + .5], [U.end - .02, U.end + .45], [U.cta - .02, U.cta + .35], [word('v3', 8), word('v3', 8) + .2], [word('v3', 9), word('v3', 9) + .2]];
+const inside = (L, q) => L.some(([a, z]) => q >= a - .034 && q < z), moments = i => { const q = i / FPS; return inside(FAST, q) ? 16 : inside(QUIET, q) ? 4 : 8; };
+const [out, snd, ...o] = process.argv.slice(2), V45 = o[0] === '45'; if (V45) o.shift(); const ADS = o[0] === 'ads'; if (ADS) o.shift(); const A = +(o[0] || 0), Z = +(o[1] || Math.round(TL.dur * FPS)), mute = A || snd === '-';
+if (fs.existsSync(out)) { console.log(out, 'exists'); process.exit(1); }
+const vf = 'scale=in_color_matrix=bt601:in_range=full:out_range=full:flags=accurate_rnd+full_chroma_int,format=gbrp10,deband=1thr=0.012:2thr=0.012:3thr=0.012:4thr=0.012:range=28:blur=1,scale=in_range=full:out_color_matrix=bt709:out_range=limited:flags=accurate_rnd+full_chroma_int:sws_dither=ed,format=yuv420p,noise=alls=2:allf=t';
+const ff = spawn('ffmpeg', ['-n', '-loglevel', 'error', '-f', 'image2pipe', '-c:v', 'mjpeg', '-framerate', String(FPS), '-i', '-', ...(mute ? [] : ['-i', snd]), '-vf', vf, '-map', '0:v', ...(mute ? [] : ['-map', '1:a', '-c:a', 'aac', '-b:a', '256k', '-ar', '48000']),
+  '-c:v', 'libx264', '-preset', 'medium', '-crf', '18', '-profile:v', 'high', '-level', '4.2', '-g', '120', '-maxrate', '16M', '-bufsize', '24M', '-colorspace', 'bt709', '-color_primaries', 'bt709', '-color_trc', 'bt709', '-color_range', 'tv',
+  '-map_metadata', '-1', '-metadata', 'title=RIP my budget', '-movflags', '+faststart', out], { stdio: ['pipe', 'inherit', 'inherit'] });
+let bad = 0, next = 0, taken = 0, drawn = 0; const N = Math.ceil((Z - A) / CHUNK), done = new Map(), t0 = Date.now(), wait = ms => new Promise(q => setTimeout(q, ms)); ff.on('close', c => { if (next < N) { console.log('ffmpeg stopped', c); process.exit(1); } });
+async function worker() {
+  const b = await chromium.launch({ args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist', '--allow-file-access-from-files', '--force-color-profile=srgb', '--disable-lcd-text', '--font-render-hinting=none'] }), p = await b.newPage({ viewport: { width: 1080, height: 1920 } }); p.on('pageerror', e => { bad++; console.log('ERROR', e.message); });
+  await p.goto('file://' + __dirname + '/funeral-9x16.html?' + [V45 && '45=1', ADS && 'ads=1'].filter(Boolean).join('&')); await p.waitForFunction('window.READY', null, { timeout: 60000 });
+  while (taken < N) { const c = taken++, L = []; while (c > next + AHEAD) await wait(15); for (let i = A + c * CHUNK; i < Math.min(Z, A + (c + 1) * CHUNK); i++) { const n = moments(i); L.push(Buffer.from(await p.evaluate(([i, n]) => frame(i, n), [i, n]), 'base64')); drawn += n; } done.set(c, L); } await b.close();
+}
+async function writer() { while (next < N) { const L = done.get(next); if (!L) { await wait(8); continue; } done.delete(next); for (const r of L) if (!ff.stdin.write(r)) await new Promise(q => ff.stdin.once('drain', q)); next++; if (next % 12 === 0) fs.writeFileSync(out + '.progress', `${next * CHUNK}/${Z - A} ${((Date.now() - t0) / 1000).toFixed(0)}s\n`); } ff.stdin.end(); await new Promise(q => ff.on('close', q)); }
+(async () => { await Promise.all([writer(), ...Array.from({ length: WORK }, worker)]); console.log(out, `${Z - A} frames, ${drawn} moments, ${((Date.now() - t0) / 1000).toFixed(0)} s, errors ${bad}`); })();

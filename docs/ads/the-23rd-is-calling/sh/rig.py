@@ -1,12 +1,13 @@
 """The puppet: for every pose, where each point of the picture comes from when the jaw moves (JAW) and when the eyelids move (EYE).
 Backward maps in half floats, one point every two pixels of the 1200 wide picture; made from the 478 points of the face.
-rig.py name ...  reads cut/<name>.png + face/<name>.npy -> stk/<name>.webp (sticker), film/rig/<name>.bin + film/rig.js"""
-import sys, os, json, numpy as np, cv2; from PIL import Image; D = os.path.dirname(os.path.dirname(os.path.abspath(__file__))) + '/'; os.makedirs(D + 'stk', exist_ok=True); sys.path.insert(0, D + '../paycheck-vs-the-month/sh'); from stick import sticker
+rig.py name ...  reads cut/<name>.png + face/<name>.npy -> stk/<name>.webp (sticker), film/rig/<name>.bin + film/rig.js   (in the folder FILM, if it is set)"""
+import sys, os, json, numpy as np, cv2; from PIL import Image; HOME = os.path.dirname(os.path.dirname(os.path.abspath(__file__))) + '/'; D = os.environ.get('FILM', HOME).rstrip('/') + '/'; os.makedirs(D + 'stk', exist_ok=True); sys.path.insert(0, HOME + '../paycheck-vs-the-month/sh'); from stick import sticker
 JAW = [0., .1, .2, .32, .45, .6, .75, .9, 1., 1.12, 1.25]; LID = [0., .3, .55, .8, 1.]; PAD = 110; TOP = 40
 IU, IL = [78, 191, 80, 81, 82, 13, 312, 311, 310, 415, 308], [78, 95, 88, 178, 87, 14, 317, 402, 318, 324, 308]; OU, OL = [61, 185, 40, 39, 37, 0, 267, 269, 270, 409, 291], [61, 146, 91, 181, 84, 17, 314, 405, 321, 375, 291]
 CHIN = [58, 172, 136, 150, 149, 176, 148, 152, 377, 400, 378, 379, 365, 397, 288]
 EYES = [([33, 246, 161, 160, 159, 158, 157, 173, 133], [33, 7, 163, 144, 145, 153, 154, 155, 133], [70, 63, 105, 66, 107], [46, 53, 52, 65, 55]), ([362, 398, 384, 385, 386, 387, 388, 466, 263], [362, 382, 381, 380, 374, 373, 390, 249, 263], [336, 296, 334, 293, 300], [285, 295, 282, 283, 276])]
 NECK = {'day3': .035, 'night5': .03}      # a jar right under the chin must not move with the skin
+STILL = ('she7', 'she8')      # something red held against the cheek does not move with the jaw
 sm = lambda x: np.clip(x, 0, 1) ** 2 * (3 - 2 * np.clip(x, 0, 1))
 def curve(P, x, ends=None):      # a smooth height over x through the points
     P = P[np.argsort(P[:, 0])]; return np.interp(x, P[:, 0], P[:, 1])
@@ -36,7 +37,8 @@ def rig(n):
     bx = [C + R.T @ np.array(q) for q in ((-fw * .56, nose - 8), (fw * .56, nose - 8), (-fw * .56, L[152][1] + fh * .30), (fw * .56, L[152][1] + fh * .30))]; bx = np.array(bx); box = [int(max(0, bx[:, 0].min())) // 2 * 2, int(max(0, bx[:, 1].min())) // 2 * 2, int(min(W, bx[:, 0].max())) // 2 * 2, int(min(H, bx[:, 1].max())) // 2 * 2]
     X, Y, u, v = field(box, None); q = np.linspace(-fw * .75, fw * .75, 1500); vu, vl = smooth(curve(up_in, q), 3), smooth(curve(lo_in, q), 3); inside = sm((np.minimum(q - L[78][0], L[308][0] - q)) / (mw * .05) + .1); gap = np.maximum(0, vl - vu) * inside; mid = (vu + vl) / 2; vu = np.where(gap > 0, vu, mid); vl = vu + gap
     vc = smooth(curve(chin, q), 20); vc = np.maximum(vc, vl + 30); jh = np.exp(-((q - cx) / (fw * .30)) ** 2)                   # the chin goes with the jaw
-    maps = []
+    maps = []; calm = 1.
+    if n in STILL: b_, g_, r_ = [im[..., i].astype(np.float32) for i in range(3)]; red = ((r_ - np.maximum(g_, b_) > 90) & (np.minimum(g_, b_) < 70) & (im[..., 3] > 128)).astype(np.uint8); red = cv2.morphologyEx(cv2.morphologyEx(red, cv2.MORPH_OPEN, np.ones((9, 9))), cv2.MORPH_CLOSE, np.ones((75, 75))); num, lab, st_, _ = cv2.connectedComponentsWithStats(red); red = (lab == 1 + int(np.argmax(st_[1:, 4]))).astype(np.uint8); calm = 1 - cv2.GaussianBlur(cv2.dilate(red, np.ones((13, 13))).astype(np.float32), (0, 0), 5)[box[1]:box[3]:2, box[0]:box[2]:2]; print(n, 'held still:', int(red.sum()))
     for k in JAW:
         d = (1 - k) * gap; du, dl = .16 * d, -.84 * d; dj = -(1 - k) * g0 * (0 if n in JAR else .62) * jh; out = np.empty(u.shape + (2,), np.float32); iu = np.clip((u + fw * .75) / (fw * 1.5) * 1499, 0, 1499); a = iu.astype(int); vis = np.minimum(1, k)
         f = lambda z: np.interp(u.ravel(), q, z).reshape(u.shape); U, LO, G, DU, DL, DJ, VC = map(f, (vu, vl, gap, du, dl, dj, vc)); n0 = nose; v1u, v1l, v1c = U + DU, LO + DL, VC + DJ; end = VC + (NECK.get(n, .24) * fh)
@@ -44,7 +46,7 @@ def rig(n):
         sv = np.where((v >= n0) & (v < v1u), n0 + (v - n0) * (U - n0) / np.maximum(v1u - n0, 1), sv)                                 # the upper lip
         t = v - v1u; top = U + np.minimum(t * comp, G * part); low = LO - np.minimum((v1l - v) * comp, G * (1 - part)); sv = np.where((v >= v1u) & (v < v1l), np.where(t < g1 * part, top, low), sv)
         sv = np.where((v >= v1l) & (v < v1c), LO + (v - v1l) * (VC - LO) / np.maximum(v1c - v1l, 1), sv); sv = np.where((v >= v1c) & (v < end), VC + (v - v1c) * (end - VC) / np.maximum(end - v1c, 1), sv); sv = np.where(v >= end, v, sv)
-        dv = sv - v; edge = sm((fw * .56 - np.abs(u)) / (fw * .10)); dv = dv * edge; out[..., 0] = -dv * s; out[..., 1] = dv * c
+        dv = sv - v; edge = sm((fw * .56 - np.abs(u)) / (fw * .10)); dv = dv * edge * calm; out[..., 0] = -dv * s; out[..., 1] = dv * c
         if n in JAR: jx, jw, jy, sag = JAR[n]; e = (X - jx) / jw; rim = jy + sag * e * e; col = np.abs(e) < 1.03; below = col & (Y >= rim - 1); out[below] = 0; ab = col & (Y < rim - 1); out[..., 1] = np.where(ab, np.minimum(Y + out[..., 1], rim - 3) - Y, out[..., 1])
         maps.append(out)                                              # back to picture axes: (u, v) = R (x, y)
     f = lambda z: np.interp(u.ravel(), q, z).reshape(u.shape); inner = sm((v - f(vu)) / 3 + .5) * sm((f(vl) - v) / 3 + .5) * (f(gap) > 1.5)

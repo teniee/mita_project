@@ -1,5 +1,5 @@
 """enlarge the pictures four times (Real-ESRGAN, see paycheck-vs-the-month/sh/esr.py) and keep them 1500 wide.  up.py threads name ...   tile/d_<name>.png or c_<name>.png -> up/<name>.png"""
-import sys, os, time; H = os.path.dirname(os.path.dirname(os.path.abspath(__file__))); os.makedirs(H + '/up', exist_ok=True); sys.path.insert(0, H + '/../paycheck-vs-the-month/sh'); import esr, torch; from PIL import Image
+import sys, os, time; H = os.path.dirname(os.path.dirname(os.path.abspath(__file__))); sys.path.insert(0, H + '/../paycheck-vs-the-month/sh'); H = os.environ.get('FILM', H); os.makedirs(H + '/up', exist_ok=True); import esr, torch; from PIL import Image
 torch.set_num_threads(int(sys.argv[1])); n = esr.Net('realesrgan-x4plus')
 for f in sys.argv[2:]:
     if os.path.exists(f'{H}/up/{f}.png'): continue

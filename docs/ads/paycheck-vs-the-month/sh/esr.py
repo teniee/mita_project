@@ -2,7 +2,7 @@
 import sys, os; AD = os.path.dirname(os.path.dirname(os.path.abspath(__file__))) + '/'; PV = AD + '../../chatgpt-app/promo-video/'
 import sys, time, zipfile, numpy as np, torch, torch.nn.functional as F; from PIL import Image
 torch.set_grad_enabled(False)
-Z = zipfile.ZipFile(AD + 'wheels/realesrgan_ncnn_py-2.0.0-cp312-none-manylinux1_x86_64.whl')
+Z = zipfile.ZipFile(os.environ.get('ESRGAN_WHEEL', AD + 'wheels/realesrgan_ncnn_py-2.0.0-cp312-none-manylinux1_x86_64.whl'))
 class Net:
     def __init__(s, name, dt=torch.bfloat16):
         s.dt = dt; b = Z.read(f'realesrgan_ncnn_py/models/{name}.bin'); p = 0; s.L = []

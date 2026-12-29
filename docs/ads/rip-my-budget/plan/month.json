@@ -1,0 +1,844 @@
+{
+ "about": "A fictional account, played through the real tools of MITA; every amount and date below is what the server answered. \"before\" is the morning of February 6, \"after\" is the same day once the brunch was recorded. pic/month_before.png and pic/month_after.png are the calendars that MITA drew for the two.  what: [name, planned, spent]",
+ "server": "mita-finance 2.15.1",
+ "today": "2027-02-06",
+ "currency": "USD",
+ "told": {
+  "income": "2400.00",
+  "savings": "250.00",
+  "bills": [
+   [
+    "Rent",
+    "950.00",
+    1
+   ],
+   [
+    "Phone",
+    "45.00",
+    5
+   ],
+   [
+    "Electric",
+    "87.00",
+    12
+   ],
+   [
+    "Car loan",
+    "190.00",
+    26
+   ]
+  ],
+  "budgets": [
+   [
+    "Groceries",
+    "340.00",
+    "every Tuesday"
+   ],
+   [
+    "Eating out",
+    "200.00",
+    "every Saturday"
+   ],
+   [
+    "Gas",
+    "140.00",
+    "every Thursday"
+   ],
+   [
+    "Fun",
+    "160.00",
+    "every Sunday"
+   ],
+   [
+    "Sandalwood candle",
+    "38.00",
+    "on the 17th"
+   ]
+  ]
+ },
+ "recorded": {
+  "date": "2027-02-06",
+  "amount": "70.00",
+  "category": "Eating out"
+ },
+ "before": {
+  "left_to_spend": "758.00",
+  "bills_held": "277.00",
+  "savings_held": "250.00",
+  "available_today": "50.00",
+  "summary": {
+   "stated_monthly_income": "2400.00",
+   "commitments_planned": "1272.00",
+   "set_aside_planned": "250.00",
+   "everyday_planned": "878.00",
+   "total_planned": "2400.00",
+   "total_spent": "1115.00",
+   "not_covered_by_income": "0.00"
+  },
+  "days": {
+   "2027-02-01": {
+    "planned": "950.00",
+    "spent": "950.00",
+    "what": [
+     [
+      "Rent",
+      "950.00",
+      "950.00"
+     ],
+     [
+      "Savings",
+      "12.50",
+      "0.00"
+     ]
+    ]
+   },
+   "2027-02-02": {
+    "planned": "85.00",
+    "spent": "85.00",
+    "what": [
+     [
+      "Groceries",
+      "85.00",
+      "85.00"
+     ],
+     [
+      "Savings",
+      "12.50",
+      "0.00"
+     ]
+    ]
+   },
+   "2027-02-03": {
+    "planned": "0.00",
+    "spent": "0.00",
+    "what": [
+     [
+      "Savings",
+      "12.50",
+      "0.00"
+     ]
+    ]
+   },
+   "2027-02-04": {
+    "planned": "35.00",
+    "spent": "35.00",
+    "what": [
+     [
+      "Gas",
+      "35.00",
+      "35.00"
+     ],
+     [
+      "Savings",
+      "12.50",
+      "0.00"
+     ]
+    ]
+   },
+   "2027-02-05": {
+    "planned": "45.00",
+    "spent": "45.00",
+    "what": [
+     [
+      "Phone",
+      "45.00",
+      "45.00"
+     ],
+     [
+      "Savings",
+      "12.50",
+      "0.00"
+     ]
+    ]
+   },
+   "2027-02-06": {
+    "planned": "50.00",
+    "spent": "0.00",
+    "what": [
+     [
+      "Eating out",
+      "50.00",
+      "0.00"
+     ]
+    ]
+   },
+   "2027-02-07": {
+    "planned": "40.00",
+    "spent": null,
+    "what": [
+     [
+      "Fun",
+      "40.00",
+      "0.00"
+     ]
+    ]
+   },
+   "2027-02-08": {
+    "planned": "0.00",
+    "spent": null,
+    "what": [
+     [
+      "Savings",
+      "12.50",
+      "0.00"
+     ]
+    ]
+   },
+   "2027-02-09": {
+    "planned": "85.00",
+    "spent": null,
+    "what": [
+     [
+      "Groceries",
+      "85.00",
+      "0.00"
+     ],
+     [
+      "Savings",
+      "12.50",
+      "0.00"
+     ]
+    ]
+   },
+   "2027-02-10": {
+    "planned": "0.00",
+    "spent": null,
+    "what": [
+     [
+      "Savings",
+      "12.50",
+      "0.00"
+     ]
+    ]
+   },
+   "2027-02-11": {
+    "planned": "35.00",
+    "spent": null,
+    "what": [
+     [
+      "Gas",
+      "35.00",
+      "0.00"
+     ],
+     [
+      "Savings",
+      "12.50",
+      "0.00"
+     ]
+    ]
+   },
+   "2027-02-12": {
+    "planned": "87.00",
+    "spent": null,
+    "what": [
+     [
+      "Electric",
+      "87.00",
+      "0.00"
+     ],
+     [
+      "Savings",
+      "12.50",
+      "0.00"
+     ]
+    ]
+   },
+   "2027-02-13": {
+    "planned": "50.00",
+    "spent": null,
+    "what": [
+     [
+      "Eating out",
+      "50.00",
+      "0.00"
+     ]
+    ]
+   },
+   "2027-02-14": {
+    "planned": "40.00",
+    "spent": null,
+    "what": [
+     [
+      "Fun",
+      "40.00",
+      "0.00"
+     ]
+    ]
+   },
+   "2027-02-15": {
+    "planned": "0.00",
+    "spent": null,
+    "what": [
+     [
+      "Savings",
+      "12.50",
+      "0.00"
+     ]
+    ]
+   },
+   "2027-02-16": {
+    "planned": "85.00",
+    "spent": null,
+    "what": [
+     [
+      "Groceries",
+      "85.00",
+      "0.00"
+     ],
+     [
+      "Savings",
+      "12.50",
+      "0.00"
+     ]
+    ]
+   },
+   "2027-02-17": {
+    "planned": "38.00",
+    "spent": null,
+    "what": [
+     [
+      "Sandalwood candle",
+      "38.00",
+      "0.00"
+     ],
+     [
+      "Savings",
+      "12.50",
+      "0.00"
+     ]
+    ]
+   },
+   "2027-02-18": {
+    "planned": "35.00",
+    "spent": null,
+    "what": [
+     [
+      "Gas",
+      "35.00",
+      "0.00"
+     ],
+     [
+      "Savings",
+      "12.50",
+      "0.00"
+     ]
+    ]
+   },
+   "2027-02-19": {
+    "planned": "0.00",
+    "spent": null,
+    "what": [
+     [
+      "Savings",
+      "12.50",
+      "0.00"
+     ]
+    ]
+   },
+   "2027-02-20": {
+    "planned": "50.00",
+    "spent": null,
+    "what": [
+     [
+      "Eating out",
+      "50.00",
+      "0.00"
+     ]
+    ]
+   },
+   "2027-02-21": {
+    "planned": "40.00",
+    "spent": null,
+    "what": [
+     [
+      "Fun",
+      "40.00",
+      "0.00"
+     ]
+    ]
+   },
+   "2027-02-22": {
+    "planned": "0.00",
+    "spent": null,
+    "what": [
+     [
+      "Savings",
+      "12.50",
+      "0.00"
+     ]
+    ]
+   },
+   "2027-02-23": {
+    "planned": "85.00",
+    "spent": null,
+    "what": [
+     [
+      "Groceries",
+      "85.00",
+      "0.00"
+     ],
+     [
+      "Savings",
+      "12.50",
+      "0.00"
+     ]
+    ]
+   },
+   "2027-02-24": {
+    "planned": "0.00",
+    "spent": null,
+    "what": [
+     [
+      "Savings",
+      "12.50",
+      "0.00"
+     ]
+    ]
+   },
+   "2027-02-25": {
+    "planned": "35.00",
+    "spent": null,
+    "what": [
+     [
+      "Gas",
+      "35.00",
+      "0.00"
+     ],
+     [
+      "Savings",
+      "12.50",
+      "0.00"
+     ]
+    ]
+   },
+   "2027-02-26": {
+    "planned": "190.00",
+    "spent": null,
+    "what": [
+     [
+      "Car loan",
+      "190.00",
+      "0.00"
+     ],
+     [
+      "Savings",
+      "12.50",
+      "0.00"
+     ]
+    ]
+   },
+   "2027-02-27": {
+    "planned": "50.00",
+    "spent": null,
+    "what": [
+     [
+      "Eating out",
+      "50.00",
+      "0.00"
+     ]
+    ]
+   },
+   "2027-02-28": {
+    "planned": "40.00",
+    "spent": null,
+    "what": [
+     [
+      "Fun",
+      "40.00",
+      "0.00"
+     ]
+    ]
+   }
+  }
+ },
+ "after": {
+  "left_to_spend": "688.00",
+  "bills_held": "277.00",
+  "savings_held": "250.00",
+  "available_today": "0.00",
+  "summary": {
+   "stated_monthly_income": "2400.00",
+   "commitments_planned": "1272.00",
+   "set_aside_planned": "250.00",
+   "everyday_planned": "878.00",
+   "total_planned": "2400.00",
+   "total_spent": "1185.00",
+   "not_covered_by_income": "0.00"
+  },
+  "days": {
+   "2027-02-01": {
+    "planned": "950.00",
+    "spent": "950.00",
+    "what": [
+     [
+      "Rent",
+      "950.00",
+      "950.00"
+     ],
+     [
+      "Savings",
+      "12.50",
+      "0.00"
+     ]
+    ]
+   },
+   "2027-02-02": {
+    "planned": "85.00",
+    "spent": "85.00",
+    "what": [
+     [
+      "Groceries",
+      "85.00",
+      "85.00"
+     ],
+     [
+      "Savings",
+      "12.50",
+      "0.00"
+     ]
+    ]
+   },
+   "2027-02-03": {
+    "planned": "0.00",
+    "spent": "0.00",
+    "what": [
+     [
+      "Savings",
+      "12.50",
+      "0.00"
+     ]
+    ]
+   },
+   "2027-02-04": {
+    "planned": "35.00",
+    "spent": "35.00",
+    "what": [
+     [
+      "Gas",
+      "35.00",
+      "35.00"
+     ],
+     [
+      "Savings",
+      "12.50",
+      "0.00"
+     ]
+    ]
+   },
+   "2027-02-05": {
+    "planned": "45.00",
+    "spent": "45.00",
+    "what": [
+     [
+      "Phone",
+      "45.00",
+      "45.00"
+     ],
+     [
+      "Savings",
+      "12.50",
+      "0.00"
+     ]
+    ]
+   },
+   "2027-02-06": {
+    "planned": "70.00",
+    "spent": "70.00",
+    "what": [
+     [
+      "Eating out",
+      "50.00",
+      "70.00"
+     ]
+    ]
+   },
+   "2027-02-07": {
+    "planned": "40.00",
+    "spent": null,
+    "what": [
+     [
+      "Fun",
+      "40.00",
+      "0.00"
+     ]
+    ]
+   },
+   "2027-02-08": {
+    "planned": "0.00",
+    "spent": null,
+    "what": [
+     [
+      "Savings",
+      "12.50",
+      "0.00"
+     ]
+    ]
+   },
+   "2027-02-09": {
+    "planned": "85.00",
+    "spent": null,
+    "what": [
+     [
+      "Groceries",
+      "85.00",
+      "0.00"
+     ],
+     [
+      "Savings",
+      "12.50",
+      "0.00"
+     ]
+    ]
+   },
+   "2027-02-10": {
+    "planned": "0.00",
+    "spent": null,
+    "what": [
+     [
+      "Savings",
+      "12.50",
+      "0.00"
+     ]
+    ]
+   },
+   "2027-02-11": {
+    "planned": "35.00",
+    "spent": null,
+    "what": [
+     [
+      "Gas",
+      "35.00",
+      "0.00"
+     ],
+     [
+      "Savings",
+      "12.50",
+      "0.00"
+     ]
+    ]
+   },
+   "2027-02-12": {
+    "planned": "87.00",
+    "spent": null,
+    "what": [
+     [
+      "Electric",
+      "87.00",
+      "0.00"
+     ],
+     [
+      "Savings",
+      "12.50",
+      "0.00"
+     ]
+    ]
+   },
+   "2027-02-13": {
+    "planned": "30.00",
+    "spent": null,
+    "what": [
+     [
+      "Eating out",
+      "30.00",
+      "0.00"
+     ]
+    ]
+   },
+   "2027-02-14": {
+    "planned": "40.00",
+    "spent": null,
+    "what": [
+     [
+      "Fun",
+      "40.00",
+      "0.00"
+     ]
+    ]
+   },
+   "2027-02-15": {
+    "planned": "0.00",
+    "spent": null,
+    "what": [
+     [
+      "Savings",
+      "12.50",
+      "0.00"
+     ]
+    ]
+   },
+   "2027-02-16": {
+    "planned": "85.00",
+    "spent": null,
+    "what": [
+     [
+      "Groceries",
+      "85.00",
+      "0.00"
+     ],
+     [
+      "Savings",
+      "12.50",
+      "0.00"
+     ]
+    ]
+   },
+   "2027-02-17": {
+    "planned": "38.00",
+    "spent": null,
+    "what": [
+     [
+      "Sandalwood candle",
+      "38.00",
+      "0.00"
+     ],
+     [
+      "Savings",
+      "12.50",
+      "0.00"
+     ]
+    ]
+   },
+   "2027-02-18": {
+    "planned": "35.00",
+    "spent": null,
+    "what": [
+     [
+      "Gas",
+      "35.00",
+      "0.00"
+     ],
+     [
+      "Savings",
+      "12.50",
+      "0.00"
+     ]
+    ]
+   },
+   "2027-02-19": {
+    "planned": "0.00",
+    "spent": null,
+    "what": [
+     [
+      "Savings",
+      "12.50",
+      "0.00"
+     ]
+    ]
+   },
+   "2027-02-20": {
+    "planned": "50.00",
+    "spent": null,
+    "what": [
+     [
+      "Eating out",
+      "50.00",
+      "0.00"
+     ]
+    ]
+   },
+   "2027-02-21": {
+    "planned": "40.00",
+    "spent": null,
+    "what": [
+     [
+      "Fun",
+      "40.00",
+      "0.00"
+     ]
+    ]
+   },
+   "2027-02-22": {
+    "planned": "0.00",
+    "spent": null,
+    "what": [
+     [
+      "Savings",
+      "12.50",
+      "0.00"
+     ]
+    ]
+   },
+   "2027-02-23": {
+    "planned": "85.00",
+    "spent": null,
+    "what": [
+     [
+      "Groceries",
+      "85.00",
+      "0.00"
+     ],
+     [
+      "Savings",
+      "12.50",
+      "0.00"
+     ]
+    ]
+   },
+   "2027-02-24": {
+    "planned": "0.00",
+    "spent": null,
+    "what": [
+     [
+      "Savings",
+      "12.50",
+      "0.00"
+     ]
+    ]
+   },
+   "2027-02-25": {
+    "planned": "35.00",
+    "spent": null,
+    "what": [
+     [
+      "Gas",
+      "35.00",
+      "0.00"
+     ],
+     [
+      "Savings",
+      "12.50",
+      "0.00"
+     ]
+    ]
+   },
+   "2027-02-26": {
+    "planned": "190.00",
+    "spent": null,
+    "what": [
+     [
+      "Car loan",
+      "190.00",
+      "0.00"
+     ],
+     [
+      "Savings",
+      "12.50",
+      "0.00"
+     ]
+    ]
+   },
+   "2027-02-27": {
+    "planned": "50.00",
+    "spent": null,
+    "what": [
+     [
+      "Eating out",
+      "50.00",
+      "0.00"
+     ]
+    ]
+   },
+   "2027-02-28": {
+    "planned": "40.00",
+    "spent": null,
+    "what": [
+     [
+      "Fun",
+      "40.00",
+      "0.00"
+     ]
+    ]
+   }
+  }
+ }
+}
