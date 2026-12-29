@@ -1,0 +1,197 @@
+{
+ "about": "A fictional account, played through the real tools of MITA; every amount and date below is what the server answered. The picture pic/month.png is its calendar for the same month.",
+ "server": "mita-finance 2.15.1",
+ "today": "2027-02-01",
+ "currency": "USD",
+ "told": {
+  "income": "2400.00",
+  "savings": "250.00",
+  "bills": [
+   [
+    "Rent",
+    "950.00",
+    1
+   ],
+   [
+    "Phone",
+    "45.00",
+    5
+   ],
+   [
+    "Electric",
+    "87.00",
+    12
+   ],
+   [
+    "Car loan",
+    "190.00",
+    26
+   ]
+  ],
+  "budgets": [
+   [
+    "Groceries",
+    "340.00",
+    "every Tuesday"
+   ],
+   [
+    "Eating out",
+    "200.00",
+    "every Saturday"
+   ],
+   [
+    "Gas",
+    "140.00",
+    "every Thursday"
+   ],
+   [
+    "Fun",
+    "160.00",
+    "every Sunday"
+   ],
+   [
+    "Sandalwood candle",
+    "38.00",
+    "on the 17th"
+   ]
+  ]
+ },
+ "summary": {
+  "stated_monthly_income": "2400.00",
+  "commitments_planned": "1272.00",
+  "set_aside_planned": "250.00",
+  "everyday_planned": "878.00",
+  "total_planned": "2400.00",
+  "not_covered_by_income": "0.00",
+  "left_to_spend": "878.00",
+  "average_per_day": "32.52"
+ },
+ "days": {
+  "2027-02-01": {
+   "planned": "950.00",
+   "what": [
+    "Rent"
+   ]
+  },
+  "2027-02-02": {
+   "planned": "85.00",
+   "what": [
+    "Groceries"
+   ]
+  },
+  "2027-02-04": {
+   "planned": "35.00",
+   "what": [
+    "Gas"
+   ]
+  },
+  "2027-02-05": {
+   "planned": "45.00",
+   "what": [
+    "Phone"
+   ]
+  },
+  "2027-02-06": {
+   "planned": "50.00",
+   "what": [
+    "Eating out"
+   ]
+  },
+  "2027-02-07": {
+   "planned": "40.00",
+   "what": [
+    "Fun"
+   ]
+  },
+  "2027-02-09": {
+   "planned": "85.00",
+   "what": [
+    "Groceries"
+   ]
+  },
+  "2027-02-11": {
+   "planned": "35.00",
+   "what": [
+    "Gas"
+   ]
+  },
+  "2027-02-12": {
+   "planned": "87.00",
+   "what": [
+    "Electric"
+   ]
+  },
+  "2027-02-13": {
+   "planned": "50.00",
+   "what": [
+    "Eating out"
+   ]
+  },
+  "2027-02-14": {
+   "planned": "40.00",
+   "what": [
+    "Fun"
+   ]
+  },
+  "2027-02-16": {
+   "planned": "85.00",
+   "what": [
+    "Groceries"
+   ]
+  },
+  "2027-02-17": {
+   "planned": "38.00",
+   "what": [
+    "Sandalwood candle"
+   ]
+  },
+  "2027-02-18": {
+   "planned": "35.00",
+   "what": [
+    "Gas"
+   ]
+  },
+  "2027-02-20": {
+   "planned": "50.00",
+   "what": [
+    "Eating out"
+   ]
+  },
+  "2027-02-21": {
+   "planned": "40.00",
+   "what": [
+    "Fun"
+   ]
+  },
+  "2027-02-23": {
+   "planned": "85.00",
+   "what": [
+    "Groceries"
+   ]
+  },
+  "2027-02-25": {
+   "planned": "35.00",
+   "what": [
+    "Gas"
+   ]
+  },
+  "2027-02-26": {
+   "planned": "190.00",
+   "what": [
+    "Car loan"
+   ]
+  },
+  "2027-02-27": {
+   "planned": "50.00",
+   "what": [
+    "Eating out"
+   ]
+  },
+  "2027-02-28": {
+   "planned": "40.00",
+   "what": [
+    "Fun"
+   ]
+  }
+ }
+}

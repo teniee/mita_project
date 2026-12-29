@@ -1,0 +1,14 @@
+/img
+/tile
+/up
+/cut
+/face
+/stk
+/film/rig
+/film/rig.json
+/out
+/voice/try
+/voice/final/*.wav
+*.mp4
+*.progress
+__pycache__/
