@@ -19,7 +19,7 @@ async function up(t) {      // her payday
 async function dropped(t) {      // “DOWN!”: the candle leaves her hand
   const e = t - T.down - .02; if (e < 0 || e > .5) return; const [x, y, k] = who(T.down, 2), [ax, ay] = ANCHOR.hook3, X = x + (205 - ax) * k + 40 * e, Y = y + (709 - ay) * k - 430 * e + 3100 * e * e; await thing('candle', X, Y, 262 * k, { rot: -2 * e, py: .5 }); g.save(); g.translate(X, Y); g.rotate(-2 * e); g.scale(k, k); tag('$38', 120, 90, { rot: -.12, fs: 58 }); g.restore();
 }
-const TAG = { day3: [612, 1010, .16], hook0: [352, 790, -.16], hook1: [960, 700, .16], hook2: [300, 960, -.10], hook3: [325, 800, -.12] };
+const TAG = { day3: [612, 1010, .16], hook0: [352, 790, -.16], hook1: [960, 700, .16], hook2: [330, 868, -.10], hook3: [325, 800, -.12] };
 async function tagOn(n, P) { const at = TAG[n], s = 1 - E.in2(clamp((FT - T.end) / .2)); if (at && s > 0) tag('$38', at[0], at[1], { rot: at[2] + .05 * Math.sin(TAU * FT / 1.7), fs: 58, s }); }
 function table(y, c, e, a = 1) { if (a <= 0) return; g.save(); g.globalAlpha *= a; g.fillStyle = 'rgba(11,29,44,.22)'; g.fillRect(-60, y - 16, W + 120, 30); g.fillStyle = e; g.fillRect(-60, y, W + 120, H - y + 60); g.fillStyle = c; g.fillRect(-60, y, W + 120, 58); g.fillStyle = 'rgba(255,255,255,.35)'; g.fillRect(-60, y, W + 120, 7); g.restore(); }
 const TBL = 1640;
