@@ -28,7 +28,7 @@ python sh/score.py out/mix.wav out/parts                       # -14 LUFS; works
 node film/shot.js sheet.jpg 4 270 .45 4.3 16.3 24.6            # single moments: columns, width, seconds; "safe" before the seconds shows the platform margins
 FILM_QUERY='?45=1' node film/shot.js sheet.jpg 4 270 .45 4.3   # the same in the 4:5 layout
 node film/strip.js strip.jpg 3.9 4.6 .05 14                    # small frames in a row, to judge a movement
-node film/render.js out/ad-9x16.mp4 out/mix.wav                # encodes in one go, no intermediate files
+node film/render.js out/ad-9x16.mp4 out/mix.wav                # about 6 minutes on 4 cores, encodes in one go, no intermediate files
 node film/render.js out/ad-4x5.mp4 out/mix.wav 45              # own layout, cropped to 1080 x 1350
 ```
 
