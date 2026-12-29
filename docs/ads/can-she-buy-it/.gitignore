@@ -1,0 +1,12 @@
+/img
+/up
+/cut
+/stk
+/look
+/sound
+/out
+/voice/try
+/voice/final/*.wav
+*.mp4
+*.progress
+__pycache__/

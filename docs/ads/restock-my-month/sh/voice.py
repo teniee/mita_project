@@ -1,6 +1,7 @@
 """The soft voice: every line in a few takes."""
 import sys, os, numpy as np, soundfile as sf
-SP = os.environ.get('MITA_VOICE_TOOLS', '')   # a folder with voice/tts.py (Kokoro-82M) and ad/sh/v3.py; sys.path[:0] = [SP + '/voice', SP + '/ad/sh']; import tts
+# MITA_VOICE_TOOLS: a folder with voice/tts.py (Kokoro-82M) and ad/sh/v3.py
+SP = os.environ.get('MITA_VOICE_TOOLS', ''); sys.path[:0] = [SP + '/voice', SP + '/ad/sh']; import tts
 from v3 import f0
 LINES = dict(hello="ɹˌistˈɑk mI mˈʌnθ wɪð mˌi.", bills="bˈɪlz fˈɜɹst. ˈiʧ wˈʌn ˌɔn ɪts dˈA.", save="ɐ lˈɪTᵊl fɔɹ fjˈuʧəɹ mˈi.", treats="lˈɪTᵊl tɹˈits? ˈɑbviəsli.", fun="fˈʌn fɹˈIdˌAz. sˈʌndˌA ɡɹˈOsəɹiz.", big="bˈɪɡ dˈɪnəɹ ˌɔn sˈæTəɹdˌA?", room="nˈɛkst sˈæTəɹdˌA mˌAks ɹˈum.", done="mˈʌnθ, ɹˌistˈɑkt.", cta="mˈitə plˈænz ɪt, dˈA bI dˈA. tɹˈI ðə plˈʌɡˌɪn ɪn ʧˈæt ʤˌi pˌi tˈi.")
 VOICES = dict(nicole='af_nicole', heart='af_heart', mix={'af_heart': .55, 'af_nicole': .45}, mix2={'af_bella': .4, 'af_nicole': .6})

@@ -1,0 +1,87 @@
+{
+ "cash": null,
+ "date": "2027-02-24",
+ "currency": "USD",
+ "plan_status": "generated",
+ "plan_started_on": null,
+ "available_now": "140.00",
+ "items": [
+  {
+   "line": "my:Fun",
+   "line_label": "Fun",
+   "kind": "window",
+   "amount": "140.00",
+   "until": "2027-02-28",
+   "source": "mita_proposal",
+   "window_id": "w_cf462826b1266b53",
+   "period": "proposed",
+   "line_planned": "320.00",
+   "line_left_this_month": "140.00"
+  },
+  {
+   "line": "my:Eating out",
+   "line_label": "Eating out",
+   "kind": "window",
+   "amount": "0.00",
+   "until": "2027-02-28",
+   "source": "mita_proposal",
+   "window_id": "w_9bb07c59cbea0b66",
+   "period": "proposed",
+   "line_planned": "282.00",
+   "line_left_this_month": "0.00"
+  },
+  {
+   "line": "my:Groceries",
+   "line_label": "Groceries",
+   "kind": "window",
+   "amount": "0.00",
+   "until": "2027-02-28",
+   "source": "mita_proposal",
+   "window_id": "w_436c7e3ac0ea07ae",
+   "period": "proposed",
+   "line_planned": "248.00",
+   "line_left_this_month": "0.00"
+  },
+  {
+   "line": "my:Gas",
+   "line_label": "Gas",
+   "kind": "window",
+   "amount": "0.00",
+   "until": "2027-02-28",
+   "source": "mita_proposal",
+   "window_id": "w_0288b431a803e7cc",
+   "period": "proposed",
+   "line_planned": "120.00",
+   "line_left_this_month": "0.00"
+  }
+ ],
+ "no_dates": [],
+ "held_from_ended_periods": "0.00",
+ "spent_today": "0.00",
+ "spent_this_month": "1980.00",
+ "bills_held": "0.00",
+ "savings_held": "0.00",
+ "left_to_spend_this_month": "140.00",
+ "income_shortfall": null,
+ "bills_due_soon": [
+  {
+   "name": "Rent",
+   "outstanding": "950.00",
+   "due_date": "2027-03-01",
+   "state": "upcoming"
+  }
+ ],
+ "average_from_today": null,
+ "average": null,
+ "say": [
+  "Left through Feb 28: Fun $140.00.",
+  "Nothing is left for Eating out, Gas and Groceries this month.",
+  "No purchase has a date this month: no days were named for these budgets."
+ ],
+ "balance_known": false,
+ "basis": "The saved budget for 2027-02: what is left in the periods open today and the purchases dated today, after unpaid bills and savings, never more than the monthly income leaves. MITA does not see a bank balance.",
+ "question": null,
+ "notes": [
+  "Periods with source mita_proposal are MITA's suggestion until the user accepts or changes them (set_spending_windows): say 'MITA suggests'."
+ ]
+}

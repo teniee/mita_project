@@ -1,0 +1,4 @@
+"""first guess of every outline by a net (ISNet, the ONNX file of @imgly/background-removal, AGPL-3.0: a tool, not stored here).  prior.py medium.onnx"""
+import sys, os, numpy as np, onnxruntime as ort; from PIL import Image; H = os.path.dirname(os.path.dirname(os.path.abspath(__file__))); o = ort.SessionOptions(); o.intra_op_num_threads = 4; S = ort.InferenceSession(sys.argv[1], o, providers=['CPUExecutionProvider'])
+for n in [f'she{k}' for k in range(6)] + [f'he{k}' for k in range(6)] + [f'things{k}' for k in range(6)]:
+    im = Image.open(f'{H}/up/{n}.png').convert('RGB'); x = np.asarray(im.resize((1024, 1024), Image.BILINEAR)).astype(np.float32); y = np.clip(S.run(None, {S.get_inputs()[0].name: ((x - 128) / 256).transpose(2, 0, 1)[None]})[0].squeeze(), 0, 1); Image.fromarray((y * 255).astype(np.uint8)).resize(im.size, Image.BICUBIC).save(f'{H}/cut/p_{n}.png'); print(n, round(float(y.mean()), 3), flush=True)
