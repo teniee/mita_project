@@ -96,6 +96,35 @@ async def _post(http, login_url, page, **data):
 # --- no script, nothing third-party ----------------------------------------------
 
 
+def test_chatgpt_connection_allows_platform_relay_only_for_form_redirects():
+    uri = "https://chatgpt.com/connector/oauth/Review_1-x"
+    relay = "https://platform.openai.com/apps-manage/oauth/"
+    headers = pages.security_headers(uri)
+    csp = headers["Content-Security-Policy"]
+    assert f"form-action 'self' https://chatgpt.com {relay};" in csp
+    assert csp.count("platform.openai.com") == 1
+    original = pages.security_headers(REDIRECT)["Content-Security-Policy"]
+    assert csp.replace(f" {relay}", "") == original
+
+
+@pytest.mark.parametrize(
+    "uri",
+    [
+        None,
+        REDIRECT,
+        "https://chatgpt.com/connector/oauth/",
+        "https://chatgpt.com/connector/oauth/abc/extra",
+        "https://chatgpt.com/connector/oauth/abc?next=xyz",
+        "https://chatgpt.com.example.org/connector/oauth/abc",
+        "http://chatgpt.com/connector/oauth/abc",
+        "https://client.example.org/callback",
+    ],
+)
+def test_other_pages_do_not_allow_platform_relay(uri):
+    csp = pages.security_headers(uri)["Content-Security-Policy"]
+    assert "platform.openai.com" not in csp
+
+
 @pytest.mark.parametrize("mode", ["", "&mode=register"])
 async def test_page_runs_no_script_and_loads_nothing_third_party(mcp, mode):
     async with mcp.http() as http:

@@ -46,6 +46,7 @@ from urllib.parse import urlencode, urlparse
 
 from app.core.password_policy import MAX_PASSWORD_LENGTH, MIN_PASSWORD_LENGTH
 from app.mcp.auth.demo import DEMO
+from app.mcp.auth.redirects import redirect_uri_allowed
 from app.mcp.auth.scopes import SCOPE_DESCRIPTIONS, SCOPE_TITLES
 
 e = html.escape
@@ -165,12 +166,17 @@ ASSETS = AssetCatalog.load()
 
 
 def security_headers(redirect_uri: Optional[str] = None) -> Dict[str, str]:
-    """The headers every page here is sent with. ``form-action`` names the
-    client's redirect origin only while a consent form is on screen."""
+    """Allow form redirects only for the current consent flow."""
     form_action = "'self'"
     if redirect_uri:
         parsed = urlparse(redirect_uri)
         form_action += f" {parsed.scheme}://{parsed.netloc}"
+        # Chromium checks the full redirect chain. ChatGPT forwards developer
+        # connections to the Platform after receiving the code. This is a CSP
+        # destination only, never a new OAuth redirect URI for MITA.
+        callbacks = ("https://chatgpt.com/connector/oauth/",)
+        if redirect_uri_allowed(redirect_uri, callbacks):
+            form_action += " https://platform.openai.com/apps-manage/oauth/"
     return {
         "Content-Security-Policy": (
             "default-src 'none'; style-src 'unsafe-inline'; img-src 'self'; "
